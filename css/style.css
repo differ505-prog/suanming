@@ -10,18 +10,18 @@
   --border-accent: #c9a84c40;
   
   --text: #f0ede6;
-  --text-muted: #7a756d;
-  --text-dim: #4a453f;
+  --text-muted: #9c968c;
+  --text-dim: #736d64;
   
   --accent: #c9a84c;
   --accent-dim: #c9a84c60;
   --accent-glow: #c9a84c20;
   
-  --purple: #6b5b8a;
-  --purple-dim: #6b5b8a50;
+  --purple: #8471ad;
+  --purple-dim: #8471ad50;
   
-  --red: #8b3a3a;
-  --green: #3a6b4a;
+  --red: #c95454;
+  --green: #4a9465;
   
   --radius: 12px;
   --radius-sm: 8px;
@@ -1548,11 +1548,18 @@ select {
   padding: 0 12px;
 }
 .decadal-palace-label { font-size: 0.82rem; color: var(--accent); font-weight: 500; }
+.decadal-years-label {
+  margin-left: auto;
+  font-size: 0.72rem;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
 .decadal-segment.current .decadal-bar {
   border-color: var(--accent);
   background: var(--accent-glow);
 }
 .decadal-segment.current .decadal-palace-label { font-weight: bold; }
+.decadal-segment.current .decadal-years-label { color: var(--text-muted); }
 
 /* === 三方四正 Modal === */
 .palace-detail-modal {
@@ -1961,20 +1968,20 @@ select {
 body { transition: background-color 0.4s ease; }
 .app { transition: border-color 0.4s ease; }
 
-/* 主題變數 */
+/* 主題變數（persona 主色皆已調亮，確保在 --bg 上達 WCAG AA 對比） */
 :root { --accent-alpha: rgba(201,168,76,0.15); }
-[data-persona-theme="tjj"]  { --accent: #5b8dd9; --accent-alpha: rgba(91,141,217,0.15); }
+[data-persona-theme="tjj"]  { --accent: #7aa7e8; --accent-alpha: rgba(122,167,232,0.15); }
 [data-persona-theme="tyy"]  { --accent: #e8b84a; --accent-alpha: rgba(232,184,74,0.15); }
-[data-persona-theme="wqx"]  { --accent: #a0a0a0; --accent-alpha: rgba(160,160,160,0.15); }
-[data-persona-theme="ttd"]  { --accent: #3a6b4a; --accent-alpha: rgba(58,107,74,0.15); }
-[data-persona-theme="lzh"]  { --accent: #8b3a3a; --accent-alpha: rgba(139,58,58,0.15); }
+[data-persona-theme="wqx"]  { --accent: #b8b8b8; --accent-alpha: rgba(184,184,184,0.15); }
+[data-persona-theme="ttd"]  { --accent: #4a9465; --accent-alpha: rgba(74,148,101,0.15); }
+[data-persona-theme="lzh"]  { --accent: #c95454; --accent-alpha: rgba(201,84,84,0.15); }
 [data-persona-theme="zrw"]  { --accent: #c9a84c; --accent-alpha: rgba(201,168,76,0.15); }
-[data-persona-theme="tlq"]  { --accent: #ef4444; --accent-alpha: rgba(239,68,68,0.15); }
-[data-persona-theme="tyyin"]{ --accent: #6b5b8a; --accent-alpha: rgba(107,91,138,0.15); }
+[data-persona-theme="tlq"]  { --accent: #ef6b6b; --accent-alpha: rgba(239,107,107,0.15); }
+[data-persona-theme="tyyin"]{ --accent: #8471ad; --accent-alpha: rgba(132,113,173,0.15); }
 [data-persona-theme="tfs"]  { --accent: #c9a84c; --accent-alpha: rgba(201,168,76,0.15); }
-[data-persona-theme="jmk"]  { --accent: #6b6b6b; --accent-alpha: rgba(107,107,107,0.15); }
-[data-persona-theme="pjj"]  { --accent: #8b4513; --accent-alpha: rgba(139,69,19,0.15); }
-[data-persona-theme="qsh"]  { --accent: #dc2626; --accent-alpha: rgba(220,38,38,0.15); }
+[data-persona-theme="jmk"]  { --accent: #9a9a9a; --accent-alpha: rgba(154,154,154,0.15); }
+[data-persona-theme="pjj"]  { --accent: #b5763a; --accent-alpha: rgba(181,118,58,0.15); }
+[data-persona-theme="qsh"]  { --accent: #e05a5a; --accent-alpha: rgba(224,90,90,0.15); }
 
 /* 響應式 */
 @media (max-width: 640px) {
@@ -1982,4 +1989,873 @@ body { transition: background-color 0.4s ease; }
   .header-left { flex: 1; }
   .persona-panel { right: 8px; left: 8px; width: auto; }
   .persona-modal .modal-content { max-width: 95vw; }
+}
+
+/* ============================================================
+   六爻面板（周易六爻 · 銅錢起卦）
+   ============================================================ */
+.ly-intro {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  line-height: 1.75;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.ly-progress {
+  margin-bottom: 20px;
+}
+.ly-progress-dots {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.ly-dot {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+  transition: background 0.3s ease, box-shadow 0.3s ease;
+}
+.ly-dot.done {
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent-glow);
+}
+.ly-dot.current {
+  background: var(--accent-dim);
+  animation: ly-dot-pulse 1.4s ease-in-out infinite;
+}
+@keyframes ly-dot-pulse {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 1; }
+}
+.ly-progress-label {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+}
+
+/* 銅錢 */
+.ly-coins {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  margin: 24px 0;
+  min-height: 56px;
+  perspective: 600px;
+}
+.ly-coin {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #d8c48a 0%, #c9a84c 45%, #8a7233 100%);
+  border: 2px solid #6b5726;
+  box-shadow: 0 3px 10px rgba(0,0,0,0.5), inset 0 1px 3px rgba(255,255,255,0.28);
+  position: relative;
+}
+.ly-coin::after {
+  content: '☰';
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.25rem;
+  color: #6b5726;
+  font-family: var(--font-serif);
+}
+
+.ly-actions {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.ly-actions .btn-primary,
+.ly-actions .btn-secondary {
+  flex: 1;
+  min-height: 44px;
+}
+
+/* 已搖出的爻 */
+.ly-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 20px;
+}
+.ly-empty {
+  font-size: 0.8125rem;
+  color: var(--text-dim);
+  text-align: center;
+  padding: 20px 12px;
+  background: var(--bg-input);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+}
+.ly-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 0.8125rem;
+  transform-origin: left center;
+}
+.ly-line.moving {
+  border-color: var(--border-accent);
+  background: linear-gradient(90deg, var(--accent-glow) 0%, var(--bg-input) 60%);
+}
+.ly-line-pos {
+  width: 42px;
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+.ly-line-yao {
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+  letter-spacing: 2px;
+  color: var(--accent);
+  line-height: 1;
+}
+.ly-line-yao.yin { color: var(--text-muted); }
+.ly-line-val {
+  margin-left: auto;
+  color: var(--text-dim);
+  font-size: 0.75rem;
+}
+.ly-line.moving .ly-line-val { color: var(--accent); }
+
+.ly-time-row { margin-top: 16px; }
+.btn-ghost {
+  margin-top: 8px;
+  background: none;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  padding: 8px 16px;
+  min-height: 36px;
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s;
+}
+.btn-ghost:hover {
+  color: var(--accent);
+  border-color: var(--border-accent);
+}
+.btn-ghost:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* 六爻排盤結果 */
+.ly-card .hexagram-symbol {
+  font-size: 2.5rem;
+  color: var(--accent);
+  letter-spacing: 0.2em;
+  margin-bottom: 8px;
+}
+.ly-table {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 16px 0;
+}
+.ly-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 0.8125rem;
+}
+.ly-row.moving {
+  border-color: var(--border-accent);
+  background: linear-gradient(90deg, var(--accent-glow) 0%, var(--bg-input) 55%);
+}
+.ly-row-yao {
+  font-family: var(--font-serif);
+  font-size: 1.125rem;
+  letter-spacing: 1px;
+  color: var(--accent);
+  width: 56px;
+  flex-shrink: 0;
+  line-height: 1;
+}
+.ly-row-yao.yin { color: var(--text-muted); }
+.ly-row-pos {
+  color: var(--text-dim);
+  font-size: 0.7rem;
+  width: 34px;
+  flex-shrink: 0;
+}
+.ly-row-gz {
+  font-family: var(--font-serif);
+  color: var(--text);
+  width: 42px;
+  flex-shrink: 0;
+}
+.ly-row-rel {
+  color: var(--accent);
+  width: 44px;
+  flex-shrink: 0;
+  font-size: 0.75rem;
+}
+.ly-row-beast {
+  color: var(--purple);
+  font-size: 0.75rem;
+  width: 36px;
+  flex-shrink: 0;
+}
+.ly-row-marks {
+  margin-left: auto;
+  display: flex;
+  gap: 4px;
+}
+.ly-mark {
+  font-size: 0.625rem;
+  padding: 2px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+.ly-mark.shi {
+  color: var(--accent);
+  border-color: var(--border-accent);
+  background: var(--accent-glow);
+}
+.ly-mark.ying {
+  color: var(--purple);
+  border-color: var(--purple-dim);
+}
+.ly-mark.moving {
+  color: var(--accent);
+  border-color: var(--border-accent);
+}
+.ly-mark.kong {
+  color: var(--text-dim);
+  font-style: italic;
+}
+
+/* 用神卡 */
+.ly-usegod {
+  margin: 16px 0;
+  padding: 16px;
+  background: linear-gradient(135deg, var(--accent-glow) 0%, var(--bg-input) 70%);
+  border: 1px solid var(--border-accent);
+  border-radius: var(--radius-sm);
+  text-align: center;
+}
+.ly-usegod-label {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  letter-spacing: 0.08em;
+  margin-bottom: 6px;
+}
+.ly-usegod-main {
+  font-family: var(--font-serif);
+  font-size: 2rem;
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.ly-usegod-strength {
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  padding: 3px 10px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+.ly-usegod-strength.strength-旺 { color: var(--accent); border-color: var(--border-accent); }
+.ly-usegod-strength.strength-相 { color: var(--accent-dim); }
+.ly-usegod-strength.strength-衰 { color: var(--red); border-color: #c9545460; }
+.ly-usegod-meta {
+  margin-top: 6px;
+  font-size: 0.75rem;
+  color: var(--text-dim);
+}
+
+/* 白話摘要 */
+.ly-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 16px 0;
+}
+.ly-summary-block {
+  padding: 12px 14px;
+  background: var(--bg-input);
+  border-left: 2px solid var(--border-accent);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+.ly-summary-title {
+  font-size: 0.75rem;
+  color: var(--accent);
+  letter-spacing: 0.1em;
+  margin-bottom: 6px;
+}
+.ly-summary-text {
+  font-size: 0.8125rem;
+  color: var(--text);
+  line-height: 1.85;
+}
+
+/* 老黃曆 */
+.ly-lunar {
+  padding: 12px 14px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 0.75rem;
+}
+.ly-lunar-title {
+  color: var(--text-muted);
+  margin-bottom: 8px;
+  letter-spacing: 0.04em;
+}
+.ly-lunar-row {
+  display: flex;
+  gap: 10px;
+  line-height: 1.8;
+  color: var(--text-dim);
+}
+.ly-lunar-key {
+  flex-shrink: 0;
+  width: 20px;
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.ly-actions-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+.ly-actions-row button { flex: 1; min-height: 44px; }
+
+/* ============================================================
+   免責聲明
+   ============================================================ */
+.disclaimer {
+  margin-top: 48px;
+  padding: 20px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  line-height: 1.8;
+}
+.disclaimer-title {
+  font-size: 0.75rem;
+  color: var(--accent-dim);
+  letter-spacing: 0.14em;
+  margin-bottom: 10px;
+  font-family: var(--font-serif);
+}
+.disclaimer-list {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.disclaimer-list li {
+  padding-left: 14px;
+  position: relative;
+}
+.disclaimer-list li::before {
+  content: '·';
+  position: absolute;
+  left: 2px;
+  color: var(--accent-dim);
+  font-weight: bold;
+}
+.disclaimer-list strong {
+  color: var(--text);
+  font-weight: 500;
+}
+
+/* ============================================================
+   三方四正 SVG 連線（T5）
+   ============================================================ */
+.chart-svg-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+.chart-svg-overlay path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  opacity: 0.55;
+}
+.chart-svg-overlay path.san-fang {
+  stroke-dasharray: 4 4;
+  opacity: 0.75;
+}
+.chart-svg-overlay path.si-zheng {
+  stroke-dasharray: 2 6;
+  opacity: 0.5;
+}
+.chart-svg-overlay circle {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1;
+  opacity: 0.3;
+}
+
+/* ============================================================
+   響應式：Mobile 斷點（觸控區 >= 44px）
+   ============================================================ */
+@media (max-width: 600px) {
+  .ly-progress-dots { gap: 4px; }
+  .ly-coin { width: 40px; height: 40px; }
+  .ly-coin::after { font-size: 1rem; }
+  .ly-coins { gap: 12px; margin: 18px 0; }
+  .ly-row { gap: 6px; padding: 10px 8px; font-size: 0.75rem; }
+  .ly-row-yao { width: 44px; font-size: 1rem; }
+  .ly-row-pos { width: 28px; }
+  .ly-row-gz { width: 36px; }
+  .ly-row-rel { width: 38px; }
+  .ly-row-beast { display: none; }
+  .ly-usegod-main { font-size: 1.5rem; }
+  .disclaimer { padding: 16px; }
+}
+
+/* ============================================================
+   無障礙：減少動態效果
+   ============================================================ */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .ly-dot.current { animation: none; opacity: 1; }
+}
+
+/* ============================================================
+   行動建議 / AI Prompt 區塊
+   ============================================================ */
+.advice-section {
+  margin: 14px 0;
+  padding: 14px 16px;
+  background: linear-gradient(135deg, var(--accent-glow) 0%, var(--bg-input) 65%);
+  border: 1px solid var(--border-accent);
+  border-radius: var(--radius-sm);
+}
+.advice-label {
+  font-size: 0.75rem;
+  color: var(--accent);
+  letter-spacing: 0.1em;
+  margin-bottom: 8px;
+}
+.advice-text {
+  font-size: 0.8125rem;
+  color: var(--text);
+  line-height: 1.85;
+}
+
+.ai-prompt-section {
+  margin-top: 14px;
+  padding: 14px 16px;
+  background: var(--bg-input);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+}
+.ai-prompt-label {
+  font-size: 0.75rem;
+  color: var(--purple);
+  letter-spacing: 0.1em;
+  margin-bottom: 6px;
+}
+.ai-prompt-hint {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  line-height: 1.75;
+  margin-bottom: 10px;
+}
+.ai-prompt-section .btn-secondary {
+  width: 100%;
+  min-height: 44px;
+}
+
+/* ============================================================
+   AI Prompt 備援方案（無法使用剪貼簿時）
+   ============================================================ */
+.ai-prompt-fallback {
+  margin-top: 12px;
+  padding: 12px 14px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-accent);
+  border-radius: var(--radius-sm);
+}
+.ai-prompt-fallback-label {
+  font-size: 0.75rem;
+  color: var(--accent);
+  margin-bottom: 8px;
+}
+.ai-prompt-fallback-text {
+  width: 100%;
+  background: var(--bg-deep);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-muted);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.6875rem;
+  line-height: 1.7;
+  padding: 10px;
+  resize: vertical;
+  min-height: 180px;
+}
+.ai-prompt-fallback-text:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: var(--border-accent);
+}
+.ai-prompt-fallback-close {
+  margin-top: 8px;
+  width: 100%;
+  min-height: 40px;
+}
+
+/* ============================================================
+   音效開關（icon-btn）
+   ============================================================ */
+.icon-btn,
+.sound-toggle {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text-muted);
+  font-size: 1rem;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s, background 0.2s;
+  flex-shrink: 0;
+}
+.icon-btn:hover,
+.sound-toggle:hover {
+  color: var(--accent);
+  border-color: var(--border-accent);
+  background: var(--accent-glow);
+}
+.icon-btn:active,
+.sound-toggle:active {
+  transform: scale(0.96);
+}
+.icon-btn:focus-visible,
+.sound-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.icon-btn.muted,
+.sound-toggle.muted {
+  color: var(--text-dim);
+  opacity: 0.65;
+}
+.sound-icon {
+  pointer-events: none;
+}
+
+@media (max-width: 600px) {
+  /* 觸控區 >= 44px */
+  .icon-btn,
+  .sound-toggle {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+/* ============================================================
+   今日老黃曆（T2）
+   ============================================================ */
+.today-lunar {
+  max-width: 560px;
+  width: 100%;
+  margin-top: 16px;
+  padding: 20px 24px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.today-lunar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.today-lunar-title {
+  font-family: var(--font-serif);
+  font-size: 0.9375rem;
+  letter-spacing: 0.1em;
+  color: var(--accent);
+}
+.today-lunar-term {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  padding: 4px 12px;
+  border: 1px solid var(--border-accent);
+  border-radius: 9999px;
+  background: var(--accent-glow);
+  white-space: nowrap;
+}
+.today-lunar-main {
+  font-family: var(--font-serif);
+  font-size: 1.125rem;
+  letter-spacing: 0.08em;
+  color: var(--text);
+  margin-bottom: 8px;
+}
+.today-lunar-gz {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  margin-bottom: 16px;
+}
+.today-lunar-yiji {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.today-lunar-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 0.8125rem;
+  line-height: 1.7;
+}
+.today-lunar-key {
+  flex-shrink: 0;
+  width: 28px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-serif);
+  font-size: 0.8125rem;
+}
+.today-lunar-key.key-yi {
+  color: var(--green);
+  background: rgba(74, 148, 101, 0.14);
+  border: 1px solid rgba(74, 148, 101, 0.4);
+}
+.today-lunar-key.key-ji {
+  color: var(--red);
+  background: rgba(201, 84, 84, 0.14);
+  border: 1px solid rgba(201, 84, 84, 0.4);
+}
+.today-lunar-val {
+  color: var(--text-muted);
+}
+.today-lunar-festival {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 0.8125rem;
+  color: var(--accent);
+  text-align: center;
+}
+
+/* ============================================================
+   六爻：一鍵連搖 + 專業卦盤折疊（T3）
+   ============================================================ */
+.ly-actions {
+  flex-wrap: wrap;
+}
+.ly-actions .btn-primary,
+.ly-actions .btn-secondary {
+  flex: 1 1 140px;
+}
+.ly-auto-btn {
+  flex: 1 1 100%;
+}
+.ly-pro-details {
+  margin: 16px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  overflow: hidden;
+}
+.ly-pro-details > summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 12px 14px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  transition: color 0.2s, background 0.2s;
+}
+.ly-pro-details > summary::-webkit-details-marker {
+  display: none;
+}
+.ly-pro-details > summary::before {
+  content: '▸';
+  color: var(--accent);
+  transition: transform 0.2s;
+  display: inline-block;
+}
+.ly-pro-details[open] > summary::before {
+  transform: rotate(90deg);
+}
+.ly-pro-details > summary:hover {
+  color: var(--accent);
+  background: var(--accent-glow);
+}
+.ly-pro-details > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.ly-pro-details-content {
+  padding: 0 14px 14px;
+  border-top: 1px solid var(--border);
+}
+
+/* ============================================================
+   AI Prompt 預覽折疊（T6）
+   ============================================================ */
+.ai-prompt-preview {
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  overflow: hidden;
+}
+.ai-prompt-preview > summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 10px 14px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  transition: color 0.2s, background 0.2s;
+}
+.ai-prompt-preview > summary::-webkit-details-marker {
+  display: none;
+}
+.ai-prompt-preview > summary::before {
+  content: '▸';
+  color: var(--accent);
+  transition: transform 0.2s;
+  display: inline-block;
+}
+.ai-prompt-preview[open] > summary::before {
+  transform: rotate(90deg);
+}
+.ai-prompt-preview > summary:hover {
+  color: var(--accent);
+  background: var(--accent-glow);
+}
+.ai-prompt-preview > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.ai-prompt-preview-body {
+  padding: 12px 14px;
+  border-top: 1px solid var(--border);
+  max-height: 320px;
+  overflow: auto;
+}
+.ai-prompt-preview-text {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.6875rem;
+  line-height: 1.7;
+  padding: 10px;
+  resize: vertical;
+  min-height: 180px;
+}
+.ai-prompt-preview-text:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: var(--border-accent);
+}
+.ai-prompt-preview-meta {
+  font-size: 0.6875rem;
+  color: var(--text-dim);
+  margin-bottom: 8px;
+}
+
+/* ============================================================
+   三方四正：高亮宮位（T5）
+   ============================================================ */
+.palace-card.palace-sf-highlight {
+  border-color: var(--border-accent);
+  background: linear-gradient(180deg, var(--accent-glow) 0%, var(--bg-card) 70%);
+  box-shadow: 0 0 0 1px var(--border-accent);
+}
+.palace-card.palace-sf-origin {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), 0 0 24px var(--accent-glow);
+}
+.chart-sf-hint {
+  font-size: 0.6875rem;
+  color: var(--text-dim);
+  text-align: center;
+  margin-top: 8px;
+}
+
+/* ============================================================
+   全域無障礙：focus-visible 與最小觸控熱區（T4）
+   ============================================================ */
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button {
+  min-height: 44px;
+}
+
+@media (max-width: 640px) {
+  .today-lunar {
+    padding: 16px;
+  }
+  .ly-actions .btn-primary,
+  .ly-actions .btn-secondary {
+    flex: 1 1 100%;
+  }
 }

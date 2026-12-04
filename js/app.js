@@ -3,21 +3,27 @@
  * 含：主星認領、交叉解讀、晨間氣場、個人化稱呼
  */
 
-import { divinate, getAuspicious } from './meihua.js';
-import { castZiwei, generateReading, getCrossReading, STAR_TRAITS } from './ziwei.js';
+import { divinate, getAuspicious, getTodayLunarInfo } from './meihua.js';
+import { castZiwei, generateReading, getCrossReading, STAR_TRAITS, PALACE_NAME_MAP } from './ziwei.js';
 import { getSaying } from './sayings.js';
 import { getCurrentCard, drawRandomCard, saveTodayCard, getTodayCard } from './card.js';
 import { ARCHETYPES } from './archetypes.js';
 import {
-  addRecord, getStats, getRecords, deleteRecord, clearAll, exportJSON,
-  saveTodayCard as saveCard, getTodayCard as loadCard,
-  addWeeklyReview, addReflection, getReflections,
+  addRecord, getStats, getRecords, clearAll, exportJSON,
+  addWeeklyReview, addReflection,
   saveUserBirthData, getUserBirthData,
-  scheduleReflectionReminder, getPendingReminders, clearReminder,
-  getCurrentProfile, recordProfileUsage
+  scheduleReflectionReminder, getPendingReminders,
+  getCurrentProfile, recordProfileUsage,
+  loadData, saveData
 } from './storage.js';
-import { getDailyVibe, hasCheckedIn, getCheckInStreak, checkIn, getPersonaSeed } from './card.js';
+import { getDailyVibe, hasCheckedIn, getCheckInStreak, checkIn } from './card.js';
 import { initPersonaSystem } from './persona.js';
+import { toast, confirmDialog, promptDialog } from './ui.js';
+import * as Sound from './sound.js';
+import { initLiuYaoMode } from './liuyao-ui.js';
+import { drawSanFangOverlay, bindPalaceClickForSanFang } from './chart-overlay.js';
+import { buildPrompt, buildZiweiPrompt } from './prompt.js';
+import { animatePanelEnter } from './animations.js';
 
 // ===== 全域狀態 =====
 let currentMode = 'today';
@@ -73,8 +79,13 @@ document.addEventListener('DOMContentLoaded', () => {
   initTabs();
   initTodayMode();
   initDecisionMode();
+  initLiuYaoMode();
   initChartMode();
   loadDashboard();
+  initSoundToggle();
+
+  // 音效：等待第一次使用者互動後解鎖 AudioContext（瀏覽器自動播放政策）
+  Sound.unlockOnFirstInteraction();
 
   // MAPS 初始化
   initPersonaSystem();
@@ -99,7 +110,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // MAPS：監聽人物切換，重新渲染視圖
   window.addEventListener('personaChanged', () => {
     const profile = getCurrentProfile();
-    const contextMap = { today: 'daily', decision: 'divination', chart: 'chart' };
+    const contextMap = { today: 'daily', decision: 'divination', chart: 'chart', liuyao: 'divination' };
     const mode = document.querySelector('.nav-btn.active')?.dataset.mode;
     if (profile) recordProfileUsage(profile.id, contextMap[mode] || 'general');
 
@@ -119,6 +130,35 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 
+// ===== 音效開關 =====
+/**
+ * 初始化音效開關按鈕（音效靜音鈕）
+ * 音效預設開啟，但使用者可關閉（偏好持久化於 localStorage）
+ */
+function initSoundToggle() {
+  const btn = document.getElementById('sound-toggle');
+  if (!btn) return;
+
+  const render = () => {
+    const muted = Sound.isMuted();
+    btn.setAttribute('aria-pressed', muted ? 'false' : 'true');
+    btn.setAttribute('aria-label', muted ? '開啟音效' : '關閉音效');
+    btn.title = muted ? '開啟音效' : '關閉音效';
+    const icon = btn.querySelector('.sound-icon');
+    if (icon) icon.textContent = muted ? '🔇' : '🔊';
+    btn.classList.toggle('muted', muted);
+  };
+
+  render();
+
+  btn.addEventListener('click', () => {
+    const nowMuted = Sound.setMuted(!Sound.isMuted());
+    render();
+    toast(nowMuted ? '音效已靜音' : '音效已開啟', 'info');
+    track('sound_toggle', { muted: nowMuted });
+  });
+}
+
 // ===== 導航切換 =====
 function initNav() {
   document.querySelectorAll('.nav-btn').forEach(btn => {
@@ -131,11 +171,24 @@ function initNav() {
 function switchMode(mode) {
   currentMode = mode;
   document.querySelectorAll('.nav-btn').forEach(b => {
-    b.classList.toggle('active', b.dataset.mode === mode);
+    const active = b.dataset.mode === mode;
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-selected', active ? 'true' : 'false');
   });
   document.querySelectorAll('.panel').forEach(p => {
     p.classList.toggle('hidden', p.dataset.panel !== mode);
   });
+
+  // 面板切換動效
+  const activePanel = document.querySelector(`[data-panel="${mode}"]`);
+  if (activePanel) animatePanelEnter(activePanel);
+
+  Sound.play('transition');
+
+  // 進入命盤面板時，若已有資料則自動重新渲染三方四正
+  if (mode === 'chart' && currentResult?.type === 'ziwei') {
+    renderZiweiResult(currentResult.data, currentResult.readings);
+  }
 }
 
 // ===== 今日模式 =====
@@ -181,6 +234,9 @@ function showCard(card) {
   // 個人化稱呼
   const personalGreeting = getPersonalGreeting();
 
+  // 今日老黃曆（農曆、干支、節氣、宜/忌）
+  const lunarHTML = buildTodayLunarBlock();
+
   area.innerHTML = `
     <div class="energy-card">
       ${vibeHTML}
@@ -192,8 +248,55 @@ function showCard(card) {
       <div class="card-action">${card.action ? '↳ ' + card.action : ''}</div>
       <button class="refresh-btn" id="card-refresh">↺ 換一張</button>
     </div>
+    ${lunarHTML}
   `;
   currentResult = { card };
+}
+
+/**
+ * 建立「今日老黃曆」精簡區塊
+ * 顯示：農曆日期、年月日干支、時辰干支、節氣、今日宜 / 忌
+ * @returns {string} HTML 字串（取得失敗時回傳空字串，不阻斷主流程）
+ */
+function buildTodayLunarBlock() {
+  let lunar = null;
+  try {
+    lunar = getTodayLunarInfo();
+  } catch (e) {
+    console.warn('[app] 今日老黃曆取得失敗：', e);
+    return '';
+  }
+  if (!lunar) return '';
+
+  const yi = Array.isArray(lunar.yi) ? lunar.yi : [];
+  const ji = Array.isArray(lunar.ji) ? lunar.ji : [];
+
+  return `
+    <div class="today-lunar" role="region" aria-label="今日老黃曆">
+      <div class="today-lunar-header">
+        <span class="today-lunar-title">📅 今日老黃曆</span>
+        <span class="today-lunar-term">${escapeHtml(lunar.term || '—')}</span>
+      </div>
+      <div class="today-lunar-main">${escapeHtml(lunar.lunarFullText || '—')}</div>
+      <div class="today-lunar-gz">
+        <span>${escapeHtml(lunar.yearGanZhi || '—')}年</span>
+        <span>${escapeHtml(lunar.monthGanZhi || '—')}月</span>
+        <span>${escapeHtml(lunar.dayGanZhi || '—')}日</span>
+        <span>${escapeHtml(lunar.hourGanZhi || '—')}時</span>
+      </div>
+      <div class="today-lunar-yiji">
+        <div class="today-lunar-row">
+          <span class="today-lunar-key key-yi">宜</span>
+          <span class="today-lunar-val">${yi.length ? escapeHtml(yi.slice(0, 6).join('、')) : '—'}</span>
+        </div>
+        <div class="today-lunar-row">
+          <span class="today-lunar-key key-ji">忌</span>
+          <span class="today-lunar-val">${ji.length ? escapeHtml(ji.slice(0, 6).join('、')) : '—'}</span>
+        </div>
+      </div>
+      ${lunar.festival ? `<div class="today-lunar-festival">🎊 ${escapeHtml(lunar.festival)}</div>` : ''}
+    </div>
+  `;
 }
 
 // 個人化稱呼：根據當前人物的命宮主星生成問候語
@@ -290,7 +393,7 @@ function handleClaimSubmit() {
   const hour = parseInt(document.getElementById('claim-hour').value) || 8;
 
   if (!year || !month || !day) {
-    alert('請填寫完整出生日期');
+    toast('請填寫完整的出生日期', 'error');
     return;
   }
 
@@ -325,7 +428,8 @@ function handleClaimSubmit() {
       descEl.insertAdjacentElement('afterend', btn);
     }
   } catch (e) {
-    alert('排盤失敗，請檢查日期是否正確');
+    console.error('排盤失敗:', e);
+    toast('排盤失敗，請檢查日期是否正確', 'error');
   }
 }
 
@@ -348,6 +452,22 @@ function showClaimButtonIfNeeded() {
 }
 
 // ===== 決策模式 =====
+/**
+ * 帶入「當下」年月日時到梅花時間起卦欄位
+ * @param {boolean} force true=強制覆寫（按鈕點擊），false=僅在欄位為空時填入
+ */
+function fillMeihuaCurrentTime(force = false) {
+  const now = new Date();
+  const set = (id, val) => {
+    const el = document.getElementById(id);
+    if (el && (force || !el.value)) el.value = val;
+  };
+  set('input-year', now.getFullYear());
+  set('input-month', now.getMonth() + 1);
+  set('input-day', now.getDate());
+  set('input-hour', now.getHours());
+}
+
 function initDecisionMode() {
   const form = document.getElementById('decision-form');
   if (!form) return;
@@ -364,6 +484,19 @@ function initDecisionMode() {
       currentResult = null;
     });
   }
+
+  // 預設帶入當下年月日時（用戶仍可自行修改）
+  fillMeihuaCurrentTime();
+
+  // 「⚡ 帶入當下時辰」：強制覆寫為最新時間
+  const useNowBtn = document.getElementById('mh-use-now');
+  if (useNowBtn) {
+    useNowBtn.addEventListener('click', () => {
+      fillMeihuaCurrentTime(true);
+      const now = new Date();
+      toast(`已帶入當下時辰：${now.getFullYear()}/${now.getMonth() + 1}/${now.getDate()} ${now.getHours()} 時`, 'info');
+    });
+  }
 }
 
 function handleDivination() {
@@ -377,18 +510,18 @@ function handleDivination() {
     const month = parseInt(document.getElementById('input-month').value);
     const day = parseInt(document.getElementById('input-day').value);
     const hour = parseInt(document.getElementById('input-hour').value);
-    if (!year || !month || !day) { alert('請填寫完整日期時間'); return; }
+    if (!year || !month || !day) { toast('請填寫完整的日期時間', 'error'); return; }
     input = { type: 'time', year, month, day, hour: hour || 0 };
 
   } else if (type === 'number') {
     const a = parseInt(document.getElementById('input-num-a').value);
     const b = parseInt(document.getElementById('input-num-b').value);
-    if (!a || !b) { alert('請填寫兩個數字'); return; }
+    if (!a || !b) { toast('請填寫兩個數字', 'error'); return; }
     input = { type: 'number', a, b };
 
   } else if (type === 'text') {
     const text = document.getElementById('input-text').value.trim();
-    if (!text) { alert('請輸入文字'); return; }
+    if (!text) { toast('請輸入文字', 'error'); return; }
     input = { type: 'text', text };
   }
 
@@ -406,7 +539,7 @@ function handleDivination() {
     scenario
   });
 
-  renderDivinationResult(result, saying);
+  renderDivinationResult(result, saying, scenario);
   addRecord({
     mode: '梅花易數',
     method: result.method,
@@ -418,7 +551,13 @@ function handleDivination() {
   });
 }
 
-async function renderDivinationResult(result, saying) {
+/**
+ * 渲染梅花易數起卦結果
+ * @param {object} result 起卦結果
+ * @param {object} saying 籤言
+ * @param {string} scenario 場景（career/love/consumption/health/study/general）
+ */
+async function renderDivinationResult(result, saying, scenario = 'career') {
   const area = document.getElementById('result-area');
   if (!area) return;
 
@@ -454,15 +593,21 @@ async function renderDivinationResult(result, saying) {
   // === 交叉解讀：梅花卦象 × 命宮主星 ===
   let crossReadingHTML = '';
   if (userBirthData && userBirthData.mingStar) {
-    const cross = getCrossReading(hexagram, tiyong, userBirthData.mingStar);
+    const cross = getCrossReading(hexagram.name, tiyong, userBirthData.mingStar);
     if (cross) {
+      const crossAction = {
+        '生': '趁勢而為：外部條件站在你這邊，主動出手',
+        '比和': '保持平常心：雙方頻率一致，按原計畫推進',
+        '剋': '先緩後動：強行推進只會招致反效果，先退一步'
+      }[cross.relation] || '保持平常心';
+
       crossReadingHTML = `
         <div class="cross-reading-section">
-          <div class="cross-reading-header">⭐ 【${cross.star}提醒】</div>
-          <div class="cross-reading-type">${cross.type} · ${cross.traits}</div>
-          <div class="cross-reading-text">${cross.reading}</div>
+          <div class="cross-reading-header">⭐ 【${escapeHtml(cross.mingStar)}提醒】</div>
+          <div class="cross-reading-type">${escapeHtml(cross.type)} · ${escapeHtml(cross.strength)}　<span style="color:var(--purple)">${escapeHtml(cross.relationLabel)}</span></div>
+          <div class="cross-reading-text">${escapeHtml(cross.text)}</div>
           <div class="cross-reading-relation">
-            今日卦象給你的功課：${cross.relation === '助力' ? '趁勢而為' : cross.relation === '阻力' ? '先緩後動' : '保持平常心'}
+            今日卦象給你的功課：${escapeHtml(crossAction)}
           </div>
         </div>
       `;
@@ -509,14 +654,19 @@ async function renderDivinationResult(result, saying) {
         </div>
       </div>
 
-      <div class="tiyong-desc">${tiyong.desc}</div>
-
-      ${crossReadingHTML}
-
       <div class="saying-section">
         <div class="saying-tone">【${saying.tone}】</div>
         <div class="saying-text">${saying.text}</div>
       </div>
+
+      <div class="tiyong-desc">${tiyong.desc}</div>
+
+      <div class="advice-section">
+        <div class="advice-label">具體建議</div>
+        <div class="advice-text">${tiyong.advice}</div>
+      </div>
+
+      ${crossReadingHTML}
 
       <button class="btn-secondary" onclick="openReflection(${Date.now()})" style="margin-top:12px">
         ↪ 記下這個決定 → 7天後回來複盤
@@ -535,14 +685,60 @@ async function renderDivinationResult(result, saying) {
         <div class="feedback-thanks hidden" id="feedback-thanks">謝謝你的回饋 🙏</div>
       </div>
 
-      <button class="btn-secondary" onclick="generateShareCard()" style="margin-top:8px; width:100%">
+      <div class="ai-prompt-section">
+        <div class="ai-prompt-label">想要更深的解讀？</div>
+        <div class="ai-prompt-hint">
+          複製這段「卦象事實 + 防幻覺規則」到任何 AI 助手，
+          就能得到針對你這卦的深度解讀 —— 卦名、爻辭、體用全部鎖定，不會亂掰。
+        </div>
+        <button type="button" class="btn-secondary" onclick="copyAiPrompt()" style="width:100%">
+          📋 複製 AI 解讀 Prompt
+        </button>
+        <details class="ai-prompt-preview" id="mh-prompt-preview">
+          <summary>預覽 Prompt 內容</summary>
+          <div class="ai-prompt-preview-body">
+            <div class="ai-prompt-preview-meta">預覽無法直接編輯；按下「複製 AI 解讀 Prompt」可取得完整可貼上版本。</div>
+            <textarea class="ai-prompt-preview-text" id="mh-prompt-preview-text" readonly rows="12"></textarea>
+          </div>
+        </details>
+      </div>
+
+      <button type="button" class="btn-secondary" onclick="generateShareCard()" style="margin-top:8px; width:100%">
         🖼 生成可分享圖卡
       </button>
     </div>
   `;
+
+  // 填入 Prompt 預覽內容（非阻塞，失敗時靜默略過）
+  fillPromptPreview('mh-prompt-preview-text', result, scenario);
+}
+
+/**
+ * 填入 Prompt 預覽文字
+ * @param {string} textareaId
+ * @param {object} result 起卦結果
+ * @param {string} scenario 場景
+ */
+function fillPromptPreview(textareaId, result, scenario) {
+  const ta = document.getElementById(textareaId);
+  if (!ta) return;
+  try {
+    const prompt = buildPrompt({
+      engine: 'meihua',
+      result,
+      scenario,
+      question: document.getElementById('div-question')?.value?.trim() || ''
+    });
+    ta.value = prompt || '（Prompt 產生失敗，請按複製按鈕重試）';
+  } catch (e) {
+    console.warn('[app] Prompt 預覽產生失敗：', e);
+    ta.value = '（Prompt 產生失敗，請按複製按鈕重試）';
+  }
 }
 
 // ===== handleFeedback =====
+// 說明：以下函式會被 HTML 內嵌 onclick 呼叫，必須掛載到 window，
+// 否則點擊會出現「handleFeedback is not defined」而完全無作用（上市紅線 Bug）。
 function handleFeedback(type) {
   const hex = currentResult?.hexagram?.name || 'unknown';
   const method = currentResult?.method || 'unknown';
@@ -551,6 +747,7 @@ function handleFeedback(type) {
   document.getElementById('feedback-up')?.classList.add('hidden');
   document.getElementById('feedback-down')?.classList.add('hidden');
   document.getElementById('feedback-thanks')?.classList.remove('hidden');
+  Sound.play(type === 'up' ? 'tick' : 'error');
 }
 
 function handleVibeCheckIn() {
@@ -567,8 +764,16 @@ function handleVibeCheckIn() {
       el.querySelector('.vibe-info')?.insertAdjacentElement('afterend', checked);
     }
     track('checkin', { energy: getDailyVibe().energy });
+    Sound.play('tick');
+    toast('簽到成功，連續 ' + getCheckInStreak() + ' 天', 'success');
+  } else {
+    toast('今天已經簽到過了', 'info');
   }
 }
+
+// 掛載全域（HTML inline onclick 依賴）
+window.handleFeedback = handleFeedback;
+window.handleVibeCheckIn = handleVibeCheckIn;
 
 // ===== Decision Journal 3天後提醒 =====
 function showReflectionReminder(reminder) {
@@ -616,6 +821,7 @@ function snoozeReminder(recordId) {
   d.setDate(d.getDate() + 1);
   d.setHours(9, 0, 0, 0);
 
+  // 使用 storage.js 的資料層存取（先前誤用未匯出的 loadData/saveData，會拋 ReferenceError）
   const data = loadData();
   data.pendingReminders = (data.pendingReminders || []).map(r => {
     if (String(r.recordId) === String(recordId)) {
@@ -625,6 +831,7 @@ function snoozeReminder(recordId) {
   });
   saveData(data);
   dismissReminder();
+  toast('已延後至明天早上 9:00 再提醒你', 'info');
 }
 
 function dismissReminder() {
@@ -636,7 +843,7 @@ window.snoozeReminder = snoozeReminder;
 window.dismissReminder = dismissReminder;
 
 // ===== 渲染 Archetype 視覺卡 =====
-window.showArchetypeCard = function(starName, brightness, mutagen) {
+function showArchetypeCard(starName, brightness, mutagen) {
   const data = ARCHETYPES[starName];
   if (!data) return;
 
@@ -708,40 +915,195 @@ window.showArchetypeCard = function(starName, brightness, mutagen) {
   `;
   document.body.appendChild(modal);
   setTimeout(() => modal.classList.add('open'), 10);
-};
+}
 
-window.closeArchetypeCard = function() {
+// 掛載全域（HTML inline onclick 與模組內直接呼叫皆依賴）
+window.showArchetypeCard = showArchetypeCard;
+
+function closeArchetypeCard() {
   const modal = document.getElementById('archetype-modal');
   if (modal) {
     modal.classList.remove('open');
     setTimeout(() => modal.remove(), 300);
   }
+}
+
+window.closeArchetypeCard = closeArchetypeCard;
+
+// ===== AI 解讀 Prompt（防幻覺）=====
+/**
+ * 產生並複製「卦象事實 + 防幻覺規則」的 AI 解讀 Prompt
+ * 讓使用者貼到任何 AI 助手，得到針對此卦的深度解讀
+ */
+window.copyAiPrompt = async function() {
+  if (!currentResult?.hexagram) {
+    toast('請先起一卦再複製 Prompt', 'warn');
+    return;
+  }
+
+  const scenario = document.getElementById('scenario-select')?.value || 'career';
+  const question = document.getElementById('div-question')?.value?.trim() || '';
+  const personaName = document.getElementById('persona-name')?.textContent?.trim() || '';
+
+  const prompt = buildPrompt({
+    engine: 'meihua',
+    result: currentResult,
+    scenario,
+    question,
+    personaName
+  });
+
+  if (!prompt) {
+    toast('Prompt 產生失敗，請稍後再試', 'error');
+    return;
+  }
+
+  try {
+    await navigator.clipboard.writeText(prompt);
+    toast('已複製 AI 解讀 Prompt，貼到 AI 助手即可', 'success');
+    track('copy_ai_prompt', { hexagram: currentResult.hexagram.name, method: currentResult?.method });
+  } catch (e) {
+    console.warn('Clipboard API 複製失敗，改用備援方案：', e);
+    showPromptFallback(prompt);
+  }
 };
 
+/**
+ * 取得最近一次的交叉解讀（命宮主星 × 卦象），供紫微 Prompt 合參
+ * @returns {object|null}
+ */
+function getLatestCrossReading() {
+  const hex = currentResult?.hexagram;
+  if (!hex || !userBirthData?.mingStar) return null;
+  try {
+    return getCrossReading(hex.name, currentResult?.tiyong, userBirthData.mingStar);
+  } catch (e) {
+    console.warn('[app] 交叉解讀產生失敗：', e);
+    return null;
+  }
+}
+
+/**
+ * 取得最近一次起卦結果（梅花或六爻），供紫微 Prompt 雙引擎合參
+ * @returns {object|null}
+ */
+function getLatestDivinationResult() {
+  const r = currentResult;
+  if (!r) return null;
+  if (r.type === 'ziwei') return null;
+  if (r.hexagram) return r;              // 梅花易數
+  if (r.yaoList && r.hexagram) return r; // 六爻
+  return null;
+}
+
+/**
+ * 取得最近一卦的引擎類型
+ * @returns {'meihua'|'liuyao'|null}
+ */
+function getLatestDivinationEngine() {
+  const r = currentResult;
+  if (!r || r.type === 'ziwei') return null;
+  if (r.yaoList) return 'liuyao';
+  if (r.hexagram) return 'meihua';
+  return null;
+}
+
+/**
+ * 複製文字到剪貼簿（含備援方案）
+ * @param {string} text
+ * @param {string} successMsg
+ */
+async function copyTextToClipboard(text, successMsg) {
+  if (!text) {
+    toast('Prompt 產生失敗，請稍後再試', 'error');
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(successMsg, 'success');
+    track('copy_ai_prompt', { engine: 'ziwei' });
+  } catch (e) {
+    console.warn('Clipboard API 複製失敗，改用備援方案：', e);
+    showPromptFallback(text);
+  }
+}
+
+/**
+ * 備援方案：無法使用剪貼簿時，直接顯示可選取的 Prompt 文字
+ * （確保使用者一定拿得到內容，不會卡在「複製失敗」）
+ * @param {string} prompt
+ */
+function showPromptFallback(prompt) {
+  const existing = document.getElementById('ai-prompt-fallback');
+  existing?.remove();
+
+  const box = document.createElement('div');
+  box.id = 'ai-prompt-fallback';
+  box.className = 'ai-prompt-fallback';
+  box.innerHTML = `
+    <div class="ai-prompt-fallback-label">
+      無法自動複製，請手動選取下方文字（Ctrl/⌘ + C）
+    </div>
+    <textarea class="ai-prompt-fallback-text" readonly rows="10"></textarea>
+    <button class="btn-secondary ai-prompt-fallback-close" type="button">收起</button>
+  `;
+  const ta = box.querySelector('textarea');
+  ta.value = prompt;
+
+  const section = document.querySelector('.ai-prompt-section');
+  (section || document.getElementById('result-area'))?.appendChild(box);
+
+  // 自動選取，方便使用者直接複製
+  ta.focus();
+  ta.select();
+  ta.setSelectionRange(0, prompt.length);
+
+  box.querySelector('.ai-prompt-fallback-close')?.addEventListener('click', () => box.remove());
+  toast('已顯示 Prompt 文字，請手動複製', 'info');
+}
+
 // ===== IG 圖卡生成 =====
+/**
+ * HTML 轉義（防止使用者輸入注入到圖卡）
+ */
+function escapeHtml(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 window.generateShareCard = async function() {
-  const resultArea = document.getElementById('result-area');
-  if (!resultArea) return;
+  if (!currentResult?.hexagram) {
+    toast('請先起一卦再產生圖卡', 'warn');
+    return;
+  }
 
-  const hexName = currentResult?.hexagram?.name || '卦';
-  const upper = currentResult?.upperTrigram?.symbol || '☰';
-  const lower = currentResult?.lowerTrigram?.symbol || '☰';
-  const tiyong = currentResult?.tiyong?.relation || '';
-  const guaci = currentResult?.guaci || '';
-  const sayingText = document.querySelector('.saying-text')?.textContent || '';
-  const sayingTone = document.querySelector('.saying-tone')?.textContent || '';
+  const hexName = escapeHtml(currentResult.hexagram.name || '卦');
+  const upper = escapeHtml(currentResult.upperTrigram?.symbol || '☰');
+  const lower = escapeHtml(currentResult.lowerTrigram?.symbol || '☰');
+  const tiyong = escapeHtml(currentResult.tiyong?.relation || '');
+  const guaci = escapeHtml(currentResult.guaci || '');
+  const sayingText = escapeHtml(document.querySelector('.saying-text')?.textContent || '');
+  const sayingTone = escapeHtml(document.querySelector('.saying-tone')?.textContent || '');
 
-  // 建立臨時 DOM（不上樹，用 document 建立後馬上截圖）
+  // 建立臨時 DOM（置於螢幕外但仍在渲染樹中，modern-screenshot 需要可見元素）
   const card = document.createElement('div');
+  card.id = 'share-card-canvas';
   card.style.cssText = `
     width: 1080px; height: 1350px;
     background: #0a0908;
     display: flex; flex-direction: column;
     align-items: center; justify-content: center;
     padding: 80px;
-    font-family: 'Noto Serif TC', serif;
-    position: fixed; left: -9999px; top: 0;
+    font-family: 'Noto Serif TC', 'Songti SC', serif;
+    position: fixed; left: 0; top: 0;
+    z-index: -1;
     box-sizing: border-box;
+    pointer-events: none;
   `;
   card.innerHTML = `
     <div style="font-size:80px;margin-bottom:20px">${upper} / ${lower}</div>
@@ -756,21 +1118,30 @@ window.generateShareCard = async function() {
   document.body.appendChild(card);
 
   try {
-    const canvas = await html2canvas(card, {
-      scale: 2,
+    // modern-screenshot：以 foreignObject + SVG 序列化，不依賴 html2canvas，
+    // 支援 emoji／Noto Serif TC 等 web font，輸出解析度更高。
+    const { domToPng } = await import('modern-screenshot');
+    const dataUrl = await domToPng(card, {
       backgroundColor: '#0a0908',
-      useCORS: true
+      scale: 2,
+      width: 1080,
+      height: 1350
     });
+
     const link = document.createElement('a');
-    link.download = `${hexName}卦_${Date.now()}.png`;
-    link.href = canvas.toDataURL('image/png');
+    link.download = `${currentResult.hexagram.name}卦_${Date.now()}.png`;
+    link.href = dataUrl;
+    document.body.appendChild(link);
     link.click();
-    track('card_download', { hexagram: hexName, method: currentResult?.method });
+    link.remove();
+
+    track('card_download', { hexagram: currentResult.hexagram.name, method: currentResult?.method });
+    toast('圖卡已產生，正在下載', 'success');
   } catch (err) {
     console.error('圖卡生成失敗:', err);
-    alert('圖卡生成失敗，請稍後再試');
+    toast('圖卡生成失敗，請稍後再試或改用截圖功能', 'error');
   } finally {
-    document.body.removeChild(card);
+    card.remove();
   }
 };
 
@@ -814,22 +1185,23 @@ function handleChartCast() {
   const gender = document.getElementById('gender-select')?.value || 'm';
 
   if (!year || !month || !day) {
-    alert('請填寫完整生日');
+    toast('請填寫完整的出生日期', 'error');
     return;
   }
 
   birthData = { year, month, day, hour, gender };
 
   try {
-    const result = castZiwei(year, month, day, hour);
+    // 修正：先前未傳入 gender，導致坤/乾命盤男女同盤、判讀錯誤（上市紅線 Bug）
+    const result = castZiwei(year, month, day, hour, gender);
     const readings = generateReading(result);
     currentResult = { type: 'ziwei', data: result, readings };
     renderZiweiResult(result, readings);
 
     // 如果用戶還沒認領過主星，自動儲存
     if (!userBirthData) {
-      saveUserBirthData({ year, month, day, hour }, result.mingStar, result.mingStars);
-      userBirthData = { year, month, day, hour, mingStar: result.mingStar, mingStars: result.mingStars };
+      saveUserBirthData({ year, month, day, hour, gender }, result.mingStar, result.mingStars);
+      userBirthData = { year, month, day, hour, gender, mingStar: result.mingStar, mingStars: result.mingStars };
     }
 
     addRecord({
@@ -838,9 +1210,10 @@ function handleChartCast() {
       gender,
       yearGZ: `${result.yearGZ.gan}${result.yearGZ.zhi}`
     });
+    Sound.play('stamp');
   } catch (e) {
     console.error(e);
-    alert('排盤計算錯誤，請檢查日期是否正確');
+    toast('排盤計算錯誤，請檢查日期是否正確', 'error');
   }
 }
 
@@ -858,13 +1231,9 @@ function renderZiweiResult(result, readings) {
   //   (2,0)卯                    (2,3)戌
   //   (3,0)寅  (3,1)醜  (3,2)子  (3,3)亥
   // 對宮：子↔午、卯↔酉、辰↔戌、醜↔未、寅↔申、巳↔亥
+  // 註：iztro 的 zh-TW locale 以繁體「醜」表示丑支（chouEarthly），不可改成簡體「丑」，
+  //     否則 palaceByDi 對照會整格落空、丑宮永遠空白。
   const DI_ZHI_ORDER = ['巳','午','未','申','辰','酉','卯','戌','寅','醜','子','亥'];
-  // 地支 → 地支陣列 index（用於定位格子）
-  const diToGridPos = {
-    '巳':0,'午':1,'未':2,'申':3,
-    '辰':4,'酉':5,'卯':6,'戌':7,
-    '寅':8,'醜':9,'子':10,'亥':11
-  };
 
   // 建立地支→宮位資料的映射
   const palaceByDi = {};
@@ -1040,26 +1409,85 @@ function renderZiweiResult(result, readings) {
   ` : '';
 
   area.innerHTML = headerHTML + decadalBannerHTML + `
-    <div class="palace-grid">
+    <div class="palace-grid" id="palace-grid">
       ${palacesHTML}
       ${centerHTML}
     </div>
-    <div class="chart-enhancement-tabs hidden" id="chart-enhancement-tabs">
+    <div class="chart-enhancement-tabs" id="chart-enhancement-tabs">
       <button class="enhancement-tab active" onclick="showEnhancementTab('decadal')">大限時間軸</button>
-      <button class="enhancement-tab" onclick="showEnhancementTab('surrounded')">三方四正</button>
       <button class="enhancement-tab" onclick="showEnhancementTab('minor')">桃花·貴人星</button>
     </div>
     <div id="enhancement-decadal" class="enhancement-content hidden"></div>
-    <div id="enhancement-surrounded" class="enhancement-content hidden"></div>
     <div id="enhancement-minor" class="enhancement-content hidden"></div>
-    <div class="chart-note">點擊宮位查看三方四正</div>
+
+    <div class="ai-prompt-section chart-ai-prompt">
+      <div class="ai-prompt-label">想要更深的解讀？</div>
+      <div class="ai-prompt-hint">
+        複製這段「完整命盤事實 + 防幻覺規則」到任何 AI 助手，
+        十二宮主星、四化、大限歲數全部鎖定，不會亂掰。
+      </div>
+      <button type="button" class="btn-secondary" id="zw-ai-prompt-btn">📋 複製完整命盤問 AI</button>
+      <details class="ai-prompt-preview" id="zw-prompt-preview">
+        <summary>預覽 Prompt 內容</summary>
+        <div class="ai-prompt-preview-body">
+          <div class="ai-prompt-preview-meta">預覽無法直接編輯；按下「複製完整命盤問 AI」可取得完整可貼上版本。</div>
+          <textarea class="ai-prompt-preview-text" id="zw-prompt-preview-text" readonly rows="12"></textarea>
+        </div>
+      </details>
+    </div>
+
+    <div class="chart-note chart-sf-hint" id="chart-sf-hint">三方四正中心：命宮　·　點擊任一宮位可切換至該宮之三方四正</div>
   `;
+
+  // === 紫微 AI Prompt 預覽 + 複製按鈕（T6）===
+  const zwPrompt = buildZiweiPrompt({
+    data: result,
+    readings,
+    personaName: getCurrentProfile()?.nickname || '',
+    crossReading: getLatestCrossReading(),
+    divination: getLatestDivinationResult(),
+    divinationEngine: getLatestDivinationEngine()
+  });
+  const zwPreview = document.getElementById('zw-prompt-preview-text');
+  if (zwPreview) {
+    zwPreview.value = zwPrompt || '（Prompt 產生失敗，請按複製按鈕重試）';
+  }
+  document.getElementById('zw-ai-prompt-btn')?.addEventListener('click', () => {
+    copyTextToClipboard(zwPrompt, '已複製完整命盤 Prompt，貼到 AI 助手即可');
+  });
+
+  // === 三方四正 SVG 連線疊層（T5）===
+  // 以地支數學索引計算：任一宮 idx 連線至對宮 (idx+6)%12 與三合 (idx+4)%12、(idx+8)%12
+  requestAnimationFrame(() => {
+    drawSanFangOverlay(area, result, readings);
+    const grid = area.querySelector('#palace-grid');
+    if (grid) bindPalaceClickForSanFang(grid, readings);
+  });
+
+  // === 預設展開「大限時間軸」分頁（R3）===
+  // 用戶進入命盤即可直接看到真實大限歲數與桃花貴人星，無需再點一次分頁
+  showEnhancementTab('decadal');
 }
 
 window.togglePalace = function(el) {
   const expanded = el.querySelector('.palace-expanded');
   if (expanded) expanded.classList.toggle('hidden');
 };
+
+// ===== 場景標籤對照表 =====
+// 完整對照所有問事場景，避免三元誤標（過往僅 career/love 兩種，其餘全被標成「情感」）
+const SCENARIO_LABELS = {
+  career: '職場',
+  love: '情感',
+  consumption: '消費',
+  health: '身心',
+  study: '學習',
+  general: '雜問'
+};
+
+function getScenarioLabel(scenario) {
+  return SCENARIO_LABELS[scenario] || '雜問';
+}
 
 // ===== 儀表板 =====
 function loadDashboard() {
@@ -1122,7 +1550,7 @@ function loadDashboard() {
           </div>
           <div class="record-detail">
             ${r.hexagram ? `<span class="record-tag gua">${r.hexagram}卦</span>` : ''}
-            ${r.scenario ? `<span class="record-tag">${r.scenario === 'career' ? '職場' : '情感'}</span>` : ''}
+            ${r.scenario ? `<span class="record-tag">${getScenarioLabel(r.scenario)}</span>` : ''}
             ${r.yearGZ ? `<span class="record-tag">${r.yearGZ}</span>` : ''}
           </div>
           ${r.hexagram ? `<div class="record-sub">${r.method || ''} · ${r.auspicious || ''} · ${r.tiyong || ''}</div>` : ''}
@@ -1135,20 +1563,55 @@ function loadDashboard() {
   const clearBtn = document.getElementById('clear-btn');
   const reviewBtn = document.getElementById('add-review-btn');
 
-  if (exportBtn) exportBtn.addEventListener('click', exportJSON);
-  if (clearBtn) clearBtn.addEventListener('click', () => {
-    if (confirm('確定清除所有資料？此操作不可恢復。')) {
+  // 修正：loadDashboard 會被重複呼叫（切換人物、快捷鍵等），
+  // 若每次都 addEventListener 會造成監聽器累積、點一下觸發多次。
+  // 改為以 dataset 標記，只在首次綁定。
+  if (exportBtn && !exportBtn.dataset.bound) {
+    exportBtn.dataset.bound = '1';
+    exportBtn.addEventListener('click', () => {
+      try {
+        exportJSON();
+        toast('資料已匯出為 JSON 檔', 'success');
+      } catch (e) {
+        console.error(e);
+        toast('匯出失敗，請稍後再試', 'error');
+      }
+    });
+  }
+
+  if (clearBtn && !clearBtn.dataset.bound) {
+    clearBtn.dataset.bound = '1';
+    clearBtn.addEventListener('click', async () => {
+      const ok = await confirmDialog({
+        title: '清除所有資料',
+        description: '此操作將刪除本機上的所有問事記錄、統計與人物資料，且無法復原。確定要繼續嗎？',
+        confirmText: '永久清除',
+        cancelText: '取消',
+        confirmVariant: 'danger'
+      });
+      if (!ok) return;
       clearAll();
       loadDashboard();
-    }
-  });
-  if (reviewBtn) reviewBtn.addEventListener('click', () => {
-    const text = prompt('本週複盤心得：');
-    if (text) {
-      addWeeklyReview(text);
-      alert('已儲存本週複盤');
-    }
-  });
+      toast('所有資料已清除', 'success');
+    });
+  }
+
+  if (reviewBtn && !reviewBtn.dataset.bound) {
+    reviewBtn.dataset.bound = '1';
+    reviewBtn.addEventListener('click', async () => {
+      const text = await promptDialog({
+        title: '本週複盤',
+        description: '回想這一週：什麼決定做對了？什麼可以更好？寫下來，年底回頭看會很有力量。',
+        inputLabel: '複盤心得',
+        placeholder: '例如：這週最對的決定是拒掉那個不適合的合作案…',
+        confirmText: '儲存'
+      });
+      if (text) {
+        addWeeklyReview(text);
+        toast('已儲存本週複盤', 'success');
+      }
+    });
+  }
 }
 
 // ===== 面板初始化（tabs）=====
@@ -1164,23 +1627,42 @@ function initTabs() {
 
 // ===== 決策回看 =====
 window.openReflection = function(recordId) {
-  const text = prompt('描述你做的這個決定：');
-  if (text) {
+  (async () => {
+    const text = await promptDialog({
+      title: '決策回看',
+      description: '描述你做的這個決定。我會在 3 天後提醒你回來看看結果。',
+      inputLabel: '你的決定',
+      placeholder: '例如：決定接下那個外案，暫停原有的產品線…',
+      confirmText: '記錄並設定提醒'
+    });
+    if (!text) return;
     addReflection(recordId, text, '待觀察');
-    scheduleReflectionReminder(recordId, text); // 新增：排程3天後提醒
-    alert('已記錄，3天後我會提醒你回來看看結果 🔔');
-  }
+    scheduleReflectionReminder(recordId, text);
+    toast('已記錄，3 天後我會提醒你回來看看結果', 'success');
+  })();
 };
 
 // ===== 匯出所有記錄 =====
 window.exportAllData = function() { exportJSON(); };
-window.clearAllData = function() { clearAll(); loadDashboard(); };
+window.clearAllData = async function() {
+  const ok = await confirmDialog({
+    title: '清除所有資料',
+    description: '此操作將刪除本機上的所有問事記錄、統計與人物資料，且無法復原。確定要繼續嗎？',
+    confirmText: '永久清除',
+    confirmVariant: 'danger'
+  });
+  if (!ok) return;
+  clearAll();
+  loadDashboard();
+  toast('所有資料已清除', 'success');
+};
 
 // ===== 快捷鍵 =====
 document.addEventListener('keydown', (e) => {
-  if (e.target.matches('input, textarea')) return;
+  if (e.target.matches('input, textarea, select')) return;
   if (e.key === 'd') switchMode('decision');
   if (e.key === 't') switchMode('today');
+  if (e.key === 'l') switchMode('liuyao');
   if (e.key === 'm') switchMode('chart');
   if (e.key === 's') {
     document.querySelector('.nav-btn[data-mode="dashboard"]')?.click();
@@ -1226,7 +1708,7 @@ function getMutagenClass(m) {
 }
 
 // ===== Enhancement Tabs =====
-window.showEnhancementTab = function(tab) {
+function showEnhancementTab(tab) {
   document.querySelectorAll('.enhancement-tab').forEach(t => t.classList.remove('active'));
   document.querySelectorAll('.enhancement-content').forEach(c => c.classList.add('hidden'));
   document.querySelector(`[onclick="showEnhancementTab('${tab}')"]`)?.classList.add('active');
@@ -1239,39 +1721,66 @@ window.showEnhancementTab = function(tab) {
   }
   // 顯示 tab bar
   document.getElementById('chart-enhancement-tabs')?.classList.remove('hidden');
-};
+}
+
+// 掛載全域（HTML inline onclick 依賴）
+window.showEnhancementTab = showEnhancementTab;
 
 // ===== 大限時間軸 =====
+// 關鍵修復：改讀 data._astrolabe.palaces 的真實 p.decadal.range，
+// 依 range[0] 升冪排序輸出 12 大限，取代錯誤的 birthYear + i * 10 推算。
+// 真實大限歲數會依性別順逆而不同（iztro 已依性別計算），不可自行推算。
 function buildDecadalTimeline(data, birthYear) {
   if (!data || !birthYear) return '<div class="placeholder">無大限資料</div>';
-  const decadal = data.currentDecadal;
-  if (!decadal || !decadal.palaceNames) return '<div class="placeholder">無大限資料</div>';
 
-  const startIdx = decadal.index || 0;
-  const segments = [];
-  const ageNow = new Date().getFullYear() - birthYear;
-  const currentSegmentIdx = Math.floor(ageNow / 10);
-
-  for (let i = 0; i < 7; i++) {
-    const ageStart = birthYear + i * 10;
-    const ageEnd   = ageStart + 9;
-    const ages = `${ageStart}-${ageEnd}`;
-    const palIdx = (startIdx + i) % 12;
-    const palace = decadal.palaceNames[palIdx] || '命';
-    const isCurrent = i === currentSegmentIdx;
-    segments.push({ ages, palace, isCurrent });
+  const astrolabe = data._astrolabe;
+  if (!astrolabe || !Array.isArray(astrolabe.palaces) || astrolabe.palaces.length === 0) {
+    return '<div class="placeholder">無大限資料</div>';
   }
+
+  // 由 iztro 原生 palaces 取真實大限區間
+  const segments = astrolabe.palaces
+    .map((p) => {
+      const range = p?.decadal?.range;
+      if (!Array.isArray(range) || range[0] == null) return null;
+      const startAge = range[0];
+      const endAge = range[1] != null ? range[1] : startAge + 9;
+      return {
+        startAge,
+        endAge,
+        palace: PALACE_NAME_MAP[p.name] || p.name,
+        palaceName: p.name,
+        di: p.earthlyBranch || '',
+        index: p.index ?? null
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.startAge - b.startAge);
+
+  if (segments.length === 0) {
+    return '<div class="placeholder">無大限資料</div>';
+  }
+
+  // 以出生年換算各段起訖西元年份
+  const birth = Number(birthYear);
+  const currentAge = new Date().getFullYear() - birth;
 
   return `
     <div class="decadal-timeline">
-      ${segments.map(s => `
-        <div class="decadal-segment ${s.isCurrent ? 'current' : ''}">
-          <div class="decadal-ages-label">${s.ages}</div>
+      ${segments.map(s => {
+        const yearStart = birth + s.startAge;
+        const yearEnd = birth + s.endAge;
+        const isCurrent = currentAge >= s.startAge && currentAge <= s.endAge;
+        return `
+        <div class="decadal-segment ${isCurrent ? 'current' : ''}">
+          <div class="decadal-ages-label">${s.startAge}-${s.endAge}歲</div>
           <div class="decadal-bar">
-            <div class="decadal-palace-label">${s.isCurrent ? '⚡ ' : ''}${s.palace}</div>
+            <div class="decadal-palace-label">${isCurrent ? '⚡ ' : ''}${s.palace}宮${s.di ? `（${s.di}）` : ''}</div>
+            <div class="decadal-years-label">${yearStart}-${yearEnd}</div>
           </div>
         </div>
-      `).join('')}
+      `;
+      }).join('')}
     </div>
   `;
 }
@@ -1283,24 +1792,26 @@ const REVERSE_PALACE_MAP = {
   '事業':'官祿','田宅':'田宅','福德':'福德','父母':'父母'
 };
 
-const PALACE_INDEX_MAP = {
-  '命宮':0,'兄弟':1,'夫妻':2,'子女':3,'財帛':4,'疾厄':5,
-  '遷移':6,'僕役':7,'官祿':8,'田宅':9,'福德':10,'父母':11
-};
+// 注意：astrolabe.palaces 以「地支順序（寅=0）」索引，並非「命宮=0」。
+// 因此不可用宮名換算索引，必須以 earthlyBranch / name 直接比對（見 openPalaceDetail）。
 
 window.openPalaceDetail = function(di, palaceName) {
   const astrolabe = currentResult?.data?._astrolabe;
   if (!astrolabe) return;
 
   const iztroName = REVERSE_PALACE_MAP[palaceName] || palaceName;
-  const palaceIdx = PALACE_INDEX_MAP[iztroName] ?? 0;
+
+  // 關鍵修復（R3）：astrolabe.palaces 以地支順序（寅=0）索引，而非「命宮=0」。
+  // 原 PALACE_INDEX_MAP 會導致點「命宮」卻顯示「寅宮（如福德）」星曜。
+  // 改以地支 / 宮名直接比對，確保開啟的就是使用者點擊的那一宮。
+  const palaceData = astrolabe.palaces.find(
+    p => p.earthlyBranch === di || p.name === iztroName
+  );
+  if (!palaceData) return;
 
   let surr;
-  try { surr = astrolabe.surroundedPalaces(palaceIdx); } catch { return; }
+  try { surr = astrolabe.surroundedPalaces(palaceData.name); } catch { return; }
   if (!surr) return;
-
-  // 從 astrolabe.palaces[palaceIdx] 取得原生欄位
-  const palaceData = astrolabe.palaces[palaceIdx];
 
   // === 三層星曜分類 ===
   const rawMajor = palaceData?.majorStars || [];
@@ -1372,7 +1883,7 @@ window.openPalaceDetail = function(di, palaceName) {
       <button class="palace-detail-close" onclick="closePalaceDetail()">✕</button>
       <div class="palace-detail-header">
         <div class="palace-detail-title">${palaceName}</div>
-        <div class="palace-detail-sub">三方四正：對宮、財帛、官祿</div>
+        <div class="palace-detail-sub">三方四正：對宮與三合宮位（${surr.opposite?.name || ''}・${(surr.together || []).map(p => p.name).join('・')}）</div>
       </div>
 
       <!-- 第一層：主星（含亮度 + 四化）-->

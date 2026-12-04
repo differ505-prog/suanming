@@ -1,7 +1,8 @@
 /**
- * 靈魂金句庫 v1.0
- * 2 場景 × 4 語氣 × 2 句 × 2 卦象類型 = 32 句
+ * 靈魂金句庫 v2.0
+ * 6 場景 × 4 語氣 × 2 句 × 2 卦象類型 = 96 句
  * 標準：≤ 80字、有畫面感、不正能量雞湯、不巴納姆
+ * 繁體台灣用語，避免簡體混雜
  */
 
 const SAYINGS = {
@@ -35,6 +36,222 @@ const SAYINGS = {
       category: 'good',
       text: '這個消費的卦象很有趣：表面是支出，但卦象說它會以另一種形式回到你手上。先買，再觀察。',
       keywords: ['貴', '值得', '遲疑']
+    },
+    // ===== 語氣 C：神秘隱喻 =====
+    {
+      id: 'consumption_mystic_1',
+      tone: '神秘隱喻',
+      category: 'bad',
+      text: '卦象顯示這是一面鏡子：你以為在買一個東西，其實在買一個「別人看我的眼光」。鏡子照久了，會照出你自己不認識的那部分。',
+      keywords: ['面子', '別人看', '炫耀']
+    },
+    {
+      id: 'consumption_mystic_2',
+      tone: '神秘隱喻',
+      category: 'good',
+      text: '這卦裡有一顆種子落進土裡。它暫時看不見，但卦象說它會在某個你意想不到的季節發芽——這筆錢，是澆在土上的水。',
+      keywords: ['值得', '長遠', '投資自己']
+    },
+    // ===== 語氣 D：乾脆果斷 =====
+    {
+      id: 'consumption_blunt_1',
+      tone: '乾脆果斷',
+      category: 'bad',
+      text: '卦象的結論很直接：先別買。把你想要的那個東西放進購物車，設一個 72 小時的倒數計時。三天後你還想要，就是真需求；三天後忘了，就是衝動。',
+      keywords: ['該不該', '現在買', '猶豫']
+    },
+    {
+      id: 'consumption_blunt_2',
+      tone: '乾脆果斷',
+      category: 'good',
+      text: '卦象說：買，但只買你已經想清楚用途的那一件。具體建議——今晚下單前先在筆記本寫下「我會用它做什麼」，寫不出來就不要買，寫得出來就別再拖。',
+      keywords: ['該買', '要買了', '值不值得']
+    }
+  ],
+  health: [
+    // ===== 語氣 A：毒舌激將 =====
+    {
+      id: 'health_aggressive_1',
+      tone: '毒舌激將',
+      category: 'bad',
+      text: '卦象說：你不是最近才開始不舒服的。你拖了至少兩個月，然後今天才來問。身體不會跟你討價還價，它是先開口的那個。',
+      keywords: ['不舒服', '生病', '拖', '很久']
+    },
+    {
+      id: 'health_aggressive_2',
+      tone: '毒舌激將',
+      category: 'good',
+      text: '這卦其實是好消息：你的壓力源不是那件大事，是你在小事上太認真。卦象說把那件小事交出去，你的身體會明顯鬆一截。',
+      keywords: ['壓力', '累', '喘不過氣']
+    },
+    // ===== 語氣 B：溫柔洞察 =====
+    {
+      id: 'health_gentle_1',
+      tone: '溫柔洞察',
+      category: 'bad',
+      text: '卦象在說：你最近的不舒服，其實是「休息得不好」而不是「事情做太多」。你停下來的方式不對——停下來不等於喘口氣，你只是換了個姿勢繼續硬撐。',
+      keywords: ['疲累', '睡不好', '停不下來']
+    },
+    {
+      id: 'health_gentle_2',
+      tone: '溫柔洞察',
+      category: 'good',
+      text: '這個卦像清晨的窗：你的身體其實已經在慢慢回來了，只是還在開窗的階段。卦象說保持現在的節奏就好，不用特別加強什麼，身體知道怎麼修。',
+      keywords: ['好轉', '恢復', '慢慢好']
+    },
+    // ===== 語氣 C：神秘隱喻 =====
+    {
+      id: 'health_mystic_1',
+      tone: '神秘隱喻',
+      category: 'bad',
+      text: '卦象說：你身體的訊號被你自己壓到水面下了。水面下有東西在敲，你聽不見，所以以為水面很平。',
+      keywords: ['忽略', '不舒服', '壓著']
+    },
+    {
+      id: 'health_mystic_2',
+      tone: '神秘隱喻',
+      category: 'good',
+      text: '這組卦是「水漏地」的意象：你的氣正在往下沉，但卦象說地是鬆的，會接住你。不用硬撐，讓自己往下沉一點。',
+      keywords: ['放下', '休息', '允許自己']
+    },
+    // ===== 語氣 D：乾脆果斷 =====
+    {
+      id: 'health_blunt_1',
+      tone: '乾脆果斷',
+      category: 'bad',
+      text: '卦象的結論：這種狀態不能只靠意志力硬扛。具體建議——這週安排一次就醫或專業諮詢，把症狀講清楚，不要用「最近太忙」帶過。',
+      keywords: ['要看醫生', '一直不舒服', '撐著']
+    },
+    {
+      id: 'health_blunt_2',
+      tone: '乾脆果斷',
+      category: 'good',
+      text: '卦象說：現在適合把養生的事具體化。選一件事做——固定就寢時間、每半小時起身、每天走二十分鐘——只做一件，但做滿七天。',
+      keywords: ['怎麼改善', '養生', '作息']
+    }
+  ],
+  study: [
+    // ===== 語氣 A：毒舌激將 =====
+    {
+      id: 'study_aggressive_1',
+      tone: '毒舌激將',
+      category: 'bad',
+      text: '卦象說：你不是讀不進去，你是開了太多次書、每一次都從第一頁開始。別再「完整看一遍」了，那是懶惰最漂亮的外套。',
+      keywords: ['唸不進去', '看不下', '效率']
+    },
+    {
+      id: 'study_aggressive_2',
+      tone: '毒舌激將',
+      category: 'good',
+      text: '這卦在說：你的狀態其實已經到位了，缺的是有人替你按下開始。卦象說現在就坐定，兩小時後的你會感謝現在的你。',
+      keywords: ['要考試', '準備', '開始']
+    },
+    // ===== 語氣 B：溫柔洞察 =====
+    {
+      id: 'study_gentle_1',
+      tone: '溫柔洞察',
+      category: 'bad',
+      text: '卦象在說：你用「準備不足」當藉口，其實是害怕被評分的那個感覺讓你一直停在安全區。不會的邊界，比你想的近很多。',
+      keywords: ['怕考不好', '沒準備好', '焦慮']
+    },
+    {
+      id: 'study_gentle_2',
+      tone: '溫柔洞察',
+      category: 'good',
+      text: '這組卦像春天翻土：看起來什麼都沒發生，但土底下已經在換氣了。卦象說你的累積是真的，成果會比你的感覺晚一點出現。',
+      keywords: ['有進步', '慢慢', '努力']
+    },
+    // ===== 語氣 C：神秘隱喻 =====
+    {
+      id: 'study_mystic_1',
+      tone: '神秘隱喻',
+      category: 'bad',
+      text: '卦象說：你站在門外敲了三年，其實門從來沒有鎖。缺的鑰匙不是技巧，是「承認自己需要別人教」這件事。',
+      keywords: ['學不來', '看不懂', '卡住']
+    },
+    {
+      id: 'study_mystic_2',
+      tone: '神秘隱喻',
+      category: 'good',
+      text: '這卦裡有一盞燈被點亮了。卦象說那不是突然開竅，而是你前幾週默默累積的東西開始發光。繼續走，路是有的。',
+      keywords: ['突破', '懂了', '有感覺']
+    },
+    // ===== 語氣 D：乾脆果斷 =====
+    {
+      id: 'study_blunt_1',
+      tone: '乾脆果斷',
+      category: 'bad',
+      text: '卦象的結論很直接：現在不適合硬拚，先把基礎補回來。具體建議——列出你考試範圍裡最弱的兩塊，只補那兩塊，其餘先放下。',
+      keywords: ['來不及', '範圍太大', '怎麼複習']
+    },
+    {
+      id: 'study_blunt_2',
+      tone: '乾脆果斷',
+      category: 'good',
+      text: '卦象說：先模考一次，分數不重要，重要的是找出「你其實會、只是不熟」的題型。具體建議——本週內做一次完整計時模考，然後只複習錯的那一類。',
+      keywords: ['模考', '練習', '準備考試']
+    }
+  ],
+  general: [
+    // ===== 語氣 A：毒舌激將 =====
+    {
+      id: 'general_aggressive_1',
+      tone: '毒舌激將',
+      category: 'bad',
+      text: '卦象說：你問的不是「該不該」，你問的是「有沒有人替我決定」。答案是沒有，而且你其實不想有人替你決定。',
+      keywords: ['怎麼辦', '選擇', '猶豫']
+    },
+    {
+      id: 'general_aggressive_2',
+      tone: '毒舌激將',
+      category: 'good',
+      text: '這卦等於在敲你桌子：你已經知道答案了，只是還想再確認一次。卦象說確認夠了，去做。',
+      keywords: ['該不該', '要不要', '現在']
+    },
+    // ===== 語氣 B：溫柔洞察 =====
+    {
+      id: 'general_gentle_1',
+      tone: '溫柔洞察',
+      category: 'bad',
+      text: '卦象在說：此刻最大的風險不是選錯，是你還沒看清自己真正要的是什麼。多數後悔都長得像「我當初為什麼沒問自己想要什麼」。',
+      keywords: ['迷茫', '不知道要什麼', '後悔']
+    },
+    {
+      id: 'general_gentle_2',
+      tone: '溫柔洞察',
+      category: 'good',
+      text: '這組卦像天快亮時的那段：不冷不熱，但已經不是晚上的天了。卦象說你正走在對的路上，繼續走就好。',
+      keywords: ['順利', '對的方向', '還不錯']
+    },
+    // ===== 語氣 C：神秘隱喻 =====
+    {
+      id: 'general_mystic_1',
+      tone: '神秘隱喻',
+      category: 'bad',
+      text: '卦象說：霧不是障礙，是你站得太近才以為那是牆。往後退兩步，路自己會浮出來。',
+      keywords: ['看不清', '迷茫', '卡住']
+    },
+    {
+      id: 'general_mystic_2',
+      tone: '神秘隱喻',
+      category: 'good',
+      text: '這卦裡有一條路是亮的，但不是給你照的，是給你走的。卦象說別研究那條路，踩上去。',
+      keywords: ['機會', '出現', '可以走了']
+    },
+    // ===== 語氣 D：乾脆果斷 =====
+    {
+      id: 'general_blunt_1',
+      tone: '乾脆果斷',
+      category: 'bad',
+      text: '卦象的結論：現在不要做重大決定。具體建議——把這個問題擱置七天，七天後如果答案一樣，那它就不是一個真正重要的問題。',
+      keywords: ['要不要現在做', '猶豫', '決定']
+    },
+    {
+      id: 'general_blunt_2',
+      tone: '乾脆果斷',
+      category: 'good',
+      text: '卦象說：可以做，但用小額先試的方式。具體建議——挑一個用一週就能驗證的版本先執行，驗證完再決定要不要放大。',
+      keywords: ['怎麼做', '開始', '行動']
     }
   ],
   career: [
@@ -276,22 +493,13 @@ const SAYINGS = {
 };
 
 // 根據場景和卦象吉凶抽取金句
+// 所有場景皆為「4 語氣 × 2 卦象類型」結構，統一以日期 seed 確保同一天同場景結果一致
 function getSaying(scenario, isGood) {
-  // consumption 場景沒有 tone 分組，直接取隨機
-  if (scenario === 'consumption') {
-    const pool = SAYINGS.consumption;
-    const matches = pool.filter(s => s.category === (isGood ? 'good' : 'bad'));
-    const target = matches.length > 0 ? matches : pool;
-    const today = new Date();
-    const seed = (today.getFullYear() * 10000 + (today.getMonth() + 1) * 100 + today.getDate()) % target.length;
-    return target[seed] || { tone: '提示', text: '請再試一次' };
-  }
-
-  const pool = SAYINGS[scenario] || SAYINGS.career;
+  const pool = SAYINGS[scenario] || SAYINGS.general || SAYINGS.career;
   const category = isGood ? 'good' : 'bad';
   const filtered = pool.filter(s => s.category === category);
 
-  if (filtered.length === 0) return pool[0];
+  if (filtered.length === 0) return pool[0] || { tone: '提示', text: '請再試一次' };
 
   // 根據日期 seed 確保同一問題同結果
   const today = new Date();

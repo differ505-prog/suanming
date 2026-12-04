@@ -2,18 +2,55 @@
 <html lang="zh-TW">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>梅花易數 · 紫微斗數</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+
+  <!-- ===== SEO ===== -->
+  <title>玄機決策所 — 梅花易數 · 周易六爻 · 紫微斗數</title>
+  <meta name="description" content="玄機決策所：免費的梅花易數起卦、周易六爻銅錢起卦與紫微斗數排盤工具。正統邵雍算法、完整 64 卦、京房納甲，含體用五行生剋、互卦變卦、六親六獸旬空與老黃曆宜忌。資料僅存於本機瀏覽器，無需註冊。">
+  <meta name="keywords" content="梅花易數,周易六爻,紫微斗數,起卦,占卜,六親,納甲,老黃曆,排盤,免費算命,玄機決策所">
+  <meta name="author" content="玄機決策所">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://suanming.vercel.app/">
+
+  <!-- ===== Open Graph / Twitter Card ===== -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="玄機決策所">
+  <meta property="og:title" content="玄機決策所 — 梅花易數 · 周易六爻 · 紫微斗數">
+  <meta property="og:description" content="正統邵雍算法、完整 64 卦、京房納甲六爻。體用五行生剋、互卦變卦、六親六獸旬空一次到位。資料僅存本機，無需註冊。">
+  <meta property="og:url" content="https://suanming.vercel.app/">
+  <meta property="og:locale" content="zh_TW">
+  <meta property="og:image" content="https://suanming.vercel.app/og-image.svg">
+  <meta property="og:image:alt" content="玄機決策所 — 梅花易數 · 周易六爻 · 紫微斗數">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="玄機決策所 — 梅花易數 · 周易六爻 · 紫微斗數">
+  <meta name="twitter:description" content="免費命理起卦與排盤工具，正統邵雍算法、完整 64 卦、京房納甲。">
+  <meta name="twitter:image" content="https://suanming.vercel.app/og-image.svg">
+
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;500&family=Noto+Sans+TC:wght@400;500&display=swap" rel="stylesheet">
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0a0908">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'><rect width='180' height='180' rx='30' fill='%230a0908'/><text x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' font-size='110' fill='%23c9a84c'>☰</text></svg>">
   <link rel="stylesheet" href="css/style.css">
-  <link rel="manifest" href="manifest.json">
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <!-- 結構化資料（SEO） -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "玄機決策所",
+    "alternateName": "梅花易數 · 周易六爻 · 紫微斗數",
+    "description": "免費的梅花易數起卦、周易六爻銅錢起卦與紫微斗數排盤工具，資料僅存於本機瀏覽器。",
+    "url": "https://suanming.vercel.app/",
+    "applicationCategory": "LifestyleApplication",
+    "operatingSystem": "Any",
+    "browserRequirements": "Requires JavaScript",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "TWD" },
+    "inLanguage": "zh-TW"
+  }
+  </script>
 </head>
 <body>
   <div class="app">
@@ -22,10 +59,16 @@
     <header class="app-header">
       <div class="header-top">
         <div class="header-left">
-          <h1 class="app-title">梅花易數</h1>
-          <p class="app-subtitle">時間起卦 · 邵雍算法 · 全程無random</p>
+          <h1 class="app-title">玄機決策所</h1>
+          <p class="app-subtitle">梅花易數 · 周易六爻 · 紫微斗數</p>
         </div>
         <div class="header-right">
+          <!-- 音效切換（靜音鈕） -->
+          <button type="button" id="sound-toggle" class="icon-btn"
+                  aria-label="切換音效" aria-pressed="true" title="切換音效">
+            <span class="sound-icon">🔊</span>
+          </button>
+
           <!-- MAPS: 當前人物指示器 -->
           <div id="persona-indicator" class="persona-indicator">
             <span class="persona-avatar" id="persona-avatar">👤</span>
@@ -120,11 +163,12 @@
     </div>
     
     <!-- 導航 -->
-    <nav class="nav">
-      <button class="nav-btn active" data-mode="today">今日</button>
-      <button class="nav-btn" data-mode="decision">決策</button>
-      <button class="nav-btn" data-mode="chart">命盤</button>
-      <button class="nav-btn" data-mode="dashboard">紀錄</button>
+    <nav class="nav" role="tablist" aria-label="主要功能">
+      <button class="nav-btn active" data-mode="today" role="tab" aria-selected="true">今日</button>
+      <button class="nav-btn" data-mode="decision" role="tab" aria-selected="false">決策</button>
+      <button class="nav-btn" data-mode="liuyao" role="tab" aria-selected="false">六爻</button>
+      <button class="nav-btn" data-mode="chart" role="tab" aria-selected="false">命盤</button>
+      <button class="nav-btn" data-mode="dashboard" role="tab" aria-selected="false">紀錄</button>
     </nav>
     
     <!-- ===== 今日面板 ===== -->
@@ -178,6 +222,7 @@
                 <input type="number" id="input-hour" placeholder="時（0-23）" min="0" max="23">
               </div>
               <div class="form-label" style="margin-top:6px;font-size:0.7rem;color:var(--text-dim)">時辰用24小時制，例如：上午9點=9，下午6點=18</div>
+              <button type="button" id="mh-use-now" class="btn-ghost">⚡ 帶入當下時辰</button>
             </div>
           </div>
           
@@ -207,20 +252,108 @@
               <option value="career">職場轉職 · 事業抉擇</option>
               <option value="love">情感回訊 · 關係疑慮</option>
               <option value="consumption">衝動消費 · 該不該買</option>
+              <option value="health">身心狀態 · 壓力來源</option>
+              <option value="study">學習進修 · 考試表現</option>
+              <option value="general">一般雜問</option>
             </select>
           </div>
-          
+
+          <!-- 問題（選填） -->
+          <div class="form-group" style="margin-top:12px">
+            <label class="form-label" for="div-question">你想問什麼？（選填）</label>
+            <input type="text" id="div-question" placeholder="例如：這份 offer 我該接嗎？" maxlength="60">
+          </div>
+
           <div style="display:flex;gap:8px;margin-top:8px">
             <button type="submit" class="btn-primary">起卦</button>
             <button type="button" id="decision-clear" class="btn-secondary">清空</button>
           </div>
         </div>
       </form>
-      
+
       <div class="input-section">
         <div class="input-title">占卜結果</div>
         <div id="result-area">
           <div class="placeholder">在此輸入或選擇起卦方式，獲取卦象指引</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== 六爻面板 ===== -->
+    <div class="panel hidden" data-panel="liuyao">
+      <div class="input-section">
+        <div class="input-title">周易六爻 · 銅錢起卦</div>
+
+        <p class="ly-intro">
+          靜下心來，把你要問的事情放在心上。然後依次搖卦六次 ——
+          每次點擊「搖一爻」會擲出三枚銅錢，由下而上依序成卦。
+        </p>
+
+        <!-- 進度指示 -->
+        <div class="ly-progress">
+          <div class="ly-progress-dots" id="ly-progress-dots" role="status" aria-live="polite">
+            <span class="ly-dot" data-pos="1"></span>
+            <span class="ly-dot" data-pos="2"></span>
+            <span class="ly-dot" data-pos="3"></span>
+            <span class="ly-dot" data-pos="4"></span>
+            <span class="ly-dot" data-pos="5"></span>
+            <span class="ly-dot" data-pos="6"></span>
+          </div>
+          <div class="ly-progress-label" id="ly-progress-label">尚未起卦 · 請搖第一爻（初爻）</div>
+        </div>
+
+        <!-- 銅錢區 -->
+        <div class="ly-coins" id="ly-coins" aria-hidden="true">
+          <div class="ly-coin"></div>
+          <div class="ly-coin"></div>
+          <div class="ly-coin"></div>
+        </div>
+
+        <div class="ly-actions">
+          <button type="button" id="ly-toss-btn" class="btn-primary">搖一爻</button>
+          <button type="button" id="ly-auto-btn" class="btn-secondary ly-auto-btn">一鍵連搖六次</button>
+          <button type="button" id="ly-reset-btn" class="btn-secondary">重新起卦</button>
+        </div>
+
+        <!-- 已搖出的爻 -->
+        <div class="ly-lines" id="ly-lines" aria-live="polite">
+          <div class="ly-empty">六爻搖滿後，卦象會在此逐爻顯示</div>
+        </div>
+
+        <!-- 場景 -->
+        <div class="form-group" style="margin-top:16px">
+          <label class="form-label" for="ly-scenario">問事場景</label>
+          <select id="ly-scenario">
+            <option value="career">職場轉職 · 事業抉擇</option>
+            <option value="love">情感回訊 · 關係疑慮</option>
+            <option value="consumption">衝動消費 · 該不該買</option>
+            <option value="health">身心狀態 · 壓力來源</option>
+            <option value="study">學習進修 · 考試表現</option>
+            <option value="general">一般雜問</option>
+          </select>
+        </div>
+
+        <div class="ly-time-row">
+          <label class="form-label" for="ly-date">起卦時間（決定旺衰與旬空）</label>
+          <div class="row">
+            <input type="number" id="ly-year" placeholder="年" min="1900" max="2100">
+            <input type="number" id="ly-month" placeholder="月" min="1" max="12">
+            <input type="number" id="ly-day" placeholder="日" min="1" max="31">
+            <input type="number" id="ly-hour" placeholder="時" min="0" max="23">
+          </div>
+          <button type="button" id="ly-use-now" class="btn-ghost">用現在的時間</button>
+        </div>
+
+        <div class="form-group" style="margin-top:12px">
+          <label class="form-label" for="ly-question">你想問什麼？（選填）</label>
+          <input type="text" id="ly-question" placeholder="例如：這份 offer 我該接嗎？" maxlength="60">
+        </div>
+      </div>
+
+      <div class="input-section">
+        <div class="input-title">六爻排盤結果</div>
+        <div id="ly-result-area">
+          <div class="placeholder">搖滿六爻後，納甲、六親、世應、旬空與用神會顯示在此</div>
         </div>
       </div>
     </div>
@@ -307,12 +440,24 @@
     <div class="keyboard-hint">
       <kbd>T</kbd> 今日 &nbsp;
       <kbd>D</kbd> 決策 &nbsp;
+      <kbd>L</kbd> 六爻 &nbsp;
       <kbd>M</kbd> 命盤 &nbsp;
       <kbd>S</kbd> 紀錄
     </div>
-    
+
+    <!-- ===== 免責聲明 ===== -->
+    <footer class="disclaimer">
+      <div class="disclaimer-title">使用須知</div>
+      <ul class="disclaimer-list">
+        <li>本工具採用《周易》與京房納甲的公開傳統算法，屬於傳統文化與自我反思工具，<strong>不構成醫療、法律、投資或其他專業建議</strong>。</li>
+        <li>卦象與命盤僅供娛樂與參考，重大決策請務必諮詢合格專業人士並自行判斷。</li>
+        <li>所有資料（含出生資料、問事記錄、統計）<strong>僅儲存於你的瀏覽器本機</strong>，不會上傳至任何伺服器；清除瀏覽器資料將一併刪除。</li>
+        <li>本站不需要註冊、不追蹤、不蒐集個資，可安心使用。</li>
+      </ul>
+    </footer>
+
   </div>
-  
+
   <script type="module" src="dist/bundle.js"></script>
   <script>
     // 快捷入口按鈕
@@ -322,11 +467,15 @@
     window.switchToChart = function() {
       document.querySelector('[data-mode="chart"]').click();
     };
+    window.switchToLiuYao = function() {
+      document.querySelector('[data-mode="liuyao"]').click();
+    };
 
     // Service Worker 註冊（漸進增強，不影響主流程）
+    // 修正：build 輸出到 dist/sw-bundle.js，部署根目錄即為 /sw-bundle.js
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/dist/sw-bundle.js').catch(() => {});
+        navigator.serviceWorker.register('/sw-bundle.js').catch(() => {});
       });
     }
   </script>

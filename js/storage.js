@@ -26,7 +26,7 @@ function loadData() {
     if (!raw) return getDefaultData();
     const data = JSON.parse(raw);
     return { ...getDefaultData(), ...data };
-  } catch (e) {
+  } catch {
     return getDefaultData();
   }
 }

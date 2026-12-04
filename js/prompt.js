@@ -1,0 +1,402 @@
+/**
+ * AI 解讀 Prompt 模板 v1.0 — 防幻覺設計
+ *
+ * 設計原則：
+ * 1. 資料與推論分離：所有「卦象事實」由程式注入，「解讀」才交給模型
+ * 2. 禁止捏造：明確列出不可幻覺的邊界（不可新增卦名、星曜、宜忌、經文）
+ * 3. 可溯源：要求引用來源（爻辭原文／卦名／六親），避免空泛論述
+ * 4. 格式約束：固定輸出結構，便於前端渲染與再次驗證
+ * 5. 長度約束：字數上限避免模型囉嗦
+ */
+
+/**
+ * 建構「梅花易數」AI 解讀 Prompt
+ * @param {object} ctx
+ * @param {object} ctx.result divinate() 的結果
+ * @param {string} ctx.scenario 場景（career/love/consumption/health/study/general）
+ * @param {string} [ctx.question] 使用者提問
+ * @param {string} [ctx.personaName] 當前人物暱稱
+ * @returns {string}
+ */
+function buildMeihuaPrompt(ctx) {
+  const { result, scenario, question = '', personaName = '' } = ctx;
+  if (!result) return '';
+
+  const { hexagram, tiyong, hugua, biangua, movingLine, movingLineText, guaci, sequence } = result;
+
+  const lines = sequence.map(l =>
+    `  ${l.num}爻 ${l.yang ? '▅▅▅ 陽' : '▅▅ 陰'}${l.moving ? '  ← 動爻' : ''}`
+  ).join('\n');
+
+  const detail = result.detail || {};
+  const formulaLines = [detail.formula, detail.formula2, detail.formula3].filter(Boolean);
+
+  return `你是一位精通《周易》與梅花易數的命理師，正在為使用者解讀一則剛起出的卦。
+
+# 規則（務必遵守）
+1. 只能引用下方「卦象資料」中出現的卦名、爻辭、體用、互卦、變卦。**絕不可杜撰**任何卦名、經文、星曜、宜忌或數字。
+2. 卦象資料是唯一事實來源。你要做的是「解讀」，不是「補完資料」。
+3. 若資料不足以支持某個判斷，就明說「卦象未直接給出這個資訊」，**不可推測或編造**。
+4. 必須引用至少一處「卦象資料」中的原文（爻辭或卦辭），並標明出處。
+5. 禁止雞湯、禁止巴納姆式描述、禁止「你是一個很優秀的人」這類空泛話語。寫具體的、有畫面感的、可執行的內容。
+6. 嚴格遵守輸出格式，不要輸出格式以外的內容。
+
+# 卦象資料（唯一事實來源）
+【本卦】${hexagram.name}（上卦 ${result.upperTrigram.name}／下卦 ${result.lowerTrigram.name}）
+【卦辭】${guaci}
+【卦性】${hexagram.nature}
+【六爻】由上而下
+${lines}
+【動爻】第 ${movingLine} 爻
+【動爻爻辭】${movingLineText}
+【互卦】${hugua.name}（上 ${hugua.upper?.name || '—'}／下 ${hugua.lower?.name || '—'}）
+【變卦】${biangua?.name || '無（六爻皆靜）'}${biangua ? `（上 ${result.hexagram.upper !== undefined ? '' : ''}）` : ''}
+【體卦】${tiyong.ti.name}（${tiyong.tiElement}·${tiyong.ti.desc}）
+【用卦】${tiyong.yong.name}（${tiyong.yongElement}·${tiyong.yong.desc}）
+【體用關係】${tiyong.relation} → ${tiyong.judgment}（${tiyong.tone}）
+【體用判定依據】${tiyong.desc}
+【體用應對原則】${tiyong.advice}
+${formulaLines.length ? `【起卦推演】\n${formulaLines.map(f => '  ' + f).join('\n')}` : ''}
+${result.lunar ? `【起卦時辰】${result.lunar.lunarFullText}（${result.lunar.yearGanZhi}年 ${result.lunar.monthGanZhi}月 ${result.lunar.dayGanZhi}日 ${result.lunar.hourGanZhi}時）` : ''}
+
+# 提問情境
+【情境】${scenarioLabel(scenario)}
+${question ? `【使用者提問】${question}` : '【使用者提問】（使用者未指定具體問題，請針對上述情境給出整體指引）'}
+${personaName ? `【求卦者】${personaName}` : ''}
+
+# 輸出格式（嚴格遵守）
+## 卦象直說
+（2-3 句，直接點出這個卦對這件事的核心判斷。必須引用卦名與動爻爻辭原文。）
+
+## 關鍵提醒
+（2-4 條，以「・」開頭，每條一行。聚焦於此卦此情境真正需要注意的點，例如體用關係、動爻位置、互卦變卦的指向。要具體，不要通用建議。）
+
+## 具體行動
+（2-3 條，以「・」開頭，每條一行，格式為「做什麼 → 為什麼」。必須對應上面的提醒。）
+
+# 字數
+全文不超過 400 字。`;
+}
+
+/**
+ * 建構「六爻」AI 解讀 Prompt
+ * @param {object} ctx
+ * @param {object} ctx.result castLiuYao() 的結果
+ * @param {string} ctx.scenario
+ * @param {string} [ctx.question]
+ * @param {string} [ctx.personaName]
+ * @returns {string}
+ */
+function buildLiuYaoPrompt(ctx) {
+  const { result, scenario, question = '', personaName = '' } = ctx;
+  if (!result) return '';
+
+  const yaoText = result.yaoList.map(l => {
+    const marks = [
+      l.isShi ? '【世】' : '',
+      l.isYing ? '【應】' : '',
+      l.moving ? '【動】' : '',
+      ...(l.states || [])
+    ].filter(Boolean).join('');
+    return `  ${l.position}爻 ${l.stem}${l.branch}（${l.element}）${l.relative} ${l.beast} ${l.yang ? '陽爻' : '陰爻'} ${marks}`;
+  }).join('\n');
+
+  const changedText = result.changedHexagram
+    ? `${result.changedHexagram.name}（${result.changedHexagram.palace}宮${result.changedHexagram.element}·${result.changedHexagram.type}）`
+    : '無（六爻皆靜）';
+
+  const useGodText = result.useGod
+    ? `${result.useGod.relative}，落${result.useGod.position}爻${result.useGod.branch}（${result.useGod.element}），旺衰：${result.useGod.strength.level}（${result.useGod.strength.desc || '無明顯生剋'}）${result.useGod.states?.length ? '，狀態：' + result.useGod.states.join('、') : ''}`
+    : '本卦不見明顯用神，以世爻為主';
+
+  return `你是一位精通京房六爻的命理師，正在為使用者解讀一則剛起出的六爻卦。
+
+# 規則（務必遵守）
+1. 只能引用下方「卦象資料」中出現的卦名、六親、地支、六獸、旬空。**絕不可杜撰**任何卦名、經文、六親、六獸或旺衰判斷。
+2. 卦象資料是唯一事實來源。你要做的是「解讀」，不是「補完資料」。
+3. 若資料不足以支持某個判斷，就明說「卦象未直接給出這個資訊」，**不可推測或編造**。
+4. 必須引用至少兩處「卦象資料」中的原文（用神、六親、六獸、旬空或動爻位置），並標明出處。
+5. 禁止雞湯、禁止巴納姆式描述。寫具體的、有畫面感的、可執行的內容。
+6. 嚴格遵守輸出格式，不要輸出格式以外的內容。
+
+# 卦象資料（唯一事實來源）
+【本卦】${result.hexagram.name}（${result.hexagram.palace}宮${result.hexagram.element}·${result.hexagram.type}卦）
+【世爻】第 ${result.hexagram.shi} 爻　【應爻】第 ${result.hexagram.ying} 爻
+【變卦】${changedText}
+【起卦時間】${result.yearGanZhi}年 ${result.monthGanZhi}月 ${result.dayGanZhi}日 ${result.hourGanZhi}時
+【旬空】${result.kong.join('、')}
+【六爻】由上而下
+${yaoText}
+【用神】${useGodText}
+【六親意涵】
+  父母＝文件、證照、權限、長輩與上司
+  兄弟＝同輩、夥伴、競爭者
+  子孫＝子女、作品、成果、快樂與解厄
+  妻財＝金錢、財物、實質收入
+  官鬼＝壓力、責任、疾病、官方與制約
+
+# 提問情境
+【情境】${scenarioLabel(scenario)}
+${question ? `【使用者提問】${question}` : '【使用者提問】（使用者未指定具體問題，請針對上述情境給出整體指引）'}
+${personaName ? `【求卦者】${personaName}` : ''}
+
+# 輸出格式（嚴格遵守）
+## 六爻直說
+（2-3 句，直接點出此卦對這件事的核心判斷。必須引用用神或世應的卦象資料原文。）
+
+## 關鍵提醒
+（2-4 條，以「・」開頭，每條一行。聚焦用神旺衰、動爻、旬空、應爻生剋等本卦實際線索。）
+
+## 具體行動
+（2-3 條，以「・」開頭，每條一行，格式為「做什麼 → 為什麼」。必須對應上面的提醒。）
+
+# 字數
+全文不超過 400 字。`;
+}
+
+/**
+ * 建構「今日運勢」AI Prompt（結合紫微命盤 + 老黃曆）
+ * @param {object} ctx
+ */
+function buildDailyPrompt(ctx) {
+  const { persona, lunar, vibe, streak = 0 } = ctx;
+
+  return `你是一位溫柔但誠實的命理顧問，正在為使用者生成今日運勢。
+
+# 規則（務必遵守）
+1. 只能引用下方「資料」中出現的內容。**絕不可杜撰**主星名稱、宜忌事項、節氣或任何數字。
+2. 資料是唯一事實來源。你要做的是「解讀」。
+3. 資料不足就明說，**不可推測或編造**。
+4. 必須引用至少兩處資料中的原文並標明出處。
+5. 禁止雞湯、禁止巴納姆式描述。
+6. 嚴格遵守輸出格式。
+
+# 資料（唯一事實來源）
+${persona ? `【命宮】${persona.mingStar || '未排盤'}坐命${persona.mingStars?.length ? `（同宮：${persona.mingStars.join('、')}）` : ''}` : '【命宮】未設定'}
+【幸運色】${vibe?.color?.name || '—'}（${vibe?.color?.desc || ''}）
+【今日能量】${vibe?.energy || '—'}
+【連續簽到】${streak} 天
+${lunar ? `【農曆】${lunar.lunarFullText}　${lunar.yearGanZhi}年 ${lunar.monthGanZhi}月 ${lunar.dayGanZhi}日
+【節氣】${lunar.term}
+【宜】${lunar.yi.join('、') || '無'}
+【忌】${lunar.ji.join('、') || '無'}` : ''}
+
+# 輸出格式（嚴格遵守）
+## 今日一句話
+（1-2 句。必須引用上述任一項資料原文。）
+
+## 今日宜
+（2-3 條，以「・」開頭，每條一行。）
+
+## 今日避
+（2-3 條，以「・」開頭，每條一行。）
+
+# 字數
+全文不超過 250 字。`;
+}
+
+/**
+ * 建構「紫微斗數」AI 解讀 Prompt
+ *
+ * 防幻覺設計：
+ * 1. 只輸出排盤程式已計算的欄位（宮位、主星、四化、大限）
+ * 2. 明確禁止模型推算未列出的命盤資訊
+ * 3. 可選結合最近一卦（梅花或六爻）進行雙引擎合參
+ *
+ * @param {object} ctx
+ * @param {object} ctx.data castZiwei() 的結果
+ * @param {string} [ctx.personaName] 當前人物暱稱
+ * @param {object} [ctx.crossReading] 交叉解讀（命宮主星 × 卦象）
+ * @param {object} [ctx.divination] 最近一卦結果（梅花 result 或六爻 result）
+ * @param {'meihua'|'liuyao'} [ctx.divinationEngine] 最近一卦的引擎
+ * @param {string} [ctx.question] 使用者提問
+ * @returns {string}
+ */
+function buildZiweiPrompt(ctx) {
+  const {
+    data,
+    personaName = '',
+    crossReading = null,
+    divination = null,
+    divinationEngine = null,
+    question = ''
+  } = ctx || {};
+
+  if (!data) return '';
+
+  const palaceOrder = ['命', '兄', '夫妻', '子女', '財帛', '疾厄', '遷移', '奴僕', '事業', '田宅', '福德', '父母'];
+
+  // === 十二宮主星摘要（只列出實際有的星曜，空宮明確標註）===
+  const palaceLines = [];
+  for (const name of palaceOrder) {
+    const palace = data.palaces?.[name];
+    if (!palace) continue;
+    const stars = (palace.stars || []).map(s => {
+      if (typeof s === 'string') return s;
+      const parts = [s.name];
+      if (s.brightness) parts.push(`(${s.brightness})`);
+      if (s.mutagen) parts.push(`[${s.mutagen}]`);
+      return parts.join('');
+    });
+    const hua = (palace.fourHua || []).join('、');
+    const line = `  ${name}宮（${palace.di || '—'}）：${stars.length ? stars.join('、') : '空宮，本宮無主星'}`;
+    palaceLines.push(hua ? `${line}　四化：${hua}` : line);
+  }
+
+  // === 大限（真實歲數）===
+  const decadalLines = [];
+  const astrolabe = data._astrolabe;
+  if (astrolabe?.palaces) {
+    const sorted = astrolabe.palaces
+      .map(p => ({ p, range: p?.decadal?.range }))
+      .filter(x => Array.isArray(x.range) && x.range[0] != null)
+      .sort((a, b) => a.range[0] - b.range[0]);
+    for (const { p, range } of sorted) {
+      decadalLines.push(`  ${range[0]}-${range[1] ?? range[0] + 9}歲　${p.name}（${p.earthlyBranch || '—'}）`);
+    }
+  }
+
+  const mingStar = data.mingStar || '—';
+  const mingStars = (data.mingStars || [])
+    .map(s => (typeof s === 'string' ? s : s.name))
+    .filter(Boolean);
+  const currentDecadal = data.currentDecadal;
+
+  // === 最近一卦（雙引擎合參）===
+  let divinationBlock = '';
+  if (divination && divinationEngine === 'liuyao') {
+    const yaoText = (divination.yaoList || []).map(l => {
+      const marks = [l.isShi ? '【世】' : '', l.isYing ? '【應】' : '', l.moving ? '【動】' : '']
+        .filter(Boolean).join('');
+      return `  ${l.position}爻 ${l.stem}${l.branch}（${l.element}）${l.relative} ${l.beast} ${marks}`;
+    }).join('\n');
+    divinationBlock = `
+【最近一卦（六爻）】${divination.hexagram?.name || '—'}（${divination.hexagram?.palace || '—'}宮${divination.hexagram?.element || '—'}·${divination.hexagram?.type || '—'}卦）
+  世${divination.hexagram?.shi ?? '—'} 應${divination.hexagram?.ying ?? '—'}
+  旬空：${(divination.kong || []).join('、') || '無'}
+${yaoText}
+${divination.useGod ? `【用神】${divination.useGod.relative}，${divination.useGod.stem}${divination.useGod.branch}，旺衰：${divination.useGod.strength?.level || '—'}` : '【用神】本卦未見明顯用神'}`;
+  } else if (divination && divination.hexagram) {
+    divinationBlock = `
+【最近一卦（梅花易數）】${divination.hexagram.name}（${divination.hexagram.nature || '—'}）
+【動爻】第 ${divination.movingLine ?? '—'} 爻　${divination.movingLineText || ''}
+【體卦】${divination.tiyong?.ti?.name || '—'}　【用卦】${divination.tiyong?.yong?.name || '—'}
+【體用關係】${divination.tiyong?.relation || '—'} → ${divination.tiyong?.judgment || '—'}（${divination.tiyong?.tone || '—'}）`;
+  }
+
+  const crossBlock = crossReading ? `
+【交叉解讀（命宮主星 × 卦象）】${crossReading.mingStar}　${crossReading.relationLabel || ''}
+  ${crossReading.text || ''}` : '';
+
+  return `你是一位精通紫微斗數的命理顧問，正在為使用者解讀一份已排定的命盤，並結合最近一卦提供綜合指引。
+
+# 規則（務必遵守）
+1. 只能引用下方「命盤資料」中出現的宮位、主星、亮度、四化、干支、五行局與大限歲數。**絕不可杜撰**任何星曜、宮位、四化、大限或數字。
+2. 命盤資料是唯一事實來源。你要做的是「解讀」，不是「排盤」。
+3. 若資料不足以支持某個判斷，就明說「命盤未直接給出這個資訊」，**不可推測或編造**。
+4. 必須引用至少兩處「命盤資料」中的原文（宮位、主星、四化或大限歲數）並標明出處。
+5. 禁止雞湯、禁止巴納姆式描述、禁止「你是一個很優秀的人」這類空泛話語。寫具體的、可執行的內容。
+6. 嚴格遵守輸出格式，不要輸出格式以外的內容。
+
+# 命盤資料（唯一事實來源）
+【命宮主星】${mingStar}${mingStars.length > 1 ? `（同宮：${mingStars.join('、')}）` : ''}
+【命宮地支】${data.mingGongDi || '—'}
+【身宮】${data.shenPalaceName || '—'}（地支 ${data.shenGongDi || '—'}）
+【生肖】${data.zodiac || '—'}　【星座】${data.sign || '—'}
+【五行局】${data.wuxingJu || '—'}
+【年干支】${data.yearGZ?.gan || '—'}${data.yearGZ?.zhi || '—'}　【日干支】${data.dayGZ?.gan || '—'}${data.dayGZ?.zhi || '—'}
+【生年四化】祿${data.fourHua?.huaLu || '—'}・權${data.fourHua?.huaQuan || '—'}・科${data.fourHua?.huaKe || '—'}・忌${data.fourHua?.huaJi || '—'}
+【當前大限】${currentDecadal ? `${currentDecadal.startAge}-${currentDecadal.endAge}歲　走${currentDecadal.palaceName}宮（${currentDecadal.palaceBranch || '—'}）` : '無資料'}
+
+【十二宮主星與四化】
+${palaceLines.join('\n')}
+
+【十二大限歲數】
+${decadalLines.length ? decadalLines.join('\n') : '  （無大限資料）'}
+${divinationBlock}${crossBlock}
+
+# 提問情境
+【情境】整體命盤與近期趨勢（未指定單一場景，請給出整體指引）
+${question ? `【使用者提問】${question}` : '【使用者提問】（使用者未指定具體問題，請針對上述命盤給出整體指引）'}
+${personaName ? `【求卦者】${personaName}` : ''}
+
+# 輸出格式（嚴格遵守）
+## 命盤直說
+（2-3 句，直接點出這張命盤的核心特徵。必須引用命宮主星與至少一個宮位或四化原文。）
+
+## 關鍵提醒
+（2-4 條，以「・」開頭，每條一行。聚焦於命宮、三方四正或當前大限真正需要注意的點，要具體，不要通用建議。）
+
+## 具體行動
+（2-3 條，以「・」開頭，每條一行，格式為「做什麼 → 為什麼」。必須對應上面的提醒。）
+
+# 字數
+全文不超過 400 字。`;
+}
+
+/**
+ * 場景中文標籤
+ */
+function scenarioLabel(scenario) {
+  return {
+    career: '事業職涯（升遷、轉職、任職、與上司的關係）',
+    love: '感情關係（對象心意、曖昧、複合與相處）',
+    consumption: '消費決策（該不該買、值不值得）',
+    health: '身心狀況（壓力來源、身體訊號與解厄）',
+    study: '學習進修（考試、證照、進度與表現）',
+    general: '整體形勢（未指定場景，給通用指引）'
+  }[scenario] || '整體形勢';
+}
+
+/**
+ * 產生完整的解讀 Prompt（依引擎自動選擇）
+ * @param {object} ctx
+ * @param {'meihua'|'liuyao'|'ziwei'} ctx.engine
+ */
+function buildPrompt(ctx) {
+  if (!ctx || !ctx.engine) return '';
+  if (ctx.engine === 'liuyao') return buildLiuYaoPrompt(ctx);
+  if (ctx.engine === 'ziwei') return buildZiweiPrompt(ctx);
+  return buildMeihuaPrompt(ctx);
+}
+
+/**
+ * 驗證 AI 回覆是否包含幻覺內容（可選的後置檢查）
+ * 比對回覆中出現的卦名是否都在允許清單內。
+ * @param {string} response
+ * @param {string[]} allowedHexagramNames
+ * @returns {{ok:boolean, hallucinated:string[]}}
+ */
+function checkHallucination(response, allowedHexagramNames) {
+  if (!response || !Array.isArray(allowedHexagramNames)) {
+    return { ok: true, hallucinated: [] };
+  }
+  const allowed = new Set(allowedHexagramNames);
+  // 常見 64 卦名（用於偵測回覆中出現的卦名）
+  const allHexagrams = [
+    '乾', '坤', '屯', '蒙', '需', '訟', '師', '比', '小畜', '履', '泰', '否',
+    '同人', '大有', '謙', '豫', '隨', '蠱', '臨', '觀', '噬嗑', '賁', '剝', '復',
+    '無妄', '大畜', '頤', '大過', '坎', '離', '咸', '恆', '遯', '大壯', '晉', '明夷',
+    '家人', '睽', '蹇', '解', '損', '益', '夬', '姤', '萃', '升', '困', '井',
+    '革', '鼎', '震', '艮', '漸', '歸妹', '豐', '旅', '巽', '兌', '渙', '節',
+    '中孚', '小過', '既濟', '未濟'
+  ];
+  const found = new Set();
+  for (const name of allHexagrams) {
+    if (!allowed.has(name) && response.includes(name)) found.add(name);
+  }
+  return {
+    ok: found.size === 0,
+    hallucinated: [...found]
+  };
+}
+
+export {
+  buildPrompt,
+  buildMeihuaPrompt,
+  buildLiuYaoPrompt,
+  buildZiweiPrompt,
+  buildDailyPrompt,
+  checkHallucination,
+  scenarioLabel
+};

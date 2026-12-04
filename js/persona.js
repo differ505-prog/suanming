@@ -5,6 +5,7 @@
 
 import * as Storage from './storage.js';
 import { castZiwei } from './ziwei.js';
+import { toast } from './ui.js';
 
 // ===== DOM 元素快取 =====
 let elements = {};
@@ -248,7 +249,9 @@ async function computeAndPreview() {
       gender: elements.inputs.gender.value
     };
 
-    const result = castZiwei(birthData.year, birthData.month, birthData.day, birthData.hour);
+    // 關鍵修復：必須傳入 gender，否則新增人物時會用預設男命排盤，
+    // 導致女性人物的命盤與大限完全錯誤（上市紅線 Bug）
+    const result = castZiwei(birthData.year, birthData.month, birthData.day, birthData.hour, birthData.gender);
     const mingStar = result.mingStar || '天同';
     const colorDNA = Storage.getDefaultColorDNA(mingStar);
 
@@ -276,7 +279,7 @@ async function computeAndPreview() {
     }
   } catch (err) {
     console.error('排盤失敗:', err);
-    alert('排盤失敗，請確認出生日期正確');
+    toast('排盤失敗，請確認出生日期是否正確', 'error');
     showAddModalStep(2);
   }
 }

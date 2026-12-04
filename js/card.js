@@ -77,10 +77,14 @@ function checkIn() {
   })();
   if (data[dateKey]) return false; // 今日已簽到
   data[dateKey] = { ts: Date.now(), vibe: getDailyVibe() };
-  if (Object.keys(data).length > 90) {
-    const keys = Object.keys(data).sort();
-    while (keys.length > 90) keys.shift();
-    keys.forEach(k => { if (!keys.includes(k)) delete data[k]; });
+
+  // 清理超過 90 天的舊記錄
+  // 修正：先前寫成 keys.forEach(k => { if (!keys.includes(k)) delete data[k]; })，
+  // 因為 keys 本身就是「要保留的 key 集合」，該條件恆為 false，導致舊資料永遠不會被刪除。
+  const allKeys = Object.keys(data).sort();
+  if (allKeys.length > 90) {
+    const staleKeys = allKeys.slice(0, allKeys.length - 90);
+    staleKeys.forEach(k => { delete data[k]; });
   }
   try { localStorage.setItem('suanming_checkin', JSON.stringify(data)); } catch {}
   return true;

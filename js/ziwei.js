@@ -105,12 +105,28 @@ function hourToTimeIndex(hour) {
 }
 
 // ===== 主排盤函數（完整向後相容）=====
+/**
+ * 正規化性別字串
+ *
+ * 關鍵修復：iztro 不認 'm' / 'f'，會將 'm' 誤判為女性，導致男女同盤、
+ * 大限順逆顛倒（上市紅線 Bug）。此處統一轉為 iztro 認得的「男」/「女」。
+ *
+ * @param {string} gender 原始性別值（'m'/'f'/'male'/'female'/'男'/'女'）
+ * @returns {'男'|'女'}
+ */
+function normalizeGender(gender) {
+  if (gender === 'f' || gender === 'female' || gender === '女') return '女';
+  return '男';
+}
+
 function castZiwei(birthYear, birthMonth, birthDay, birthHour, gender = 'male') {
   const dateStr = `${birthYear}-${birthMonth}-${birthDay}`;
   // 關鍵修復：將 24 小時制轉為 iztro timeIndex（0-12）
   // 之前 Bug：直接傳 birthHour=9，導致 iztro 把 9 當成 timeIndex=9（酉時）而非 timeIndex=5（巳時）
   const timeIndex = hourToTimeIndex(birthHour);
-  const astrolabe = astro.astrolabeBySolarDate(dateStr, timeIndex, gender, true, 'zh-TW');
+  // 關鍵修復：性別必須正規化為「男」/「女」，否則 'm' 會被 iztro 當成女性
+  const iztroGender = normalizeGender(gender);
+  const astrolabe = astro.astrolabeBySolarDate(dateStr, timeIndex, iztroGender, true, 'zh-TW');
 
   // === 命宮主星 ===
   const mingStar = astrolabe.soul || null;
@@ -335,16 +351,39 @@ function generateReading(ziweiResult) {
   return readings;
 }
 
-// ===== getCrossReading（完整向後相容）=====
+// ===== getCrossReading（結構化輸出，完整向後相容）=====
+/**
+ * 交叉解讀：紫微命宮主星 × 梅花卦象
+ *
+ * 回傳結構（structured），供 UI 直接渲染：
+ * {
+ *   relation: '生' | '比和' | '剋',
+ *   relationLabel: '卦象生你' | '氣場共振' | '卦象剋你',
+ *   type: '領袖型' | ...,
+ *   strength: '執行力',
+ *   weakness: '控制欲',
+ *   text: '解讀本文',
+ *   hexagram: '乾',
+ *   mingStar: '紫微'
+ * }
+ *
+ * @param {string} hexagram 卦名（也接受 hexagram 物件，自動取 .name）
+ * @param {object} tiyong 體用資訊 { ti, yong }
+ * @param {string} mingStar 命宮主星
+ * @returns {object|null}
+ */
 function getCrossReading(hexagram, tiyong, mingStar) {
   if (!mingStar) return null;
   const traits = STAR_TRAITS[mingStar];
   if (!traits) return null;
-  const { ti, yong } = tiyong;
+  const { ti } = tiyong || {};
   const tiNature = ti?.nature || '陽';
-  const yongNature = yong?.nature || '陰';
   const natureMap = { '乾':'陽','坤':'陰','震':'陽','巽':'陰','坎':'陽','離':'陰','艮':'陽','兌':'陰' };
-  const hexNature = natureMap[hexagram] || '陽';
+  // 容錯：若傳入的是卦象物件，取其 name，避免輸出 [object Object]
+  const hexName = typeof hexagram === 'string'
+    ? hexagram
+    : (hexagram?.name || (hexagram && typeof hexagram === 'object' ? String(hexagram) : ''));
+  const hexNature = natureMap[hexName] || '陽';
   const relation = tiNature === hexNature ? '比和'
     : (tiNature === '陽' && hexNature === '陰') ? '剋' : '生';
 
@@ -357,11 +396,34 @@ function getCrossReading(hexagram, tiyong, mingStar) {
     '太陽': { '生':'太陽星今天的博愛能量被放大，適合社交或公開場合。','比和':'太陽星今天的光輝正旺，適合表現自己。','剋':'太陽星今天的脾氣容易失控，收斂鋒芒為宜。' },
     '武曲': { '生':'武曲星今天的行動力被放大，適合做果斷決策。','比和':'武曲星今天執行力強，按計劃前進。','剋':'武曲星今天的固執可能帶來麻煩，彈性應對。' },
     '太陰': { '生':'太陰星今天的直覺敏銳，適合處理隱秘事務。','比和':'太陰星今天情緒平穩，低調行事。','剋':'太陰星今天容易過度敏感，多給自己空間。' },
-    '貪狼': { '生':'貪狼星今天的社交運勢被放大，適合拓展人脈。','比和':'貪狼星今天慾望高漲，慎防貪多。','剋':'貪狼星今天容易过度欲望，克制为上。' }
+    '貪狼': { '生':'貪狼星今天的社交運勢被放大，適合拓展人脈。','比和':'貪狼星今天慾望高漲，慎防貪多。','剋':'貪狼星今天容易過度慾望，克制為上。' },
+    '廉貞': { '生':'廉貞星今天的感受力與人緣被放大，適合談感情、談合作。','比和':'廉貞星今天的執著程度適中，專注一件事會有回報。','剋':'廉貞星今天容易為情緒糾結，把事與人分開看會清爽許多。' },
+    '巨門': { '生':'巨門星今天的分析力被放大，適合談判、查核、把話講清楚。','比和':'巨門星今天口才與思路都在線，是把事情講明白的好時機。','剋':'巨門星今天容易口說傷人，先想過再說出口，能省下不少解釋。' },
+    '天相': { '生':'天相星今天的協調力被放大，適合簽約、整合資源與跨部門溝通。','比和':'天相星今天的穩定感發揮得宜，按既定的流程走即可。','剋':'天相星今天容易過度配合而失去主軸，答應之前先確認自己的底線。' },
+    '天梁': { '生':'天梁星今天的照顧力與判斷力被放大，適合擔當、仲裁與教導他人。','比和':'天梁星今天經驗老到，穩健處理大小事都游刃有餘。','剋':'天梁星今天容易愛說教，把建議留給需要的時刻會更受歡迎。' },
+    '破軍': { '生':'破軍星今天的破局力被放大，適合割捨、轉型與重新開始。','比和':'破軍星今天果敢果斷，該重整的結構就趁機重整。','剋':'破軍星今天的變動過於劇烈，重要決定前先睡一晚再說。' }
   };
 
-  return crossReadings[mingStar]?.[relation]
-    || `${mingStar}星人今天的能量與${hexagram}卦象互動，保持平常心即可。`;
+  const relationLabelMap = {
+    '生': '卦象生你',
+    '比和': '氣場共振',
+    '剋': '卦象剋你'
+  };
+
+  const text = crossReadings[mingStar]?.[relation]
+    || `${mingStar}星人今天的能量與${hexName || '此'}卦象互動，保持平常心即可。`;
+
+  return {
+    relation,
+    relationLabel: relationLabelMap[relation] || relation,
+    type: traits.type,
+    strength: traits.strength,
+    weakness: traits.weakness,
+    desc: traits.desc,
+    text,
+    hexagram: hexName || '—',
+    mingStar
+  };
 }
 
 // ===== 匯出（完整向後相容）=====
@@ -369,9 +431,11 @@ export {
   castZiwei,
   generateReading,
   getCrossReading,
+  normalizeGender,
   STAR_TRAITS,
   STAR_MEANINGS,
   PALACES,
+  PALACE_NAME_MAP,
   SIHUA_TABLE,
   DI_ZHI,
   TIAN_GAN
