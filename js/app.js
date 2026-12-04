@@ -23,6 +23,8 @@ import * as Sound from './sound.js';
 import { initLiuYaoMode } from './liuyao-ui.js';
 import { drawSanFangOverlay, bindPalaceClickForSanFang } from './chart-overlay.js';
 import { buildPrompt, buildZiweiPrompt } from './prompt.js';
+import { renderYaoSvg, renderHexagramSvg, getHexagramUnicode } from './hexagram-svg.js';
+import { icon } from './icons.js';
 import { animatePanelEnter } from './animations.js';
 
 // ===== 全域狀態 =====
@@ -58,7 +60,7 @@ function getEventStats() {
     data.forEach(d => {
       byEvent[d.event] = (byEvent[d.event] || 0) + 1;
     });
-    // 計算 👍 反饋率
+    // 計算正面回饋率
     const feedbackEvents = data.filter(d => d.event === 'feedback');
     const upCount = feedbackEvents.filter(d => d.properties.feedback === 'up').length;
     const feedbackRate = feedbackEvents.length > 0
@@ -144,8 +146,8 @@ function initSoundToggle() {
     btn.setAttribute('aria-pressed', muted ? 'false' : 'true');
     btn.setAttribute('aria-label', muted ? '開啟音效' : '關閉音效');
     btn.title = muted ? '開啟音效' : '關閉音效';
-    const icon = btn.querySelector('.sound-icon');
-    if (icon) icon.textContent = muted ? '🔇' : '🔊';
+    const iconEl = btn.querySelector('.sound-icon');
+    if (iconEl) iconEl.innerHTML = muted ? icon('volumeOff', 16) : icon('volumeOn', 16);
     btn.classList.toggle('muted', muted);
   };
 
@@ -229,7 +231,7 @@ function showCard(card) {
   // 晨間特別標題
   const hour = new Date().getHours();
   const isMorning = hour >= 6 && hour < 12;
-  const morningBadge = isMorning ? '<div class="card-morning-badge">🌅 今日晨間氣場</div>' : '';
+  const morningBadge = isMorning ? `<div class="card-morning-badge">${icon('sun', 14)} 今日晨間氣場</div>` : '';
 
   // 個人化稱呼
   const personalGreeting = getPersonalGreeting();
@@ -326,7 +328,7 @@ function ensureClaimModal() {
     <div class="modal-overlay" id="claim-overlay"></div>
     <div class="modal-content">
       <div class="modal-header">
-        <div class="modal-icon">⭐</div>
+        <div class="modal-icon">${icon('sparkles', 24)}</div>
         <h2>認領你的命宮主星</h2>
         <p class="modal-subtitle">解鎖專屬於你的性格底色，從此每次占卜都有雙引擎護航</p>
       </div>
@@ -352,7 +354,7 @@ function ensureClaimModal() {
         <button class="btn-secondary" id="claim-skip" style="margin-top:8px">稍後再說</button>
       </div>
       <div class="modal-result hidden" id="claim-result">
-        <div class="result-star-icon">⭐</div>
+        <div class="result-star-icon">${icon('sparkles', 24)}</div>
         <div class="result-star-name" id="result-star-name"></div>
         <div class="result-star-type" id="result-star-type"></div>
         <div class="result-star-desc" id="result-star-desc"></div>
@@ -423,7 +425,7 @@ function handleClaimSubmit() {
       const btn = document.createElement('button');
       btn.className = 'btn-primary';
       btn.style.cssText = 'margin-top:12px';
-      btn.textContent = '⭐ 查看完整人格卡';
+      btn.innerHTML = `${icon('sparkles', 15)} 查看完整人格卡`;
       btn.onclick = () => { closeClaimModal(); showArchetypeCard(mingStar); };
       descEl.insertAdjacentElement('afterend', btn);
     }
@@ -445,7 +447,7 @@ function showClaimButtonIfNeeded() {
 
   const btn = document.createElement('button');
   btn.className = 'claim-entry-btn btn-secondary';
-  btn.textContent = '⭐ 認領你的命宮主星，解鎖雙引擎解讀';
+  btn.innerHTML = `${icon('sparkles', 15)} 認領你的命宮主星，解鎖雙引擎解讀`;
   btn.style.cssText = 'margin-top:12px; width:100%; font-size:0.85rem; border: 1px solid var(--accent); color: var(--accent);';
   btn.addEventListener('click', openClaimModal);
   cardArea.appendChild(btn);
@@ -488,7 +490,7 @@ function initDecisionMode() {
   // 預設帶入當下年月日時（用戶仍可自行修改）
   fillMeihuaCurrentTime();
 
-  // 「⚡ 帶入當下時辰」：強制覆寫為最新時間
+  // 「帶入當下時辰」：強制覆寫為最新時間
   const useNowBtn = document.getElementById('mh-use-now');
   if (useNowBtn) {
     useNowBtn.addEventListener('click', () => {
@@ -575,7 +577,7 @@ async function renderDivinationResult(result, saying, scenario = 'career') {
         <div class="ritual-symbol s8">☷</div>
       </div>
       <div class="ritual-glow"></div>
-      <div class="ritual-text">時空對齊中...</div>
+      <div class="ritual-text">靜心起卦中…</div>
     </div>
   `;
 
@@ -584,11 +586,29 @@ async function renderDivinationResult(result, saying, scenario = 'career') {
   const { hexagram, upperTrigram, lowerTrigram, movingLine, movingLineText, tiyong, hugua, biangua, sequence } = result;
 
   const linesHTML = sequence.map(line => {
-    const symbol = line.yang ? '—' : '–';
-    const movingMark = line.moving ? '●' : ' ';
-    const color = line.moving ? 'var(--accent)' : 'var(--text-muted)';
-    return `<span class="yao" style="color:${color}">${movingMark}${symbol}${symbol}${movingMark}</span>`;
+    const color = line.moving ? 'var(--cinnabar, #b83b3b)' : (line.yang ? 'var(--accent)' : 'var(--text-muted)');
+    return `<span class="yao" style="color:${color}">${renderYaoSvg(!!line.yang, !!line.moving, { width: 72, height: 14, color })}</span>`;
   }).join('');
+
+  const mainLines = (hexagram.bits || '').split('').map(c => c === '1');
+  const mainUnicode = getHexagramUnicode(hexagram.bits || '');
+  const mainSvg = mainLines.length === 6
+    ? renderHexagramSvg(mainLines, { movingLines: [movingLine], width: 64, height: 76 })
+    : `${upperTrigram.symbol} / ${lowerTrigram.symbol}`;
+
+  let bianguaSymbolBlock = '';
+  if (biangua && biangua.bits) {
+    const bianLines = biangua.bits.split('').map(c => c === '1');
+    const bianUnicode = getHexagramUnicode(biangua.bits);
+    const bianSvg = renderHexagramSvg(bianLines, { width: 64, height: 76 });
+    bianguaSymbolBlock = `
+      <span class="hexagram-pair-arrow" aria-hidden="true">→</span>
+      <div class="hexagram-pair-item changed">
+        ${bianSvg}
+        <div class="hexagram-pair-caption">${bianUnicode ? `<span class="hex-unicode">${bianUnicode}</span> ` : ''}${biangua.name}卦</div>
+      </div>
+    `;
+  }
 
   // === 交叉解讀：梅花卦象 × 命宮主星 ===
   let crossReadingHTML = '';
@@ -603,7 +623,7 @@ async function renderDivinationResult(result, saying, scenario = 'career') {
 
       crossReadingHTML = `
         <div class="cross-reading-section">
-          <div class="cross-reading-header">⭐ 【${escapeHtml(cross.mingStar)}提醒】</div>
+          <div class="cross-reading-header">${icon('sparkles', 14)} 【${escapeHtml(cross.mingStar)}提醒】</div>
           <div class="cross-reading-type">${escapeHtml(cross.type)} · ${escapeHtml(cross.strength)}　<span style="color:var(--purple)">${escapeHtml(cross.relationLabel)}</span></div>
           <div class="cross-reading-text">${escapeHtml(cross.text)}</div>
           <div class="cross-reading-relation">
@@ -616,7 +636,13 @@ async function renderDivinationResult(result, saying, scenario = 'career') {
 
   area.innerHTML = `
     <div class="result-card">
-      <div class="hexagram-symbol">${upperTrigram.symbol} / ${lowerTrigram.symbol}</div>
+      <div class="hexagram-symbol hexagram-pair">
+        <div class="hexagram-pair-item main">
+          ${mainSvg}
+          <div class="hexagram-pair-caption">${mainUnicode ? `<span class="hex-unicode">${mainUnicode}</span> ` : ''}${hexagram.name}卦</div>
+        </div>
+        ${bianguaSymbolBlock}
+      </div>
       <div class="hexagram-name">${hexagram.name}卦</div>
       <div class="hexagram-meta">${hexagram.guaci}</div>
 
@@ -676,35 +702,34 @@ async function renderDivinationResult(result, saying, scenario = 'career') {
         <div class="feedback-label">這個卦象有戳中你嗎？</div>
         <div class="feedback-buttons">
           <button class="feedback-btn up" id="feedback-up" onclick="handleFeedback('up')">
-            👍 有
+            ${icon('thumbsUp', 15)} 有
           </button>
           <button class="feedback-btn down" id="feedback-down" onclick="handleFeedback('down')">
-            👎 還好
+            ${icon('thumbsDown', 15)} 還好
           </button>
         </div>
-        <div class="feedback-thanks hidden" id="feedback-thanks">謝謝你的回饋 🙏</div>
+        <div class="feedback-thanks hidden" id="feedback-thanks">謝謝你的回饋</div>
       </div>
 
       <div class="ai-prompt-section">
         <div class="ai-prompt-label">想要更深的解讀？</div>
         <div class="ai-prompt-hint">
-          複製這段「卦象事實 + 防幻覺規則」到任何 AI 助手，
-          就能得到針對你這卦的深度解讀 —— 卦名、爻辭、體用全部鎖定，不會亂掰。
+          已鎖定本卦、變卦、動爻與干支結構，貼至外部助手即可進行深度對談。
         </div>
         <button type="button" class="btn-secondary" onclick="copyAiPrompt()" style="width:100%">
-          📋 複製 AI 解讀 Prompt
+          ${icon('copy', 15)} 匯出完整卦盤給外部助手
         </button>
         <details class="ai-prompt-preview" id="mh-prompt-preview">
-          <summary>預覽 Prompt 內容</summary>
+          <summary>預覽完整卦盤文字</summary>
           <div class="ai-prompt-preview-body">
-            <div class="ai-prompt-preview-meta">預覽無法直接編輯；按下「複製 AI 解讀 Prompt」可取得完整可貼上版本。</div>
+            <div class="ai-prompt-preview-meta">預覽為唯讀結構，點擊上方「匯出完整卦盤給外部助手」即可複製。</div>
             <textarea class="ai-prompt-preview-text" id="mh-prompt-preview-text" readonly rows="12"></textarea>
           </div>
         </details>
       </div>
 
       <button type="button" class="btn-secondary" onclick="generateShareCard()" style="margin-top:8px; width:100%">
-        🖼 生成可分享圖卡
+        ${icon('image', 15)} 生成可分享圖卡
       </button>
     </div>
   `;
@@ -729,10 +754,10 @@ function fillPromptPreview(textareaId, result, scenario) {
       scenario,
       question: document.getElementById('div-question')?.value?.trim() || ''
     });
-    ta.value = prompt || '（Prompt 產生失敗，請按複製按鈕重試）';
+    ta.value = prompt || '（完整卦盤產生失敗，請按匯出按鈕重試）';
   } catch (e) {
-    console.warn('[app] Prompt 預覽產生失敗：', e);
-    ta.value = '（Prompt 產生失敗，請按複製按鈕重試）';
+    console.warn('[app] 預覽文字產生失敗：', e);
+    ta.value = '（完整卦盤產生失敗，請按匯出按鈕重試）';
   }
 }
 
@@ -790,7 +815,7 @@ function showReflectionReminder(reminder) {
   banner.id = 'reflection-reminder-banner';
   banner.innerHTML = `
     <div class="reminder-banner">
-      <div class="reminder-icon">📋</div>
+      <div class="reminder-icon">${icon('calendar', 18)}</div>
       <div class="reminder-content">
         <div class="reminder-title">3天前你問了這個：</div>
         <div class="reminder-text">"${reminder.decisionText.slice(0, 50)}${reminder.decisionText.length > 50 ? '...' : ''}"</div>
@@ -930,14 +955,10 @@ function closeArchetypeCard() {
 
 window.closeArchetypeCard = closeArchetypeCard;
 
-// ===== AI 解讀 Prompt（防幻覺）=====
-/**
- * 產生並複製「卦象事實 + 防幻覺規則」的 AI 解讀 Prompt
- * 讓使用者貼到任何 AI 助手，得到針對此卦的深度解讀
- */
+// ===== 匯出完整卦盤給外部助手 =====
 window.copyAiPrompt = async function() {
   if (!currentResult?.hexagram) {
-    toast('請先起一卦再複製 Prompt', 'warn');
+    toast('請先起一卦再匯出', 'warn');
     return;
   }
 
@@ -945,7 +966,7 @@ window.copyAiPrompt = async function() {
   const question = document.getElementById('div-question')?.value?.trim() || '';
   const personaName = document.getElementById('persona-name')?.textContent?.trim() || '';
 
-  const prompt = buildPrompt({
+  const text = buildPrompt({
     engine: 'meihua',
     result: currentResult,
     scenario,
@@ -953,18 +974,18 @@ window.copyAiPrompt = async function() {
     personaName
   });
 
-  if (!prompt) {
-    toast('Prompt 產生失敗，請稍後再試', 'error');
+  if (!text) {
+    toast('卦盤文字產生失敗，請稍後再試', 'error');
     return;
   }
 
   try {
-    await navigator.clipboard.writeText(prompt);
-    toast('已複製 AI 解讀 Prompt，貼到 AI 助手即可', 'success');
+    await navigator.clipboard.writeText(text);
+    toast('已複製完整卦盤，可貼至外部助手對談', 'success');
     track('copy_ai_prompt', { hexagram: currentResult.hexagram.name, method: currentResult?.method });
   } catch (e) {
     console.warn('Clipboard API 複製失敗，改用備援方案：', e);
-    showPromptFallback(prompt);
+    showPromptFallback(text);
   }
 };
 
@@ -1015,7 +1036,7 @@ function getLatestDivinationEngine() {
  */
 async function copyTextToClipboard(text, successMsg) {
   if (!text) {
-    toast('Prompt 產生失敗，請稍後再試', 'error');
+    toast('文字產生失敗，請稍後再試', 'error');
     return;
   }
   try {
@@ -1059,7 +1080,7 @@ function showPromptFallback(prompt) {
   ta.setSelectionRange(0, prompt.length);
 
   box.querySelector('.ai-prompt-fallback-close')?.addEventListener('click', () => box.remove());
-  toast('已顯示 Prompt 文字，請手動複製', 'info');
+  toast('已顯示完整卦盤文字，請手動複製', 'info');
 }
 
 // ===== IG 圖卡生成 =====
@@ -1083,8 +1104,10 @@ window.generateShareCard = async function() {
   }
 
   const hexName = escapeHtml(currentResult.hexagram.name || '卦');
-  const upper = escapeHtml(currentResult.upperTrigram?.symbol || '☰');
-  const lower = escapeHtml(currentResult.lowerTrigram?.symbol || '☰');
+  const mainLines = (currentResult.hexagram.bits || '').split('').map(c => c === '1');
+  const hexSvg = mainLines.length === 6
+    ? renderHexagramSvg(mainLines, { movingLines: [currentResult.movingLine], width: 150, height: 176 })
+    : `<div style="font-size:80px">${escapeHtml(currentResult.upperTrigram?.symbol || '☰')} / ${escapeHtml(currentResult.lowerTrigram?.symbol || '☰')}</div>`;
   const tiyong = escapeHtml(currentResult.tiyong?.relation || '');
   const guaci = escapeHtml(currentResult.guaci || '');
   const sayingText = escapeHtml(document.querySelector('.saying-text')?.textContent || '');
@@ -1096,24 +1119,28 @@ window.generateShareCard = async function() {
   card.style.cssText = `
     width: 1080px; height: 1350px;
     background: #0a0908;
+    border: 2px solid #2a2825;
+    outline: 2px solid rgba(201,168,76,0.28);
+    outline-offset: -32px;
     display: flex; flex-direction: column;
     align-items: center; justify-content: center;
-    padding: 80px;
-    font-family: 'Noto Serif TC', 'Songti SC', serif;
+    padding: 88px;
+    font-family: 'LXGW WenKai TC', 'Noto Serif TC', 'Songti SC', serif;
     position: fixed; left: 0; top: 0;
     z-index: -1;
     box-sizing: border-box;
     pointer-events: none;
   `;
   card.innerHTML = `
-    <div style="font-size:80px;margin-bottom:20px">${upper} / ${lower}</div>
-    <div style="font-size:120px;font-weight:bold;color:#c9a84c;margin-bottom:10px">${hexName}卦</div>
-    <div style="font-size:36px;color:#7a756d;margin-bottom:40px">${guaci}</div>
-    <div style="width:600px;height:2px;background:#2a2825;margin-bottom:40px"></div>
-    <div style="font-size:44px;color:#f0ede6;line-height:1.8;text-align:center;max-width:900px;margin-bottom:40px">${sayingTone}${sayingText}</div>
-    <div style="font-size:32px;color:#4a453f;margin-bottom:60px">體用${tiyong}</div>
-    <div style="font-size:28px;color:#c9a84c80;letter-spacing:4px">梅花易數 · 紫微斗數</div>
-    <div style="font-size:22px;color:#2a2825;margin-top:12px">suanming.vercel.app</div>
+    <div style="position:absolute;top:64px;right:64px;width:54px;height:54px;border:2.5px solid #b83b3b;color:#b83b3b;display:flex;align-items:center;justify-content:center;font-size:22px;font-family:'Noto Serif TC',serif;border-radius:4px;letter-spacing:2px;">玄機</div>
+    <div style="margin-bottom:28px">${hexSvg}</div>
+    <div style="font-size:112px;font-weight:bold;color:#c9a84c;margin-bottom:12px;letter-spacing:0.08em">${hexName}卦</div>
+    <div style="font-size:34px;color:#9c968c;margin-bottom:40px">${guaci}</div>
+    <div style="width:560px;height:1.5px;background:#2a2825;margin-bottom:40px"></div>
+    <div style="font-size:42px;color:#f0ede6;line-height:1.9;text-align:center;max-width:860px;margin-bottom:40px">${sayingTone}${sayingText}</div>
+    <div style="font-size:30px;color:#736d64;margin-bottom:56px">體用${tiyong}</div>
+    <div style="font-size:26px;color:#c9a84c80;letter-spacing:6px">玄機決策所 · 梅花易數</div>
+    <div style="font-size:22px;color:#4a453f;margin-top:10px">suanming.vercel.app</div>
   `;
   document.body.appendChild(card);
 
@@ -1274,7 +1301,7 @@ function renderZiweiResult(result, readings) {
 
   const headerHTML = `
     <div class="chart-header">
-      ${mingStars && mingStars.length > 0 ? `<div class="chart-ming-star" onclick="showArchetypeCard('${primaryMingStar}', '${primaryBrightness}', '${primaryMutagen}')" style="cursor:pointer" title="點擊查看完整人格卡">命宮主星：${mingStarsForHeader} ⭐</div>` : ''}
+      ${mingStars && mingStars.length > 0 ? `<div class="chart-ming-star" onclick="showArchetypeCard('${primaryMingStar}', '${primaryBrightness}', '${primaryMutagen}')" style="cursor:pointer" title="點擊查看完整人格卡">命宮主星：${mingStarsForHeader} ${icon('sparkles', 14)}</div>` : ''}
       <div class="chart-info-row">
         <div class="chart-info-item" style="flex-basis: 100%;">
           <span class="ci-label">農曆</span>
@@ -1399,7 +1426,7 @@ function renderZiweiResult(result, readings) {
 
   const decadalBannerHTML = currentDecadal ? `
     <div class="decadal-banner">
-      <div class="decadal-label">⚡ 當前大限</div>
+      <div class="decadal-label">${icon('zap', 14)} 當前大限</div>
       <div class="decadal-info">
         <span class="decadal-gz">${currentDecadal.heavenlyStem}${currentDecadal.earthlyBranch}</span>
         <span class="decadal-palace">走 ${currentDecadalPalace} 宮</span>
@@ -1423,14 +1450,13 @@ function renderZiweiResult(result, readings) {
     <div class="ai-prompt-section chart-ai-prompt">
       <div class="ai-prompt-label">想要更深的解讀？</div>
       <div class="ai-prompt-hint">
-        複製這段「完整命盤事實 + 防幻覺規則」到任何 AI 助手，
-        十二宮主星、四化、大限歲數全部鎖定，不會亂掰。
+        已鎖定十二宮主星、四化與大限歲數，貼至外部助手即可進行深度對談。
       </div>
-      <button type="button" class="btn-secondary" id="zw-ai-prompt-btn">📋 複製完整命盤問 AI</button>
+      <button type="button" class="btn-secondary" id="zw-ai-prompt-btn">${icon('copy', 15)} 匯出完整命盤給外部助手</button>
       <details class="ai-prompt-preview" id="zw-prompt-preview">
-        <summary>預覽 Prompt 內容</summary>
+        <summary>預覽完整命盤文字</summary>
         <div class="ai-prompt-preview-body">
-          <div class="ai-prompt-preview-meta">預覽無法直接編輯；按下「複製完整命盤問 AI」可取得完整可貼上版本。</div>
+          <div class="ai-prompt-preview-meta">預覽為唯讀結構，點擊上方「匯出完整命盤給外部助手」即可複製。</div>
           <textarea class="ai-prompt-preview-text" id="zw-prompt-preview-text" readonly rows="12"></textarea>
         </div>
       </details>
@@ -1450,10 +1476,10 @@ function renderZiweiResult(result, readings) {
   });
   const zwPreview = document.getElementById('zw-prompt-preview-text');
   if (zwPreview) {
-    zwPreview.value = zwPrompt || '（Prompt 產生失敗，請按複製按鈕重試）';
+    zwPreview.value = zwPrompt || '（完整命盤產生失敗，請按匯出按鈕重試）';
   }
   document.getElementById('zw-ai-prompt-btn')?.addEventListener('click', () => {
-    copyTextToClipboard(zwPrompt, '已複製完整命盤 Prompt，貼到 AI 助手即可');
+    copyTextToClipboard(zwPrompt, '已複製完整命盤，可貼至外部助手對談');
   });
 
   // === 三方四正 SVG 連線疊層（T5）===
@@ -1502,7 +1528,7 @@ function loadDashboard() {
       <div class="stat-grid">
         ${ud && ud.mingStar ? `
         <div class="stat-item" style="grid-column:1/-1; text-align:center; margin-bottom:8px; cursor:pointer" onclick="showArchetypeCard('${ud.mingStar}')">
-          <div class="stat-value" style="color:var(--accent)">⭐ ${ud.mingStar}坐命 ⭐</div>
+          <div class="stat-value" style="color:var(--accent)">${icon('sparkles', 16)} ${ud.mingStar}坐命</div>
         </div>
         ` : ''}
         <div class="stat-item">
@@ -1687,7 +1713,7 @@ window.addEventListener('load', () => {
       btn.id = 'pwa-install-btn';
       btn.className = 'btn-secondary';
       btn.style.cssText = 'margin-top:8px; width:100%; font-size:0.8rem;';
-      btn.textContent = '📱 安裝到手機主畫面';
+      btn.innerHTML = `${icon('smartphone', 15)} 安裝到手機主畫面`;
       btn.addEventListener('click', async () => {
         if (deferredPrompt) {
           deferredPrompt.prompt();
@@ -1775,7 +1801,7 @@ function buildDecadalTimeline(data, birthYear) {
         <div class="decadal-segment ${isCurrent ? 'current' : ''}">
           <div class="decadal-ages-label">${s.startAge}-${s.endAge}歲</div>
           <div class="decadal-bar">
-            <div class="decadal-palace-label">${isCurrent ? '⚡ ' : ''}${s.palace}宮${s.di ? `（${s.di}）` : ''}</div>
+            <div class="decadal-palace-label">${isCurrent ? icon('zap', 13) + ' ' : ''}${s.palace}宮${s.di ? `（${s.di}）` : ''}</div>
             <div class="decadal-years-label">${yearStart}-${yearEnd}</div>
           </div>
         </div>
@@ -1975,7 +2001,7 @@ function buildMinorStarsPanel(readings) {
   return `
     <div class="minor-stars-panel">
       <div class="minor-stars-section">
-        <div class="ms-label">🌸 桃花/感情星</div>
+        <div class="ms-label">${icon('flower', 14)} 桃花/感情星</div>
         <div class="ms-items">
           ${peachStars.length > 0
             ? peachStars.map(s => `<span class="ms-star peach" title="${s.palace}宮">${s.name}</span>`).join('')
@@ -1983,7 +2009,7 @@ function buildMinorStarsPanel(readings) {
         </div>
       </div>
       <div class="minor-stars-section">
-        <div class="ms-label">👑 貴人星</div>
+        <div class="ms-label">${icon('crown', 14)} 貴人星</div>
         <div class="ms-items">
           ${nobleStars.length > 0
             ? nobleStars.map(s => `<span class="ms-star noble" title="${s.palace}宮">${s.name}</span>`).join('')
@@ -1991,7 +2017,7 @@ function buildMinorStarsPanel(readings) {
         </div>
       </div>
       <div class="minor-stars-section">
-        <div class="ms-label">🧠 智慧星</div>
+        <div class="ms-label">${icon('brain', 14)} 智慧星</div>
         <div class="ms-items">
           ${wisdomStars.length > 0
             ? wisdomStars.map(s => `<span class="ms-star wisdom" title="${s.palace}宮">${s.name}</span>`).join('')

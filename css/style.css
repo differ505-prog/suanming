@@ -21,12 +21,14 @@
   --purple-dim: #8471ad50;
   
   --red: #c95454;
+  --cinnabar: #b83b3b;
   --green: #4a9465;
   
   --radius: 12px;
   --radius-sm: 8px;
   
   --font-serif: 'Noto Serif TC', 'Songti SC', 'SimSun', Georgia, serif;
+  --font-calligraphy: 'LXGW WenKai TC', 'Noto Serif TC', serif;
   --font-sans: 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif;
   
   --shadow: 0 4px 24px rgba(0,0,0,0.5);
@@ -50,16 +52,25 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* === 背景質感 === */
+/* === 背景質感（玄黑暗紋 + 宣紙微噪點） === */
 body::before {
   content: '';
   position: fixed;
   inset: 0;
   background:
-    radial-gradient(ellipse at 20% 0%, rgba(107,91,138,0.06) 0%, transparent 50%),
-    radial-gradient(ellipse at 80% 100%, rgba(201,168,76,0.05) 0%, transparent 50%);
+    radial-gradient(ellipse at 20% 0%, rgba(107,91,138,0.05) 0%, transparent 50%),
+    radial-gradient(ellipse at 80% 100%, rgba(201,168,76,0.04) 0%, transparent 50%);
   pointer-events: none;
   z-index: 0;
+}
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  opacity: 0.035;
+  pointer-events: none;
+  z-index: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
 }
 
 /* === 主容器 === */
@@ -78,11 +89,11 @@ body::before {
 }
 
 .app-title {
-  font-family: var(--font-serif);
+  font-family: var(--font-calligraphy);
   font-size: 2rem;
-  font-weight: 400;
+  font-weight: 700;
   color: var(--accent);
-  letter-spacing: 0.15em;
+  letter-spacing: 0.16em;
   margin-bottom: 8px;
 }
 
@@ -148,6 +159,7 @@ body::before {
 
 /* === 輸入區 === */
 .input-section {
+  position: relative;
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -331,8 +343,11 @@ select {
 .result-card {
   background: var(--bg-card);
   border: 1px solid var(--border);
+  outline: 1px solid var(--border-accent);
+  outline-offset: -6px;
   border-radius: var(--radius);
-  padding: 32px;
+  padding: 36px 32px;
+  box-shadow: var(--shadow);
   animation: fadeIn 0.4s ease;
 }
 
@@ -340,16 +355,55 @@ select {
   text-align: center;
   font-size: 2.5rem;
   color: var(--accent);
-  margin-bottom: 8px;
+  margin-bottom: 12px;
   letter-spacing: 0.3em;
+}
+.hexagram-pair {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  letter-spacing: 0;
+  font-size: 1rem;
+  margin-bottom: 16px;
+}
+.hexagram-pair-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.hexagram-pair-caption {
+  font-family: var(--font-serif);
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  letter-spacing: 0.08em;
+}
+.hexagram-pair-item.main .hexagram-pair-caption {
+  color: var(--accent);
+}
+.hex-unicode {
+  font-size: 1rem;
+  vertical-align: -1px;
+}
+.hexagram-pair-arrow {
+  color: var(--text-dim);
+  font-size: 1.125rem;
+  margin-bottom: 20px;
+}
+.yao-svg,
+.hexagram-svg {
+  display: block;
 }
 
 .hexagram-name {
   text-align: center;
-  font-family: var(--font-serif);
-  font-size: 1.8rem;
+  font-family: var(--font-calligraphy);
+  font-size: 1.9rem;
+  font-weight: 700;
   color: var(--text);
-  margin-bottom: 4px;
+  letter-spacing: 0.1em;
+  margin-bottom: 6px;
 }
 
 .hexagram-meta {
@@ -369,10 +423,10 @@ select {
 }
 
 .yao {
-  font-family: monospace;
-  font-size: 1.1rem;
-  letter-spacing: 0.5em;
-  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
 }
 
 .yao-labels {
@@ -470,8 +524,8 @@ select {
 }
 
 .saying-text {
-  font-family: var(--font-serif);
-  font-size: 1.05rem;
+  font-family: var(--font-calligraphy);
+  font-size: 1.08rem;
   color: var(--text);
   line-height: 2;
   letter-spacing: 0.05em;
@@ -698,12 +752,14 @@ select {
 .energy-card {
   background: var(--bg-card);
   border: 1px solid var(--border);
+  outline: 1px solid var(--border-accent);
+  outline-offset: -6px;
   border-radius: var(--radius);
   padding: 40px 36px;
   max-width: 560px;
   width: 100%;
   text-align: center;
-  box-shadow: var(--glow);
+  box-shadow: var(--shadow);
 }
 
 .card-period {
@@ -715,8 +771,9 @@ select {
 }
 
 .card-title {
-  font-family: var(--font-serif);
-  font-size: 1.4rem;
+  font-family: var(--font-calligraphy);
+  font-size: 1.5rem;
+  font-weight: 700;
   color: var(--accent);
   margin-bottom: 20px;
   letter-spacing: 0.1em;
@@ -2038,34 +2095,59 @@ body { transition: background-color 0.4s ease; }
   letter-spacing: 0.04em;
 }
 
-/* 銅錢 */
+/* 銅錢（外圓內方雙面 3D 翻轉） */
 .ly-coins {
   display: flex;
   justify-content: center;
-  gap: 16px;
-  margin: 24px 0;
-  min-height: 56px;
-  perspective: 600px;
+  gap: 18px;
+  margin: 24px 0 10px;
+  min-height: 60px;
+  perspective: 700px;
 }
 .ly-coin {
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #d8c48a 0%, #c9a84c 45%, #8a7233 100%);
-  border: 2px solid #6b5726;
-  box-shadow: 0 3px 10px rgba(0,0,0,0.5), inset 0 1px 3px rgba(255,255,255,0.28);
+  width: 56px;
+  height: 56px;
+  perspective: 600px;
   position: relative;
 }
-.ly-coin::after {
-  content: '☰';
+.ly-coin-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ly-coin-face {
   position: absolute;
   inset: 0;
+  border-radius: 50%;
+  backface-visibility: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.25rem;
-  color: #6b5726;
-  font-family: var(--font-serif);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+}
+.ly-coin-face.back {
+  transform: rotateY(180deg);
+}
+.ly-coin.is-back .ly-coin-inner {
+  transform: rotateY(180deg);
+}
+.ly-coin.is-tossing .ly-coin-inner {
+  animation: coin-flip-spin 0.55s cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+@keyframes coin-flip-spin {
+  0% { transform: rotateY(0deg) translateY(0); }
+  45% { transform: rotateY(540deg) translateY(-10px); }
+  100% { transform: rotateY(1080deg) translateY(0); }
+}
+.ly-coins-status {
+  text-align: center;
+  min-height: 20px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  letter-spacing: 0.06em;
+  margin-bottom: 14px;
 }
 
 .ly-actions {
@@ -2117,9 +2199,8 @@ body { transition: background-color 0.4s ease; }
   font-size: 0.75rem;
 }
 .ly-line-yao {
-  font-family: var(--font-serif);
-  font-size: 1.25rem;
-  letter-spacing: 2px;
+  display: inline-flex;
+  align-items: center;
   color: var(--accent);
   line-height: 1;
 }
@@ -2182,11 +2263,10 @@ body { transition: background-color 0.4s ease; }
   background: linear-gradient(90deg, var(--accent-glow) 0%, var(--bg-input) 55%);
 }
 .ly-row-yao {
-  font-family: var(--font-serif);
-  font-size: 1.125rem;
-  letter-spacing: 1px;
+  display: inline-flex;
+  align-items: center;
   color: var(--accent);
-  width: 56px;
+  width: 60px;
   flex-shrink: 0;
   line-height: 1;
 }
@@ -2424,9 +2504,8 @@ body { transition: background-color 0.4s ease; }
    ============================================================ */
 @media (max-width: 600px) {
   .ly-progress-dots { gap: 4px; }
-  .ly-coin { width: 40px; height: 40px; }
-  .ly-coin::after { font-size: 1rem; }
-  .ly-coins { gap: 12px; margin: 18px 0; }
+  .ly-coin { width: 46px; height: 46px; }
+  .ly-coins { gap: 12px; margin: 18px 0 8px; }
   .ly-row { gap: 6px; padding: 10px 8px; font-size: 0.75rem; }
   .ly-row-yao { width: 44px; font-size: 1rem; }
   .ly-row-pos { width: 28px; }
@@ -2858,4 +2937,44 @@ button {
   .ly-actions .btn-secondary {
     flex: 1 1 100%;
   }
+}
+
+/* ============================================================
+   極細線向量圖示與朱砂方印（A5）
+   ============================================================ */
+.ui-icon {
+  display: inline-block;
+  vertical-align: -2px;
+  flex-shrink: 0;
+}
+.btn-primary .ui-icon,
+.btn-secondary .ui-icon,
+.btn-ghost .ui-icon,
+.feedback-btn .ui-icon,
+.icon-btn .ui-icon {
+  margin-right: 4px;
+}
+.icon-btn .ui-icon {
+  margin-right: 0;
+}
+.seal-mark {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--cinnabar);
+  color: var(--cinnabar);
+  font-family: var(--font-serif);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1;
+  border-radius: 3px;
+  letter-spacing: 0;
+  opacity: 0.88;
+  user-select: none;
+  box-shadow: inset 0 0 0 1px rgba(184, 59, 59, 0.18);
 }

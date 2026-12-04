@@ -6,6 +6,8 @@
 
 import { castLiuYao, castCoin, rollCoins } from './liuyao.js';
 import { buildLiuYaoPrompt } from './prompt.js';
+import { renderYaoSvg, renderHexagramSvg, getHexagramUnicode } from './hexagram-svg.js';
+import { icon } from './icons.js';
 import { toast } from './ui.js';
 import * as Sound from './sound.js';
 import { animateCoinToss, animateYaoSequence, animateResultCard } from './animations.js';
@@ -111,7 +113,10 @@ function handleToss(delay = 620) {
 
   // 動畫：銅錢翻轉
   const coinEls = document.querySelectorAll('#ly-coins .ly-coin');
-  coinEls.forEach(c => animateCoinToss(c));
+  coinEls.forEach(c => {
+    c.classList.add('is-tossing');
+    animateCoinToss(c);
+  });
   Sound.play('coin');
 
   // 延遲後產出結果，讓動畫有時間播放
@@ -119,6 +124,19 @@ function handleToss(delay = 620) {
     try {
       const coins = rollCoins();
       const cast = castCoin(coins);
+
+      // 依真實正反面落地：1=字面(陰, front), 2=背花(陽, back)
+      coinEls.forEach((c, idx) => {
+        c.classList.remove('is-tossing');
+        c.classList.toggle('is-back', coins[idx] === 2);
+      });
+
+      const statusEl = document.getElementById('ly-coins-status');
+      if (statusEl) {
+        const faceLabel = coins.map(c => (c === 2 ? '背' : '字')).join('・');
+        const castLabel = cast.value === 9 ? '老陽（動）' : cast.value === 6 ? '老陰（動）' : cast.value === 7 ? '少陽' : '少陰';
+        statusEl.textContent = `${faceLabel} → ${castLabel}`;
+      }
 
       state.lines.push(cast.yang);
       state.coinRecords.push({ coins, sum: cast.sum, value: cast.value });
@@ -261,6 +279,12 @@ function handleReset() {
   const tossBtn = document.getElementById('ly-toss-btn');
   if (tossBtn) tossBtn.textContent = '搖一爻';
 
+  document.querySelectorAll('#ly-coins .ly-coin').forEach(c => {
+    c.classList.remove('is-back', 'is-tossing');
+  });
+  const statusEl = document.getElementById('ly-coins-status');
+  if (statusEl) statusEl.textContent = '';
+
   toast('已重置，請重新起卦', 'info');
 }
 
@@ -305,14 +329,14 @@ function renderLines() {
   for (let i = state.lines.length - 1; i >= 0; i--) {
     const rec = state.coinRecords[i];
     const yang = state.lines[i];
-    const value = rec?.value ?? (yang ? 7 : 6);
+    const value = rec?.value ?? (yang ? 7 : 8);
     const isMoving = value === 9 || value === 6;
-    const coinDesc = value === 9 ? '老陽 ●' : value === 6 ? '老陰 ○' : value === 7 ? '少陽' : '少陰';
+    const coinDesc = value === 9 ? '老陽 ○' : value === 6 ? '老陰 ✕' : value === 7 ? '少陽' : '少陰';
 
     items.push(`
       <div class="ly-line ${isMoving ? 'moving' : ''}">
         <span class="ly-line-pos">${POSITION_NAMES[i]}</span>
-        <span class="ly-line-yao ${yang ? 'yang' : 'yin'}">${yang ? '▅▅▅' : '▅▅'}</span>
+        <span class="ly-line-yao ${yang ? 'yang' : 'yin'}">${renderYaoSvg(yang, isMoving, { width: 60, height: 12 })}</span>
         <span class="ly-line-val">${coinDesc}${isMoving ? ' · 動' : ''}</span>
       </div>
     `);
@@ -373,7 +397,7 @@ function renderResult() {
 
     return `
       <div class="ly-row ${l.moving ? 'moving' : ''}">
-        <span class="ly-row-yao ${l.yang ? 'yang' : 'yin'}">${l.yang ? '▅▅▅' : '▅▅'}</span>
+        <span class="ly-row-yao ${l.yang ? 'yang' : 'yin'}">${renderYaoSvg(!!l.yang, !!l.moving, { width: 56, height: 12 })}</span>
         <span class="ly-row-pos">${l.position}爻</span>
         <span class="ly-row-gz">${l.stem}${l.branch}</span>
         <span class="ly-row-rel">${l.relative}</span>
@@ -419,9 +443,39 @@ function renderResult() {
     </div>
   ` : '';
 
+  const mainLines = yi.map(l => !!l.yang);
+  const mainBits = mainLines.map(b => (b ? '1' : '0')).join('');
+  const mainUnicode = getHexagramUnicode(mainBits);
+  const mainSvg = renderHexagramSvg(mainLines, {
+    movingLines: result.movingLines || [],
+    width: 68,
+    height: 80
+  });
+
+  let changedSymbolBlock = '';
+  if (result.changedHexagram) {
+    const changedLinesBool = yi.map(l => (l.moving ? !l.yang : !!l.yang));
+    const changedBits = changedLinesBool.map(b => (b ? '1' : '0')).join('');
+    const changedUnicode = getHexagramUnicode(changedBits);
+    const changedSvg = renderHexagramSvg(changedLinesBool, { width: 68, height: 80 });
+    changedSymbolBlock = `
+      <span class="hexagram-pair-arrow" aria-hidden="true">→</span>
+      <div class="hexagram-pair-item changed">
+        ${changedSvg}
+        <div class="hexagram-pair-caption">${changedUnicode ? `<span class="hex-unicode">${changedUnicode}</span> ` : ''}${result.changedHexagram.name}</div>
+      </div>
+    `;
+  }
+
   resultArea.innerHTML = `
     <div class="result-card ly-card">
-      <div class="hexagram-symbol">${h.upperTrigram}／${h.lowerTrigram}</div>
+      <div class="hexagram-symbol hexagram-pair">
+        <div class="hexagram-pair-item main">
+          ${mainSvg}
+          <div class="hexagram-pair-caption">${mainUnicode ? `<span class="hex-unicode">${mainUnicode}</span> ` : ''}${h.name}</div>
+        </div>
+        ${changedSymbolBlock}
+      </div>
       <div class="hexagram-name">${h.name}</div>
       <div class="hexagram-meta">${h.palace}宮${h.element} · ${h.type}卦 · 世${h.shi}應${h.ying}</div>
 
@@ -466,14 +520,13 @@ function renderResult() {
       <div class="ai-prompt-section">
         <div class="ai-prompt-label">想要更深的解讀？</div>
         <div class="ai-prompt-hint">
-          複製這段「六爻排盤事實 + 防幻覺規則」到任何 AI 助手，
-          用神、旺衰、旬空全部鎖定，不會亂掰。
+          已鎖定本卦、變卦、動爻與干支結構，貼至外部助手即可進行深度對談。
         </div>
-        <button type="button" class="btn-secondary" id="ly-ai-prompt-btn">📋 複製 AI 解讀 Prompt</button>
+        <button type="button" class="btn-secondary" id="ly-ai-prompt-btn">${icon('copy', 15)} 匯出完整卦盤給外部助手</button>
         <details class="ai-prompt-preview" id="ly-prompt-preview">
-          <summary>預覽 Prompt 內容</summary>
+          <summary>預覽完整卦盤文字</summary>
           <div class="ai-prompt-preview-body">
-            <div class="ai-prompt-preview-meta">預覽無法直接編輯；按下「複製 AI 解讀 Prompt」可取得完整可貼上版本。</div>
+            <div class="ai-prompt-preview-meta">預覽為唯讀結構，點擊上方「匯出完整卦盤給外部助手」即可複製。</div>
             <textarea class="ai-prompt-preview-text" id="ly-prompt-preview-text" readonly rows="12"></textarea>
           </div>
         </details>
@@ -513,34 +566,34 @@ function fillLiuYaoPromptPreview(result, question) {
       scenario: result.scenario,
       question: question || ''
     });
-    ta.value = prompt || '（Prompt 產生失敗，請按複製按鈕重試）';
+    ta.value = prompt || '（完整卦盤產生失敗，請按匯出按鈕重試）';
   } catch (e) {
-    console.warn('[liuyao-ui] Prompt 預覽產生失敗：', e);
-    ta.value = '（Prompt 產生失敗，請按複製按鈕重試）';
+    console.warn('[liuyao-ui] 預覽文字產生失敗：', e);
+    ta.value = '（完整卦盤產生失敗，請按匯出按鈕重試）';
   }
 }
 
 /**
- * 六爻 AI 解讀 Prompt 複製
+ * 匯出六爻完整卦盤
  */
 async function handleLiuYaoAiPrompt(result, question) {
-  const prompt = buildLiuYaoPrompt({
+  const text = buildLiuYaoPrompt({
     result,
     scenario: result.scenario,
     question: question || ''
   });
 
-  if (!prompt) {
-    toast('Prompt 產生失敗，請稍後再試', 'error');
+  if (!text) {
+    toast('卦盤文字產生失敗，請稍後再試', 'error');
     return;
   }
 
   try {
-    await navigator.clipboard.writeText(prompt);
-    toast('已複製 AI 解讀 Prompt，貼到 AI 助手即可', 'success');
+    await navigator.clipboard.writeText(text);
+    toast('已複製完整卦盤，可貼至外部助手對談', 'success');
   } catch (e) {
     console.warn('Clipboard API 複製失敗，改用備援方案：', e);
-    showPromptFallback(prompt);
+    showPromptFallback(text);
   }
 }
 
@@ -570,7 +623,7 @@ function showPromptFallback(prompt) {
   ta.setSelectionRange(0, prompt.length);
 
   box.querySelector('.ai-prompt-fallback-close')?.addEventListener('click', () => box.remove());
-  toast('已顯示 Prompt 文字，請手動複製', 'info');
+  toast('已顯示完整卦盤文字，請手動複製', 'info');
 }
 
 /**
@@ -579,31 +632,40 @@ function showPromptFallback(prompt) {
 async function handleLiuYaoShare(result) {
   const h = result.hexagram;
   const useGod = result.useGod;
+  const mainLines = (result.yaoList || []).map(l => !!l.yang);
+  const hexSvg = mainLines.length === 6
+    ? renderHexagramSvg(mainLines, { movingLines: result.movingLines || [], width: 150, height: 176 })
+    : '';
 
   const card = document.createElement('div');
   card.style.cssText = `
     width: 1080px; height: 1350px;
     background: #0a0908;
+    border: 2px solid #2a2825;
+    outline: 2px solid rgba(201,168,76,0.28);
+    outline-offset: -32px;
     display: flex; flex-direction: column;
     align-items: center; justify-content: center;
-    padding: 80px;
-    font-family: 'Noto Serif TC', 'Songti SC', serif;
+    padding: 88px;
+    font-family: 'LXGW WenKai TC', 'Noto Serif TC', 'Songti SC', serif;
     position: fixed; left: 0; top: 0; z-index: -1;
     box-sizing: border-box; pointer-events: none;
   `;
   card.innerHTML = `
-    <div style="font-size:36px;color:#c9a84c80;letter-spacing:8px;margin-bottom:24px">周易六爻</div>
-    <div style="font-size:110px;font-weight:bold;color:#c9a84c;margin-bottom:12px">${h.name}</div>
-    <div style="font-size:34px;color:#7a756d;margin-bottom:36px">${h.palace}宮${h.element} · ${h.type}卦 · 世${h.shi}應${h.ying}</div>
-    <div style="width:600px;height:2px;background:#2a2825;margin-bottom:36px"></div>
-    <div style="font-size:40px;color:#f0ede6;line-height:1.9;text-align:center;max-width:900px;margin-bottom:32px">
+    <div style="position:absolute;top:64px;right:64px;width:54px;height:54px;border:2.5px solid #b83b3b;color:#b83b3b;display:flex;align-items:center;justify-content:center;font-size:22px;font-family:'Noto Serif TC',serif;border-radius:4px;letter-spacing:2px;">玄機</div>
+    <div style="font-size:32px;color:#c9a84c80;letter-spacing:8px;margin-bottom:24px">周易六爻</div>
+    ${hexSvg ? `<div style="margin-bottom:24px">${hexSvg}</div>` : ''}
+    <div style="font-size:104px;font-weight:bold;color:#c9a84c;margin-bottom:12px;letter-spacing:0.08em">${h.name}</div>
+    <div style="font-size:34px;color:#9c968c;margin-bottom:36px">${h.palace}宮${h.element} · ${h.type}卦 · 世${h.shi}應${h.ying}</div>
+    <div style="width:560px;height:1.5px;background:#2a2825;margin-bottom:36px"></div>
+    <div style="font-size:40px;color:#f0ede6;line-height:1.9;text-align:center;max-width:880px;margin-bottom:28px">
       ${useGod ? `用神 ${useGod.relative}（${useGod.stem}${useGod.branch}）${useGod.strength.level}` : '六爻皆靜'}
     </div>
-    <div style="font-size:30px;color:#4a453f;line-height:1.9;text-align:center;max-width:900px;margin-bottom:48px">
+    <div style="font-size:30px;color:#9c968c;line-height:1.9;text-align:center;max-width:860px;margin-bottom:48px">
       ${result.summary[result.summary.length - 1]?.text || ''}
     </div>
-    <div style="font-size:28px;color:#c9a84c80;letter-spacing:4px">梅花易數 · 紫微斗數</div>
-    <div style="font-size:22px;color:#2a2825;margin-top:12px">suanming.vercel.app</div>
+    <div style="font-size:26px;color:#c9a84c80;letter-spacing:6px">玄機決策所 · 周易六爻</div>
+    <div style="font-size:22px;color:#4a453f;margin-top:10px">suanming.vercel.app</div>
   `;
   document.body.appendChild(card);
 

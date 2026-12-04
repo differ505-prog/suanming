@@ -341,10 +341,10 @@ function castCoin(coins) {
   const sum = coins.reduce((a, b) => a + b, 0);
   let yang;
   let value;
-  if (sum === 6) { yang = true; value = 9; }   // 老陽（重）
-  else if (sum === 5) { yang = true; value = 7; }  // 少陽
-  else if (sum === 4) { yang = false; value = 6; } // 少陰
-  else { yang = false; value = 3; }           // 老陰（交）
+  if (sum === 6) { yang = true; value = 9; }   // 老陽（重，動）
+  else if (sum === 5) { yang = true; value = 7; }  // 少陽（靜）
+  else if (sum === 4) { yang = false; value = 8; } // 少陰（靜）
+  else { yang = false; value = 6; }           // 老陰（交，動）
 
   return { yang, value, sum };
 }
@@ -569,7 +569,7 @@ function castLiuYao(options = {}) {
     });
   } else {
     lines.forEach((l, i) => {
-      lineValues.push(l ? 7 : 6);
+      lineValues.push(l ? 7 : 8);
       if (movingLines.length === 0) movingLines.push(i + 1);
     });
   }
@@ -607,7 +607,7 @@ function castLiuYao(options = {}) {
       ...line,
       position: pos,
       yang: lines[i],
-      value: lineValues[i] ?? (lines[i] ? 7 : 6),
+      value: lineValues[i] ?? (lines[i] ? 7 : 8),
       moving: isMoving,
       beast: beasts[i],
       isShi: pos === hexagram.shi,

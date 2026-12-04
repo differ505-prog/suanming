@@ -316,22 +316,42 @@ describe('銅錢起卦', () => {
     expect(r.yang).toBe(true);
   });
 
-  it('一背兩字為少陰（6）', () => {
+  it('一背兩字為少陰（8，靜爻）', () => {
     const r = castCoin([2, 1, 1]);
+    expect(r.value).toBe(8);
+    expect(r.yang).toBe(false);
+  });
+
+  it('三字為老陰（6，動爻）', () => {
+    const r = castCoin([1, 1, 1]);
+    expect(r.sum).toBe(3);
     expect(r.value).toBe(6);
     expect(r.yang).toBe(false);
   });
 
-  it('三字為老陰（3）', () => {
-    const r = castCoin([1, 1, 1]);
-    expect(r.sum).toBe(3);
-    expect(r.value).toBe(3);
-    expect(r.yang).toBe(false);
-  });
-
-  it('老陽與老陰皆為動爻', () => {
+  it('老陽（9）與老陰（6）為動爻，少陽（7）與少陰（8）為靜爻', () => {
     expect(castCoin([2, 2, 2]).value).toBe(9);
-    expect(castCoin([1, 1, 1]).value).toBe(3);
+    expect(castCoin([1, 1, 1]).value).toBe(6);
+    const res = castLiuYao({
+      year: 2026,
+      month: 5,
+      day: 1,
+      hour: 10,
+      scenario: 'career',
+      lines: [false, false, true, true, false, true],
+      coinsPerLine: [
+        { coins: [2, 1, 1], sum: 4, value: 8 }, // 初爻：少陰（不應動）
+        { coins: [1, 1, 1], sum: 3, value: 6 }, // 二爻：老陰（應動）
+        { coins: [2, 2, 1], sum: 5, value: 7 }, // 三爻：少陽（不應動）
+        { coins: [2, 2, 2], sum: 6, value: 9 }, // 四爻：老陽（應動）
+        { coins: [2, 1, 1], sum: 4, value: 8 }, // 五爻：少陰（不應動）
+        { coins: [2, 2, 1], sum: 5, value: 7 }  // 上爻：少陽（不應動）
+      ]
+    });
+    expect(res.movingLines).toEqual([2, 4]);
+    expect(res.yaoList[0].moving).toBe(false);
+    expect(res.yaoList[1].moving).toBe(true);
+    expect(res.yaoList[3].moving).toBe(true);
   });
 });
 
@@ -437,7 +457,7 @@ describe('完整排盤', () => {
     expect(r.coinRecords).toHaveLength(6);
     for (const rec of r.coinRecords) {
       expect(rec.coins).toHaveLength(3);
-      expect([9, 7, 6, 3]).toContain(rec.value);
+      expect([9, 7, 8, 6]).toContain(rec.value);
     }
   });
 
