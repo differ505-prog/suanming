@@ -519,15 +519,15 @@ function renderResult() {
       </div>
 
       <div class="ai-prompt-section">
-        <div class="ai-prompt-label">想要更深的解讀？</div>
+        <div class="ai-prompt-label">想針對細節繼續追問？</div>
         <div class="ai-prompt-hint">
-          已鎖定本卦、變卦、動爻與干支結構，貼至外部助手即可進行深度對談。
+          站內已完成排盤與基礎解讀；若想延伸細問，可一鍵匯出結構化卦盤，貼進你慣用的 ChatGPT / Gemini 續聊。
         </div>
-        <button type="button" class="btn-secondary" id="ly-ai-prompt-btn">${icon('copy', 15)} 匯出完整卦盤給外部助手</button>
+        <button type="button" class="btn-secondary" id="ly-ai-prompt-btn">${icon('copy', 15)} 匯出卦盤到 ChatGPT / Gemini</button>
         <details class="ai-prompt-preview" id="ly-prompt-preview">
           <summary>預覽完整卦盤文字</summary>
           <div class="ai-prompt-preview-body">
-            <div class="ai-prompt-preview-meta">預覽為唯讀結構，點擊上方「匯出完整卦盤給外部助手」即可複製。</div>
+            <div class="ai-prompt-preview-meta">預覽為唯讀結構，點擊上方按鈕即可複製並貼至 ChatGPT / Gemini。</div>
             <textarea class="ai-prompt-preview-text" id="ly-prompt-preview-text" readonly rows="12"></textarea>
           </div>
         </details>
@@ -593,7 +593,7 @@ async function handleLiuYaoAiPrompt(result, question) {
 
   try {
     await navigator.clipboard.writeText(text);
-    toast('已複製完整卦盤，可貼至外部助手對談', 'success');
+    toast('已複製完整卦盤，貼進 ChatGPT / Gemini 即可續聊', 'success');
   } catch (e) {
     console.warn('Clipboard API 複製失敗，改用備援方案：', e);
     showPromptFallback(text);
