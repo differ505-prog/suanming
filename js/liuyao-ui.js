@@ -8,7 +8,7 @@ import { castLiuYao, castCoin, rollCoins } from './liuyao.js';
 import { buildLiuYaoPrompt } from './prompt.js';
 import { renderYaoSvg, renderHexagramSvg, getHexagramUnicode } from './hexagram-svg.js';
 import { icon } from './icons.js';
-import { toast } from './ui.js';
+import { toast, showShareCardModal } from './ui.js';
 import * as Sound from './sound.js';
 import { animateCoinToss, animateYaoSequence, animateResultCard } from './animations.js';
 
@@ -469,6 +469,7 @@ function renderResult() {
 
   resultArea.innerHTML = `
     <div class="result-card ly-card">
+      <span class="result-seal-stamp" aria-hidden="true">卦成</span>
       <div class="hexagram-symbol hexagram-pair">
         <div class="hexagram-pair-item main">
           ${mainSvg}
@@ -535,6 +536,8 @@ function renderResult() {
   `;
 
   animateResultCard(resultArea.querySelector('.result-card'));
+  Sound.play('stamp');
+  if (navigator.vibrate) navigator.vibrate(15);
 
   const againBtn = document.getElementById('ly-again-btn');
   if (againBtn) againBtn.addEventListener('click', handleReset);
@@ -665,7 +668,7 @@ async function handleLiuYaoShare(result) {
       ${result.summary[result.summary.length - 1]?.text || ''}
     </div>
     <div style="font-size:26px;color:#c9a84c80;letter-spacing:6px">玄機決策所 · 周易六爻</div>
-    <div style="font-size:22px;color:#4a453f;margin-top:10px">suanming.vercel.app</div>
+    <div style="font-size:22px;color:#736d64;margin-top:10px">suanming-rho.vercel.app</div>
   `;
   document.body.appendChild(card);
 
@@ -677,13 +680,9 @@ async function handleLiuYaoShare(result) {
       width: 1080,
       height: 1350
     });
-    const link = document.createElement('a');
-    link.download = `${h.name}六爻_${Date.now()}.png`;
-    link.href = dataUrl;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    toast('圖卡已產生，正在下載', 'success');
+    const filename = `${h.name}六爻_${Date.now()}.png`;
+    showShareCardModal(dataUrl, filename);
+    toast('圖卡已生成，手機可長按儲存或轉發限動', 'success');
   } catch (err) {
     console.error('六爻圖卡生成失敗:', err);
     toast('圖卡生成失敗，請稍後再試', 'error');

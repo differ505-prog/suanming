@@ -10,21 +10,23 @@
   <meta name="keywords" content="梅花易數,周易六爻,紫微斗數,起卦,占卜,六親,納甲,老黃曆,排盤,免費算命,玄機決策所">
   <meta name="author" content="玄機決策所">
   <meta name="robots" content="index, follow">
-  <link rel="canonical" href="https://suanming.vercel.app/">
+  <link rel="canonical" href="https://suanming-rho.vercel.app/">
 
   <!-- ===== Open Graph / Twitter Card ===== -->
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="玄機決策所">
   <meta property="og:title" content="玄機決策所 — 梅花易數 · 周易六爻 · 紫微斗數">
-  <meta property="og:description" content="正統邵雍算法、完整 64 卦、京房納甲六爻。體用五行生剋、互卦變卦、六親六獸旬空一次到位。資料僅存本機，無需註冊。">
-  <meta property="og:url" content="https://suanming.vercel.app/">
+  <meta property="og:description" content="遇事不決・靜心起卦。三枚古銅錢互動搖卦、邵雍正統算法與紫微十二宮排盤，資料僅存本機，無需註冊。">
+  <meta property="og:url" content="https://suanming-rho.vercel.app/">
   <meta property="og:locale" content="zh_TW">
-  <meta property="og:image" content="https://suanming.vercel.app/og-image.svg">
+  <meta property="og:image" content="https://suanming-rho.vercel.app/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="玄機決策所 — 梅花易數 · 周易六爻 · 紫微斗數">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="玄機決策所 — 梅花易數 · 周易六爻 · 紫微斗數">
-  <meta name="twitter:description" content="免費命理起卦與排盤工具，正統邵雍算法、完整 64 卦、京房納甲。">
-  <meta name="twitter:image" content="https://suanming.vercel.app/og-image.svg">
+  <meta name="twitter:description" content="遇事不決・靜心起卦。免費銅錢六爻、梅花易數與紫微排盤。">
+  <meta name="twitter:image" content="https://suanming-rho.vercel.app/og-image.png">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -44,7 +46,7 @@
     "name": "玄機決策所",
     "alternateName": "梅花易數 · 周易六爻 · 紫微斗數",
     "description": "免費的梅花易數起卦、周易六爻銅錢起卦與紫微斗數排盤工具，資料僅存於本機瀏覽器。",
-    "url": "https://suanming.vercel.app/",
+    "url": "https://suanming-rho.vercel.app/",
     "applicationCategory": "LifestyleApplication",
     "operatingSystem": "Any",
     "browserRequirements": "Requires JavaScript",
@@ -184,10 +186,11 @@
       
       <!-- 快速占卦入口 -->
       <div class="input-section" style="margin-top:16px">
-        <div class="input-title" style="margin-bottom:12px">或許你想問一件事？</div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="btn-secondary" onclick="switchToDecision()">→ 占一卦</button>
-          <button class="btn-secondary" onclick="switchToChart()">→ 查命盤</button>
+        <div class="input-title" style="margin-bottom:12px">遇事不決，現在就起一卦？</div>
+        <div class="today-quick-actions" style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn-primary" onclick="switchToLiuYao()">搖銅錢六爻</button>
+          <button class="btn-secondary" onclick="switchToDecision()">→ 梅花快占</button>
+          <button class="btn-secondary" onclick="switchToChart()">→ 查紫微盤</button>
         </div>
       </div>
     </div>
@@ -268,7 +271,10 @@
           </div>
 
           <div style="display:flex;gap:8px;margin-top:8px">
-            <button type="submit" class="btn-primary">起卦</button>
+            <button type="submit" id="mh-cast-btn" class="btn-primary btn-hold-cast">
+              <span class="hold-cast-fill" aria-hidden="true"></span>
+              <span class="hold-cast-label">長按靜心起卦（或輕點）</span>
+            </button>
             <button type="button" id="decision-clear" class="btn-secondary">清空</button>
           </div>
         </div>
@@ -289,8 +295,7 @@
         <div class="input-title">周易六爻 · 銅錢起卦</div>
 
         <p class="ly-intro">
-          靜下心來，把你要問的事情放在心上。然後依次搖卦六次 ——
-          每次點擊「搖一爻」會擲出三枚銅錢，由下而上依序成卦。
+          心中默念你要問的事，再搖出第一爻。每次點擊會擲出三枚古銅錢，由下而上六次成卦。
         </p>
 
         <!-- 進度指示 -->

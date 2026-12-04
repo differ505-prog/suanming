@@ -18,7 +18,7 @@ import {
 } from './storage.js';
 import { getDailyVibe, hasCheckedIn, getCheckInStreak, checkIn } from './card.js';
 import { initPersonaSystem } from './persona.js';
-import { toast, confirmDialog, promptDialog } from './ui.js';
+import { toast, confirmDialog, promptDialog, showShareCardModal } from './ui.js';
 import * as Sound from './sound.js';
 import { initLiuYaoMode } from './liuyao-ui.js';
 import { drawSanFangOverlay, bindPalaceClickForSanFang } from './chart-overlay.js';
@@ -101,6 +101,17 @@ document.addEventListener('DOMContentLoaded', () => {
     showCard(firstCard);
     saveTodayCard(firstCard);
   }
+
+  // 支援網址 #hash 直達分頁（例：https://suanming-rho.vercel.app/#liuyao 適合 IG 限動連結）
+  const VALID_MODES = ['today', 'decision', 'liuyao', 'chart', 'dashboard'];
+  const applyHashMode = () => {
+    const hash = window.location.hash.replace('#', '').trim();
+    if (VALID_MODES.includes(hash) && hash !== currentMode) {
+      switchMode(hash);
+    }
+  };
+  applyHashMode();
+  window.addEventListener('hashchange', applyHashMode);
 
   // 檢查待複盤提醒
   const pending = getPendingReminders();
@@ -499,6 +510,42 @@ function initDecisionMode() {
       toast(`已帶入當下時辰：${now.getFullYear()}/${now.getMonth() + 1}/${now.getDate()} ${now.getHours()} 時`, 'info');
     });
   }
+
+  // 0.8 秒長按聚氣起卦（仍完全相容一般輕點）
+  const castBtn = document.getElementById('mh-cast-btn');
+  if (castBtn) {
+    let holdTimer = null;
+    let holdCompleted = false;
+    const cancelHold = () => {
+      if (holdTimer) {
+        clearTimeout(holdTimer);
+        holdTimer = null;
+      }
+      castBtn.classList.remove('holding');
+    };
+    castBtn.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      holdCompleted = false;
+      castBtn.classList.add('holding');
+      if (navigator.vibrate) navigator.vibrate(10);
+      holdTimer = setTimeout(() => {
+        holdCompleted = true;
+        castBtn.classList.remove('holding');
+        Sound.play('tick');
+        if (navigator.vibrate) navigator.vibrate([15, 30, 15]);
+        handleDivination();
+      }, 800);
+    });
+    castBtn.addEventListener('pointerup', cancelHold);
+    castBtn.addEventListener('pointerleave', cancelHold);
+    castBtn.addEventListener('pointercancel', cancelHold);
+    castBtn.addEventListener('click', (e) => {
+      if (holdCompleted) {
+        e.preventDefault();
+        holdCompleted = false;
+      }
+    });
+  }
 }
 
 function handleDivination() {
@@ -581,7 +628,7 @@ async function renderDivinationResult(result, saying, scenario = 'career') {
     </div>
   `;
 
-  await new Promise(resolve => setTimeout(resolve, 2500));
+  await new Promise(resolve => setTimeout(resolve, 700));
 
   const { hexagram, upperTrigram, lowerTrigram, movingLine, movingLineText, tiyong, hugua, biangua, sequence } = result;
 
@@ -636,6 +683,7 @@ async function renderDivinationResult(result, saying, scenario = 'career') {
 
   area.innerHTML = `
     <div class="result-card">
+      <span class="result-seal-stamp" aria-hidden="true">卦成</span>
       <div class="hexagram-symbol hexagram-pair">
         <div class="hexagram-pair-item main">
           ${mainSvg}
@@ -734,8 +782,10 @@ async function renderDivinationResult(result, saying, scenario = 'career') {
     </div>
   `;
 
-  // 填入 Prompt 預覽內容（非阻塞，失敗時靜默略過）
+  // 填入預覽文字（非阻塞，失敗時靜默略過）
   fillPromptPreview('mh-prompt-preview-text', result, scenario);
+  Sound.play('stamp');
+  if (navigator.vibrate) navigator.vibrate(15);
 }
 
 /**
@@ -1140,13 +1190,11 @@ window.generateShareCard = async function() {
     <div style="font-size:42px;color:#f0ede6;line-height:1.9;text-align:center;max-width:860px;margin-bottom:40px">${sayingTone}${sayingText}</div>
     <div style="font-size:30px;color:#736d64;margin-bottom:56px">體用${tiyong}</div>
     <div style="font-size:26px;color:#c9a84c80;letter-spacing:6px">玄機決策所 · 梅花易數</div>
-    <div style="font-size:22px;color:#4a453f;margin-top:10px">suanming.vercel.app</div>
+    <div style="font-size:22px;color:#736d64;margin-top:10px">suanming-rho.vercel.app</div>
   `;
   document.body.appendChild(card);
 
   try {
-    // modern-screenshot：以 foreignObject + SVG 序列化，不依賴 html2canvas，
-    // 支援 emoji／Noto Serif TC 等 web font，輸出解析度更高。
     const { domToPng } = await import('modern-screenshot');
     const dataUrl = await domToPng(card, {
       backgroundColor: '#0a0908',
@@ -1155,15 +1203,10 @@ window.generateShareCard = async function() {
       height: 1350
     });
 
-    const link = document.createElement('a');
-    link.download = `${currentResult.hexagram.name}卦_${Date.now()}.png`;
-    link.href = dataUrl;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-
+    const filename = `${currentResult.hexagram.name}卦_${Date.now()}.png`;
+    showShareCardModal(dataUrl, filename);
     track('card_download', { hexagram: currentResult.hexagram.name, method: currentResult?.method });
-    toast('圖卡已產生，正在下載', 'success');
+    toast('圖卡已生成，手機可長按儲存或轉發限動', 'success');
   } catch (err) {
     console.error('圖卡生成失敗:', err);
     toast('圖卡生成失敗，請稍後再試或改用截圖功能', 'error');

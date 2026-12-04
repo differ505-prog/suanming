@@ -27,11 +27,13 @@ copyFileSync('sw.js', 'dist/sw.js');
 // OG / 分享圖 & Favicon（SEO 與分頁小圖示）
 if (existsSync('public/og-image.svg')) {
   copyFileSync('public/og-image.svg', 'dist/og-image.svg');
-  if (!existsSync('og-image.svg')) {
-    copyFileSync('public/og-image.svg', 'og-image.svg');
-  }
+  copyFileSync('public/og-image.svg', 'og-image.svg');
+}
+if (existsSync('public/og-image.png')) {
+  copyFileSync('public/og-image.png', 'dist/og-image.png');
+  copyFileSync('public/og-image.png', 'og-image.png');
 } else {
-  console.warn('⚠️  找不到 public/og-image.svg，OG 分享圖將不會被複製到 dist/');
+  console.warn('⚠️  找不到 public/og-image.png，OG 分享圖將不會被複製到 dist/');
 }
 if (existsSync('public/favicon.svg')) {
   copyFileSync('public/favicon.svg', 'dist/favicon.svg');

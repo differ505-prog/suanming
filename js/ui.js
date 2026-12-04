@@ -507,6 +507,90 @@ async function copyToClipboard(text) {
   }
 }
 
+/**
+ * 分享圖卡預覽視窗（適配 iPhone / IG 內建瀏覽器長按存圖與系統分享）
+ * @param {string} dataUrl PNG data URL
+ * @param {string} filename 下載檔名
+ */
+function showShareCardModal(dataUrl, filename = 'hexagram.png') {
+  if (!dataUrl || typeof document === 'undefined') return;
+  ensureStyles();
+
+  document.getElementById('share-preview-modal')?.remove();
+
+  const overlay = document.createElement('div');
+  overlay.id = 'share-preview-modal';
+  overlay.className = 'share-preview-overlay';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-label', '分享圖卡預覽');
+
+  overlay.innerHTML = `
+    <div class="share-preview-sheet">
+      <div class="share-preview-header">
+        <span class="share-preview-title">圖卡已生成</span>
+        <button type="button" class="share-preview-close" aria-label="關閉">✕</button>
+      </div>
+      <div class="share-preview-hint">手機請<strong>長按圖片</strong>儲存至相簿或轉發限動</div>
+      <div class="share-preview-img-wrap">
+        <img class="share-preview-img" alt="分享圖卡" />
+      </div>
+      <div class="share-preview-actions">
+        <button type="button" class="btn-primary share-preview-native hidden">系統分享</button>
+        <a class="btn-secondary share-preview-download">下載圖檔</a>
+        <button type="button" class="btn-secondary share-preview-done">關閉</button>
+      </div>
+    </div>
+  `;
+
+  const img = overlay.querySelector('.share-preview-img');
+  img.src = dataUrl;
+
+  const dl = overlay.querySelector('.share-preview-download');
+  dl.href = dataUrl;
+  dl.download = filename;
+
+  const close = () => {
+    document.removeEventListener('keydown', onKeyDown);
+    overlay.remove();
+  };
+  const onKeyDown = (e) => {
+    if (e.key === 'Escape') close();
+  };
+
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) close();
+  });
+  overlay.querySelector('.share-preview-close')?.addEventListener('click', close);
+  overlay.querySelector('.share-preview-done')?.addEventListener('click', close);
+  document.addEventListener('keydown', onKeyDown);
+
+  // 若瀏覽器支援 Web Share Level 2（檔案分享），啟用「系統分享」按鈕
+  const nativeBtn = overlay.querySelector('.share-preview-native');
+  if (nativeBtn && typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof File === 'function') {
+    fetch(dataUrl)
+      .then(r => r.blob())
+      .then(blob => {
+        const file = new File([blob], filename, { type: 'image/png' });
+        if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+          nativeBtn.classList.remove('hidden');
+          nativeBtn.addEventListener('click', async () => {
+            try {
+              await navigator.share({ files: [file], title: '玄機決策所' });
+            } catch (err) {
+              if (err?.name !== 'AbortError') {
+                toast('可直接長按圖片儲存或轉發', 'info');
+              }
+            }
+          });
+        }
+      })
+      .catch(() => {});
+  }
+
+  document.body.appendChild(overlay);
+}
+
 export {
   toast,
   openModal,
@@ -514,5 +598,6 @@ export {
   promptDialog,
   confirmThen,
   copyToClipboard,
+  showShareCardModal,
   ensureStyles
 };
