@@ -66,7 +66,8 @@ describe('梅花易數 Prompt', () => {
     expect(prompt).toContain('引用');
   });
 
-  it('應包含固定輸出格式', () => {
+  it('應包含固定輸出格式與白話解讀段', () => {
+    expect(prompt).toContain('## 白話解讀');
     expect(prompt).toContain('## 卦象直說');
     expect(prompt).toContain('## 關鍵提醒');
     expect(prompt).toContain('## 具體行動');
@@ -130,7 +131,8 @@ describe('六爻 Prompt', () => {
     expect(prompt).toContain('兩處');
   });
 
-  it('應包含固定輸出格式', () => {
+  it('應包含固定輸出格式與白話解讀段', () => {
+    expect(prompt).toContain('## 白話解讀');
     expect(prompt).toContain('## 六爻直說');
     expect(prompt).toContain('## 關鍵提醒');
     expect(prompt).toContain('## 具體行動');
