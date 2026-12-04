@@ -605,7 +605,7 @@ async function renderDivinationResult(result, saying, scenario = 'career') {
       <span class="hexagram-pair-arrow" aria-hidden="true">→</span>
       <div class="hexagram-pair-item changed">
         ${bianSvg}
-        <div class="hexagram-pair-caption">${bianUnicode ? `<span class="hex-unicode">${bianUnicode}</span> ` : ''}${biangua.name}卦</div>
+        <div class="hexagram-pair-caption">變卦 · ${biangua.name}卦</div>
       </div>
     `;
   }
@@ -639,7 +639,7 @@ async function renderDivinationResult(result, saying, scenario = 'career') {
       <div class="hexagram-symbol hexagram-pair">
         <div class="hexagram-pair-item main">
           ${mainSvg}
-          <div class="hexagram-pair-caption">${mainUnicode ? `<span class="hex-unicode">${mainUnicode}</span> ` : ''}${hexagram.name}卦</div>
+          <div class="hexagram-pair-caption">本卦 · ${hexagram.name}卦</div>
         </div>
         ${bianguaSymbolBlock}
       </div>

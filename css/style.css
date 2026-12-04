@@ -120,16 +120,27 @@ body::after {
 }
 
 .nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   background: transparent;
   border: none;
   color: var(--text-muted);
   font-family: var(--font-sans);
   font-size: 0.875rem;
-  padding: 8px 20px;
+  padding: 8px 18px;
   border-radius: 32px;
   cursor: pointer;
   transition: all 0.25s ease;
   letter-spacing: 0.05em;
+}
+.nav-btn .ui-icon {
+  vertical-align: 0;
+  opacity: 0.85;
+}
+.nav-btn.active .ui-icon {
+  opacity: 1;
 }
 
 .nav-btn:hover {
@@ -937,8 +948,9 @@ select {
   }
   
   .nav-btn {
-    padding: 8px 14px;
-    font-size: 0.8rem;
+    padding: 8px 10px;
+    gap: 4px;
+    font-size: 0.78rem;
   }
   
   .row {

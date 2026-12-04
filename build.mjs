@@ -24,16 +24,18 @@ copyFileSync('css/style.css', 'dist/css/style.css');
 copyFileSync('manifest.json', 'dist/manifest.json');
 copyFileSync('sw.js', 'dist/sw.js');
 
-// OG / 分享圖（SEO 用）
-// 正式站部署於根目錄，og:image 指向 /og-image.svg
+// OG / 分享圖 & Favicon（SEO 與分頁小圖示）
 if (existsSync('public/og-image.svg')) {
   copyFileSync('public/og-image.svg', 'dist/og-image.svg');
-  // 本機開發（根目錄 serve）時同樣可取得
   if (!existsSync('og-image.svg')) {
     copyFileSync('public/og-image.svg', 'og-image.svg');
   }
 } else {
   console.warn('⚠️  找不到 public/og-image.svg，OG 分享圖將不會被複製到 dist/');
+}
+if (existsSync('public/favicon.svg')) {
+  copyFileSync('public/favicon.svg', 'dist/favicon.svg');
+  copyFileSync('public/favicon.svg', 'favicon.svg');
 }
 
 // === Bundle 1: 主應用程式 ===

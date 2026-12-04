@@ -462,7 +462,7 @@ function renderResult() {
       <span class="hexagram-pair-arrow" aria-hidden="true">→</span>
       <div class="hexagram-pair-item changed">
         ${changedSvg}
-        <div class="hexagram-pair-caption">${changedUnicode ? `<span class="hex-unicode">${changedUnicode}</span> ` : ''}${result.changedHexagram.name}</div>
+        <div class="hexagram-pair-caption">變卦 · ${result.changedHexagram.name}</div>
       </div>
     `;
   }
@@ -472,7 +472,7 @@ function renderResult() {
       <div class="hexagram-symbol hexagram-pair">
         <div class="hexagram-pair-item main">
           ${mainSvg}
-          <div class="hexagram-pair-caption">${mainUnicode ? `<span class="hex-unicode">${mainUnicode}</span> ` : ''}${h.name}</div>
+          <div class="hexagram-pair-caption">本卦 · ${h.name}</div>
         </div>
         ${changedSymbolBlock}
       </div>

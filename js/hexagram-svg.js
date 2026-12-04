@@ -9,7 +9,7 @@
 
 import rough from 'roughjs';
 
-const CINNABAR = '#b83b3b';
+const CINNABAR = '#d44949';
 const generator = rough.generator();
 
 /**
@@ -102,7 +102,7 @@ export function renderHexagramSvg(lines, options = {}) {
 
   const padX = 4;
   const padY = 6;
-  const markArea = hasMoving ? 12 : 0;
+  const markArea = hasMoving ? 16 : 0;
   const barWidth = Math.max(24, width - padX * 2 - markArea);
   const barHeight = Math.max(5, Math.round((height - padY * 2) / 10));
   const stepY = (height - padY * 2 - barHeight) / 5;
@@ -132,9 +132,9 @@ export function renderHexagramSvg(lines, options = {}) {
     }
 
     if (isMoving) {
-      const markX = padX + barWidth + 7;
-      const markY = y + barHeight;
-      content += `<text x="${markX}" y="${markY}" text-anchor="middle" font-size="9" font-weight="600" fill="${CINNABAR}">${yang ? '○' : '✕'}</text>`;
+      const markX = padX + barWidth + 9;
+      const markY = y + barHeight / 2;
+      content += `<text x="${markX}" y="${markY}" dominant-baseline="central" text-anchor="middle" font-size="10" font-weight="600" fill="${CINNABAR}">${yang ? '○' : '✕'}</text>`;
     }
   }
 
