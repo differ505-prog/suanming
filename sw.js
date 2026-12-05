@@ -7,7 +7,7 @@
  *  - 移除 js/*.js 原始檔條目（建置後已 bundle 成單一 bundle.js，不存在獨立檔案）
  */
 
-const CACHE_NAME = 'suanming-v6';
+const CACHE_NAME = 'suanming-v7';
 
 /** 需要預先快取的靜態資源（路徑相對於部署根目錄） */
 const ASSETS = [
@@ -17,7 +17,9 @@ const ASSETS = [
   '/bundle.js',
   '/sw-bundle.js',
   '/manifest.json',
-  '/og-image.svg'
+  '/favicon.svg',
+  '/og-image.svg',
+  '/og-image.png'
 ];
 
 // 安裝：緩存所有靜態資源（單一資源失敗不阻擋整體安裝）

@@ -20,3 +20,15 @@
 - [x] **A3–A4｜本卦→變卦並列 SVG 與外圓內方雙面古銅錢**：清除 `▅▅` 錯誤符號，改為真實水墨 SVG 卦象與雙面 3D 翻轉古銅錢（正面字面、背面雲紋、真實正反面落地標示）。
 - [x] **A5–A7｜全站零 Emoji、紙墨質感、霞鶩文楷與去 AI 腔文案**：以 `js/icons.js` 19 枚極細線向量圖示取代全站 Emoji，加上四面板朱砂方印（曆/占/爻/命）、宣紙微噪點、古籍細雙線內框、去 AI 腔微文案與新版 1080×1350 分享圖卡。
 - [x] **R5｜修正六爻三錢法少陰(8)/老陰(6)動靜反置 Bug**：對齊周易三錢法標準（`老陽=9 動`、`少陽=7 靜`、`少陰=8 靜`、`老陰=6 動`），並補齊 `castLiuYao` 整合測試（233/233 全數通過）。
+
+
+## v4.2 商業上市成熟度全自動閉環驗收（Round 3 達標：9.6 / 10.0）
+
+- [x] **L1｜六爻互動與紀錄閉環修復**：修正「搖一爻」誤傳 `PointerEvent` 跳過 620ms 銅錢翻轉動畫；`renderResult()` 改回傳布林避免排盤失敗誤報成功；六爻結果同步寫入 `storage.js` 打通儀表板紀錄閉環；統一 `copyToClipboard` 降級並替 `#ly-share-btn` 加上 Loading 防連點鎖。
+- [x] **L2｜早子時 `0` 時與人物系統修復**：修正 `parseInt(...) || 12` 吃掉早子時 `0` 時並補齊日期時辰驗證；修復新增人物步驟 3 `mingStars` 物件陣列印出 `[object Object]`；全站清除殘留系統 Emoji 並保護頂部 Lucide SVG 頭像；修復 `buildMinorStarsPanel` 物件陣列去重；放寬出生年上限至 `2026`、人物切換強制重填命盤表單並防止認領人格卡按鈕重複插入。
+- [x] **L3｜資料清除、儀表板計數與空狀態 CTA**：`clearAll()` 一併清除 `suanming_events` / `suanming_checkin` 並重設記憶體狀態與今日面板；修正 `totalUses` 重複加總埋點；補齊引導式空狀態雙按鈕 CTA；統一繁體「凶」、複盤天數「3天」、剪貼簿降級與 `#mh-share-btn` Loading 鎖。
+- [x] **L4｜CSS 設計系統對齊與響應式打磨**：修復 4 個未定義 CSS 變數（`--radius-md`/`--text-secondary`/`--bg-elevated`/`--bg-deep`）；移除 `.btn-secondary` 全域 `margin-top: 16px` 並調高 WCAG AA 對比度；統一 5 個關閉鈕為 `44×44` 正圓觸控熱區；收斂發光陰影與色票 Token；手機斷點隱藏鍵盤提示並收緊命盤格距。
+- [x] **L5｜無障礙鍵盤互動與快捷鍵修正**：放行 `Cmd/Ctrl/Alt` 瀏覽器快捷鍵並避免 Modal 開啟時誤切分頁；`Esc` 統一關閉最上層 Modal；`#persona-indicator` 改 `<button>` 並同步 `aria-expanded`；修復 `for="ly-date"` → `for="ly-year"`；為宮位卡、主星卡、人物項目與 3 個 Modal 補齊 `role` / `tabindex` / `Enter` / `Space` 與 `aria-label`；補齊 `e.target instanceof HTMLElement` 防禦修正 `e.target.matches` 執行期錯誤。
+- [x] **L6｜商業上市細節收尾**：更新 `manifest.json` 品牌為「玄機決策所」三引擎正式規格；`sw.js` 升級 `suanming-v7` 並補快取 `/favicon.svg` 與 `/og-image.png`；修正 `js/prompt.js` 梅花陰爻為 `▅ ▅ 陰`。
+- [x] **R2-1｜梅花圖卡鈕 SVG 保留與儀表板鍵盤操作**：`#mh-share-btn` Loading 鎖改以 `innerHTML` 保存還原保留 Lucide SVG 圖示；儀表板主星卡補齊 `role="button" tabindex="0"`、`Enter/Space` 與 `escapeHtml` 防 XSS。
+- [x] **R2-2｜全站 `< 12px` 字級清零與 `.palace-hua` 去重**：調升 `index.html:149,230,485`、`js/app.js:235` 與 5 處 CSS 字級至 `0.75rem`（12px），移除重複 `.palace-hua` 覆蓋規則；新增 `tests/smoke-round1.test.js` 共 50 項回歸測試，全專案 **283 / 283 通過**。

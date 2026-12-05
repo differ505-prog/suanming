@@ -73,11 +73,11 @@
           </button>
 
           <!-- MAPS: 當前人物指示器 -->
-          <div id="persona-indicator" class="persona-indicator">
+          <button type="button" id="persona-indicator" class="persona-indicator" aria-haspopup="true" aria-expanded="false" aria-label="切換目前問事者">
             <span class="persona-avatar" id="persona-avatar"><svg class="ui-icon" xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
             <span class="persona-name" id="persona-name">我</span>
-            <span class="persona-caret">▾</span>
-          </div>
+            <span class="persona-caret" aria-hidden="true">▾</span>
+          </button>
         </div>
       </div>
     </header>
@@ -86,7 +86,7 @@
     <div id="persona-panel" class="persona-panel hidden">
       <div class="persona-panel-header">
         <span class="persona-panel-title">目前問事者</span>
-        <button id="persona-panel-close" class="persona-panel-close">✕</button>
+        <button id="persona-panel-close" class="persona-panel-close" type="button" aria-label="關閉">✕</button>
       </div>
       <div id="persona-list" class="persona-list"></div>
       <div class="persona-panel-footer">
@@ -98,12 +98,12 @@
     <div id="persona-overlay" class="persona-overlay hidden"></div>
 
     <!-- MAPS: 新增人物 Modal -->
-    <div id="persona-add-modal" class="modal hidden">
+    <div id="persona-add-modal" class="modal hidden" role="dialog" aria-modal="true" aria-label="新增人物">
       <div class="modal-backdrop"></div>
       <div class="modal-content persona-modal">
         <div class="modal-header">
           <h2>新增人物</h2>
-          <button class="modal-close" id="persona-modal-close">✕</button>
+          <button class="modal-close" id="persona-modal-close" type="button" aria-label="關閉">✕</button>
         </div>
         <div class="modal-body">
           <!-- Step 1 -->
@@ -130,7 +130,7 @@
             <div class="form-group">
               <label class="form-label">出生日期</label>
               <div class="row">
-                <input type="number" id="new-persona-year" placeholder="年（例 1990）" min="1900" max="2010">
+                <input type="number" id="new-persona-year" placeholder="年（例 1990）" min="1900" max="2026">
                 <input type="number" id="new-persona-month" placeholder="月" min="1" max="12">
                 <input type="number" id="new-persona-day" placeholder="日" min="1" max="31">
               </div>
@@ -146,7 +146,7 @@
                 <option value="f">女</option>
               </select>
             </div>
-            <div class="form-label" style="font-size:0.7rem;color:var(--text-dim)">
+            <div class="form-label" style="font-size:0.75rem;color:var(--text-dim)">
               時辰：子23-01 / 丑01-03 / 寅03-05 / 卯05-07 / 辰07-09 / 巳09-11
               <br>午11-13 / 未13-15 / 申15-17 / 酉17-19 / 戌19-21 / 亥21-23
             </div>
@@ -227,7 +227,7 @@
                 <input type="number" id="input-day" placeholder="日（1-31）" min="1" max="31">
                 <input type="number" id="input-hour" placeholder="時（0-23）" min="0" max="23">
               </div>
-              <div class="form-label" style="margin-top:6px;font-size:0.7rem;color:var(--text-dim)">時辰用24小時制，例如：上午9點=9，下午6點=18</div>
+              <div class="form-label" style="margin-top:6px;font-size:0.75rem;color:var(--text-dim)">時辰用24小時制，例如：上午9點=9，下午6點=18</div>
               <button type="button" id="mh-use-now" class="btn-ghost"><svg class="ui-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg> 帶入當下時辰</button>
             </div>
           </div>
@@ -433,7 +433,7 @@
         </div>
 
         <div class="ly-time-row">
-          <label class="form-label" for="ly-date">起卦時間（決定旺衰與旬空）</label>
+          <label class="form-label" for="ly-year">起卦時間（決定旺衰與旬空）</label>
           <div class="row">
             <input type="number" id="ly-year" placeholder="年" min="1900" max="2100">
             <input type="number" id="ly-month" placeholder="月" min="1" max="12">
@@ -467,7 +467,7 @@
           <div class="form-group">
             <label class="form-label">出生日期</label>
             <div class="row">
-              <input type="number" id="birth-year" placeholder="年（如 1990）" min="1900" max="2010">
+              <input type="number" id="birth-year" placeholder="年（如 1990）" min="1900" max="2026">
               <input type="number" id="birth-month" placeholder="月（1-12）" min="1" max="12">
               <input type="number" id="birth-day" placeholder="日（1-31）" min="1" max="31">
               <input type="number" id="birth-hour" placeholder="時（0-23）" min="0" max="23">
@@ -482,7 +482,7 @@
             </select>
           </div>
           
-          <div class="form-label" style="margin-bottom:12px;font-size:0.7rem;color:var(--text-dim)">
+          <div class="form-label" style="margin-bottom:12px;font-size:0.75rem;color:var(--text-dim)">
             時辰說明：子時 23-01 / 丑時 01-03 / 寅時 03-05 / 卯時 05-07 / 辰時 07-09 / 巳時 09-11
             <br>午時 11-13 / 未時 13-15 / 申時 15-17 / 酉時 17-19 / 戌時 19-21 / 亥時 21-23
           </div>

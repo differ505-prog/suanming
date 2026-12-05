@@ -18,7 +18,7 @@ import {
 } from './storage.js';
 import { getDailyVibe, hasCheckedIn, getCheckInStreak, checkIn } from './card.js';
 import { initPersonaSystem } from './persona.js';
-import { toast, confirmDialog, promptDialog, showShareCardModal } from './ui.js';
+import { toast, confirmDialog, promptDialog, showShareCardModal, copyToClipboard } from './ui.js';
 import * as Sound from './sound.js';
 import { initLiuYaoMode } from './liuyao-ui.js';
 import { drawSanFangOverlay, bindPalaceClickForSanFang } from './chart-overlay.js';
@@ -135,8 +135,8 @@ document.addEventListener('DOMContentLoaded', () => {
       saveTodayCard(card);
     }
 
-    // 刷新命盤面板（如果自動帶入了錯誤的資料）
-    autoFillChartForm();
+    // 刷新命盤面板（人物改變時強制更新欄位，避免顯示上一位人物的資料）
+    autoFillChartForm(true);
 
     // 刷新儀表板
     loadDashboard();
@@ -232,7 +232,7 @@ function showCard(card) {
     <div class="vibe-drop ${checkedIn ? 'checked-in' : ''}" id="vibe-drop">
       <div class="vibe-color-dot" style="background:${vibe.color.hex}"></div>
       <div class="vibe-info">
-        <div class="vibe-color">今日幸運色：${vibe.color.name} <span style="font-size:0.7rem;color:var(--text-muted)">${vibe.color.desc}</span></div>
+        <div class="vibe-color">今日幸運色：${vibe.color.name} <span style="font-size:0.75rem;color:var(--text-muted)">${vibe.color.desc}</span></div>
         <div class="vibe-energy">今日能量關鍵字：<strong style="color:var(--accent)">${vibe.energy}</strong></div>
       </div>
       ${!checkedIn ? `<button class="vibe-checkin-btn" id="vibe-checkin-btn" onclick="handleVibeCheckIn()">簽到 ✓</button>` : '<div class="vibe-checked-in">✓ 已簽到</div>'}
@@ -287,7 +287,7 @@ function buildTodayLunarBlock() {
   return `
     <div class="today-lunar" role="region" aria-label="今日老黃曆">
       <div class="today-lunar-header">
-        <span class="today-lunar-title">📅 今日老黃曆</span>
+        <span class="today-lunar-title">${icon('calendar', 14)} 今日老黃曆</span>
         <span class="today-lunar-term">${escapeHtml(lunar.term || '—')}</span>
       </div>
       <div class="today-lunar-main">${escapeHtml(lunar.lunarFullText || '—')}</div>
@@ -307,7 +307,7 @@ function buildTodayLunarBlock() {
           <span class="today-lunar-val">${ji.length ? escapeHtml(ji.slice(0, 6).join('、')) : '—'}</span>
         </div>
       </div>
-      ${lunar.festival ? `<div class="today-lunar-festival">🎊 ${escapeHtml(lunar.festival)}</div>` : ''}
+      ${lunar.festival ? `<div class="today-lunar-festival">${icon('sparkles', 14)} ${escapeHtml(lunar.festival)}</div>` : ''}
     </div>
   `;
 }
@@ -335,6 +335,9 @@ function ensureClaimModal() {
   if (document.getElementById('claim-modal')) return;
   const modal = document.createElement('div');
   modal.id = 'claim-modal';
+  modal.setAttribute('role', 'dialog');
+  modal.setAttribute('aria-modal', 'true');
+  modal.setAttribute('aria-label', '認領你的命宮主星');
   modal.innerHTML = `
     <div class="modal-overlay" id="claim-overlay"></div>
     <div class="modal-content">
@@ -342,11 +345,12 @@ function ensureClaimModal() {
         <div class="modal-icon">${icon('sparkles', 24)}</div>
         <h2>認領你的命宮主星</h2>
         <p class="modal-subtitle">解鎖專屬於你的性格底色，從此每次占卜都有雙引擎護航</p>
+        <button type="button" class="modal-close claim-modal-close" id="claim-modal-close" aria-label="關閉">✕</button>
       </div>
       <div class="modal-body">
         <div class="form-group">
           <label class="form-label">出生年份</label>
-          <input type="number" id="claim-year" placeholder="如 1990" min="1900" max="2010">
+          <input type="number" id="claim-year" placeholder="如 1990" min="1900" max="2026">
         </div>
         <div class="form-group">
           <label class="form-label">出生月份</label>
@@ -379,6 +383,7 @@ function ensureClaimModal() {
   // 事件綁定
   document.getElementById('claim-skip')?.addEventListener('click', closeClaimModal);
   document.getElementById('claim-overlay')?.addEventListener('click', closeClaimModal);
+  document.getElementById('claim-modal-close')?.addEventListener('click', closeClaimModal);
   document.getElementById('claim-submit')?.addEventListener('click', handleClaimSubmit);
   document.getElementById('claim-close')?.addEventListener('click', () => {
     closeClaimModal();
@@ -400,15 +405,25 @@ function closeClaimModal() {
 }
 
 function handleClaimSubmit() {
-  const year = parseInt(document.getElementById('claim-year').value);
-  const month = parseInt(document.getElementById('claim-month').value);
-  const day = parseInt(document.getElementById('claim-day').value);
-  const hour = parseInt(document.getElementById('claim-hour').value) || 8;
+  const rawYear = parseInt(document.getElementById('claim-year').value, 10);
+  const rawMonth = parseInt(document.getElementById('claim-month').value, 10);
+  const rawDay = parseInt(document.getElementById('claim-day').value, 10);
+  // 早子時（0 時）不可被 `|| 8` 吃掉：NaN 才回退預設值
+  const rawHour = parseInt(document.getElementById('claim-hour').value, 10);
+  const hour = Number.isNaN(rawHour) ? 8 : rawHour;
 
-  if (!year || !month || !day) {
+  if (Number.isNaN(rawYear) || Number.isNaN(rawMonth) || Number.isNaN(rawDay)) {
     toast('請填寫完整的出生日期', 'error');
     return;
   }
+  if (rawMonth < 1 || rawMonth > 12 || rawDay < 1 || rawDay > 31 || hour < 0 || hour > 23) {
+    toast('出生日期或時辰格式不正確（時辰需為 0-23）', 'error');
+    return;
+  }
+
+  const year = rawYear;
+  const month = rawMonth;
+  const day = rawDay;
 
   try {
     const result = castZiwei(year, month, day, hour);
@@ -430,10 +445,13 @@ function handleClaimSubmit() {
     document.querySelector('.modal-body > .form-group')?.parentElement?.classList.add('hidden');
     document.querySelector('.modal-body > button')?.parentElement?.classList.add('hidden');
 
-    // 添加「查看完整人格卡」按鈕
+    // 添加「查看完整人格卡」按鈕（先移除舊按鈕，避免重複建立）
     const descEl = document.getElementById('result-star-desc');
     if (descEl) {
+      document.getElementById('claim-archetype-btn')?.remove();
       const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'claim-archetype-btn';
       btn.className = 'btn-primary';
       btn.style.cssText = 'margin-top:12px';
       btn.innerHTML = `${icon('sparkles', 15)} 查看完整人格卡`;
@@ -594,7 +612,7 @@ function handleDivination() {
     method: result.method,
     hexagram: result.hexagram.name,
     scenario,
-    auspicious: isGood ? '吉' : '兇',
+    auspicious: isGood ? '吉' : '凶',
     tiyong: result.tiyong.relation,
     profileNickname: getCurrentProfile()?.nickname || null
   });
@@ -743,7 +761,7 @@ async function renderDivinationResult(result, saying, scenario = 'career') {
       ${crossReadingHTML}
 
       <button class="btn-secondary" onclick="openReflection(${Date.now()})" style="margin-top:12px">
-        ↪ 記下這個決定 → 7天後回來複盤
+        ↪ 記下這個決定 → 3天後回來複盤
       </button>
 
       <div class="feedback-section" id="feedback-section">
@@ -776,7 +794,7 @@ async function renderDivinationResult(result, saying, scenario = 'career') {
         </details>
       </div>
 
-      <button type="button" class="btn-secondary" onclick="generateShareCard()" style="margin-top:8px; width:100%">
+      <button type="button" class="btn-secondary" id="mh-share-btn" onclick="generateShareCard()" style="margin-top:8px; width:100%">
         ${icon('image', 15)} 生成可分享圖卡
       </button>
     </div>
@@ -950,10 +968,13 @@ function showArchetypeCard(starName, brightness, mutagen) {
 
   const modal = document.createElement('div');
   modal.id = 'archetype-modal';
+  modal.setAttribute('role', 'dialog');
+  modal.setAttribute('aria-modal', 'true');
+  modal.setAttribute('aria-label', `${starName}人格卡`);
   modal.innerHTML = `
     <div class="modal-overlay" onclick="closeArchetypeCard()"></div>
     <div class="archetype-card">
-      <button class="archetype-close" onclick="closeArchetypeCard()">✕</button>
+      <button class="archetype-close" onclick="closeArchetypeCard()" aria-label="關閉">✕</button>
       <div class="archetype-header" style="background:linear-gradient(135deg, ${data.color}20, ${data.colorCodes[2]})">
         ${stateTag}
         <div class="archetype-symbol" style="font-size:4rem">${data.symbol}</div>
@@ -1029,12 +1050,13 @@ window.copyAiPrompt = async function() {
     return;
   }
 
-  try {
-    await navigator.clipboard.writeText(text);
+  // 統一剪貼簿降級：copyToClipboard 內含 Clipboard API → execCommand 兩段降級
+  const ok = await copyToClipboard(text);
+  if (ok) {
     toast('已複製完整卦盤，貼進 ChatGPT / Gemini 即可續聊', 'success');
     track('copy_ai_prompt', { hexagram: currentResult.hexagram.name, method: currentResult?.method });
-  } catch (e) {
-    console.warn('Clipboard API 複製失敗，改用備援方案：', e);
+  } else {
+    console.warn('剪貼簿複製失敗，改用備援方案');
     showPromptFallback(text);
   }
 };
@@ -1089,12 +1111,13 @@ async function copyTextToClipboard(text, successMsg) {
     toast('文字產生失敗，請稍後再試', 'error');
     return;
   }
-  try {
-    await navigator.clipboard.writeText(text);
+  // 統一剪貼簿降級：copyToClipboard 內含 Clipboard API → execCommand 兩段降級
+  const ok = await copyToClipboard(text);
+  if (ok) {
     toast(successMsg, 'success');
     track('copy_ai_prompt', { engine: 'ziwei' });
-  } catch (e) {
-    console.warn('Clipboard API 複製失敗，改用備援方案：', e);
+  } else {
+    console.warn('剪貼簿複製失敗，改用備援方案');
     showPromptFallback(text);
   }
 }
@@ -1153,6 +1176,32 @@ window.generateShareCard = async function() {
     return;
   }
 
+  // Loading 鎖：避免使用者連點造成重複生成
+  // 注意：按鈕內含 Lucide SVG 圖示，必須以 innerHTML 保存／還原，
+  //       若用 textContent 會把 <svg> 圖示一併吃掉（圖卡生成後按鈕變成純文字）。
+  const shareBtn = document.getElementById('mh-share-btn');
+  const shareBtnHtml = shareBtn ? shareBtn.innerHTML : '';
+  if (shareBtn) {
+    shareBtn.disabled = true;
+    shareBtn.setAttribute('aria-busy', 'true');
+    shareBtn.innerHTML = '圖卡繪製中…';
+  }
+
+  try {
+    await doGenerateShareCard();
+  } finally {
+    if (shareBtn) {
+      shareBtn.disabled = false;
+      shareBtn.setAttribute('aria-busy', 'false');
+      shareBtn.innerHTML = shareBtnHtml || `${icon('image', 15)} 生成可分享圖卡`;
+    }
+  }
+};
+
+/**
+ * 梅花易數圖卡繪製實作
+ */
+async function doGenerateShareCard() {
   const hexName = escapeHtml(currentResult.hexagram.name || '卦');
   const mainLines = (currentResult.hexagram.bits || '').split('').map(c => c === '1');
   const hexSvg = mainLines.length === 6
@@ -1227,7 +1276,8 @@ function initChartMode() {
 }
 
 // MAPS：自動帶入當前人物資料到命盤表單
-function autoFillChartForm() {
+// @param {boolean} [force=false] true=強制覆寫既有欄位（人物切換時必須呼叫）
+function autoFillChartForm(force = false) {
   const profile = getCurrentProfile();
   if (!profile || !profile.birthData?.year) return;
 
@@ -1238,26 +1288,37 @@ function autoFillChartForm() {
   const hourEl = document.getElementById('birth-hour');
   const genderEl = document.getElementById('gender-select');
 
-  if (yearEl && !yearEl.value) yearEl.value = birthData.year || '';
-  if (monthEl && !monthEl.value) monthEl.value = birthData.month || '';
-  if (dayEl && !dayEl.value) dayEl.value = birthData.day || '';
-  if (hourEl && !hourEl.value) hourEl.value = birthData.hour ?? '';
-  if (genderEl && !genderEl.value) genderEl.value = birthData.gender || 'm';
+  if (yearEl && (force || !yearEl.value)) yearEl.value = birthData.year || '';
+  if (monthEl && (force || !monthEl.value)) monthEl.value = birthData.month || '';
+  if (dayEl && (force || !dayEl.value)) dayEl.value = birthData.day || '';
+  // `?? ''` 正確支援 0 時（早子時），不可用 `||` 吃掉 0
+  if (hourEl && (force || !hourEl.value)) hourEl.value = birthData.hour ?? '';
+  if (genderEl && (force || !genderEl.value)) genderEl.value = birthData.gender || 'm';
 }
 
 // 命盤面板顯示時自動帶入（由 personaChanged 事件統一觸發，見 DOMContentLoaded 中的監聽器）
 
 function handleChartCast() {
-  const year = parseInt(document.getElementById('birth-year').value);
-  const month = parseInt(document.getElementById('birth-month').value);
-  const day = parseInt(document.getElementById('birth-day').value);
-  const hour = parseInt(document.getElementById('birth-hour').value) || 12;
+  const rawYear = parseInt(document.getElementById('birth-year').value, 10);
+  const rawMonth = parseInt(document.getElementById('birth-month').value, 10);
+  const rawDay = parseInt(document.getElementById('birth-day').value, 10);
+  // 早子時（0 時）不可被 `|| 12` 吃掉：NaN 才回退預設值
+  const rawHour = parseInt(document.getElementById('birth-hour').value, 10);
+  const hour = Number.isNaN(rawHour) ? 12 : rawHour;
   const gender = document.getElementById('gender-select')?.value || 'm';
 
-  if (!year || !month || !day) {
+  if (Number.isNaN(rawYear) || Number.isNaN(rawMonth) || Number.isNaN(rawDay)) {
     toast('請填寫完整的出生日期', 'error');
     return;
   }
+  if (rawMonth < 1 || rawMonth > 12 || rawDay < 1 || rawDay > 31 || hour < 0 || hour > 23) {
+    toast('出生日期或時辰格式不正確（時辰需為 0-23）', 'error');
+    return;
+  }
+
+  const year = rawYear;
+  const month = rawMonth;
+  const day = rawDay;
 
   birthData = { year, month, day, hour, gender };
 
@@ -1344,7 +1405,7 @@ function renderZiweiResult(result, readings) {
 
   const headerHTML = `
     <div class="chart-header">
-      ${mingStars && mingStars.length > 0 ? `<div class="chart-ming-star" onclick="showArchetypeCard('${primaryMingStar}', '${primaryBrightness}', '${primaryMutagen}')" style="cursor:pointer" title="點擊查看完整人格卡">命宮主星：${mingStarsForHeader} ${icon('sparkles', 14)}</div>` : ''}
+      ${mingStars && mingStars.length > 0 ? `<div class="chart-ming-star" role="button" tabindex="0" onclick="showArchetypeCard('${primaryMingStar}', '${primaryBrightness}', '${primaryMutagen}')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); showArchetypeCard('${primaryMingStar}', '${primaryBrightness}', '${primaryMutagen}'); }" style="cursor:pointer" title="點擊查看完整人格卡">命宮主星：${mingStarsForHeader} ${icon('sparkles', 14)}</div>` : ''}
       <div class="chart-info-row">
         <div class="chart-info-item" style="flex-basis: 100%;">
           <span class="ci-label">農曆</span>
@@ -1416,7 +1477,7 @@ function renderZiweiResult(result, readings) {
     // 十二長生 tooltip
     const tooltipTitle = `${r.palace}宮${r.changsheng12 ? ' · ' + r.changsheng12 : ''}`;
     return `
-      <div class="palace-card ${isMing ? 'palace-ming' : ''}${criticalClass}" onclick="openPalaceDetail('${r.di}', '${r.palace}')" data-di="${r.di}" data-palace="${r.palace}" title="${tooltipTitle}">
+      <div class="palace-card ${isMing ? 'palace-ming' : ''}${criticalClass}" role="button" tabindex="0" onclick="openPalaceDetail('${r.di}', '${r.palace}')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openPalaceDetail('${r.di}', '${r.palace}'); }" data-di="${r.di}" data-palace="${r.palace}" title="${tooltipTitle}">
         <div class="palace-name">${r.palace}</div>
         <div class="palace-di">${r.di}</div>
         <div class="palace-stars">${starsStr}</div>
@@ -1570,12 +1631,12 @@ function loadDashboard() {
     statsEl.innerHTML = `
       <div class="stat-grid">
         ${ud && ud.mingStar ? `
-        <div class="stat-item" style="grid-column:1/-1; text-align:center; margin-bottom:8px; cursor:pointer" onclick="showArchetypeCard('${ud.mingStar}')">
-          <div class="stat-value" style="color:var(--accent)">${icon('sparkles', 16)} ${ud.mingStar}坐命</div>
+        <div class="stat-item" role="button" tabindex="0" style="grid-column:1/-1; text-align:center; margin-bottom:8px; cursor:pointer" onclick="showArchetypeCard('${escapeHtml(ud.mingStar)}')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); showArchetypeCard('${escapeHtml(ud.mingStar)}'); }">
+          <div class="stat-value" style="color:var(--accent)">${icon('sparkles', 16)} ${escapeHtml(ud.mingStar)}坐命</div>
         </div>
         ` : ''}
         <div class="stat-item">
-          <div class="stat-value">${stats.totalUses + eventStats.total}</div>
+          <div class="stat-value">${stats.totalUses}</div>
           <div class="stat-label">總使用次數</div>
         </div>
         <div class="stat-item streak">
@@ -1609,20 +1670,47 @@ function loadDashboard() {
   const recordsEl = document.getElementById('records-list');
   if (recordsEl) {
     if (records.length === 0) {
-      recordsEl.innerHTML = '<div class="placeholder">尚無記錄，開始你的第一卦吧</div>';
+      // 引導式空狀態：提供明確的下一步行動入口（不可只留一句話）
+      recordsEl.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-state-icon">${icon('sparkles', 28)}</div>
+          <div class="empty-state-title">尚無問事記錄</div>
+          <div class="empty-state-desc">起的第一卦會自動存進這裡，成為你回看決策的足跡。</div>
+          <div class="empty-state-actions">
+            <button type="button" class="btn-primary" data-empty-action="liuyao">${icon('sparkles', 15)} 搖銅錢六爻</button>
+            <button type="button" class="btn-secondary" data-empty-action="meihua">${icon('zap', 15)} 梅花快占</button>
+          </div>
+        </div>
+      `;
+      recordsEl.querySelectorAll('[data-empty-action]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const action = btn.getAttribute('data-empty-action');
+          if (action === 'liuyao') {
+            switchMode('liuyao');
+          } else if (action === 'meihua') {
+            switchMode('decision');
+          }
+        });
+      });
     } else {
       recordsEl.innerHTML = records.map(r => `
         <div class="record-item">
           <div class="record-meta">
-            <span class="record-mode">${r.mode}</span>
-            <span class="record-date">${r.date} ${r.time || ''}</span>
+            <span class="record-mode">${escapeHtml(r.mode || '')}</span>
+            <span class="record-date">${escapeHtml(r.date || '')} ${escapeHtml(r.time || '')}</span>
           </div>
           <div class="record-detail">
-            ${r.hexagram ? `<span class="record-tag gua">${r.hexagram}卦</span>` : ''}
-            ${r.scenario ? `<span class="record-tag">${getScenarioLabel(r.scenario)}</span>` : ''}
-            ${r.yearGZ ? `<span class="record-tag">${r.yearGZ}</span>` : ''}
+            ${r.hexagram ? `<span class="record-tag gua">${escapeHtml(r.hexagram)}卦</span>` : ''}
+            ${r.scenario ? `<span class="record-tag">${escapeHtml(getScenarioLabel(r.scenario))}</span>` : ''}
+            ${r.yearGZ ? `<span class="record-tag">${escapeHtml(r.yearGZ)}</span>` : ''}
+            ${r.card ? `<span class="record-tag">${escapeHtml(r.card)}</span>` : ''}
           </div>
-          ${r.hexagram ? `<div class="record-sub">${r.method || ''} · ${r.auspicious || ''} · ${r.tiyong || ''}</div>` : ''}
+          ${r.hexagram
+            ? `<div class="record-sub">${escapeHtml(r.method || '')}${r.method ? ' · ' : ''}${escapeHtml(r.auspicious || '')}${r.auspicious ? ' · ' : ''}${escapeHtml(r.tiyong || '')}</div>`
+            : ''}
+          ${!r.hexagram && r.card
+            ? `<div class="record-sub">每日能量卡${r.profileNickname ? ' · ' + escapeHtml(r.profileNickname) : ''}</div>`
+            : ''}
         </div>
       `).join('');
     }
@@ -1659,9 +1747,7 @@ function loadDashboard() {
         confirmVariant: 'danger'
       });
       if (!ok) return;
-      clearAll();
-      loadDashboard();
-      toast('所有資料已清除', 'success');
+      performClearAll();
     });
   }
 
@@ -1681,6 +1767,37 @@ function loadDashboard() {
       }
     });
   }
+}
+
+/**
+ * 執行「清除所有資料」的完整流程
+ * 清除後必須重設記憶體狀態並刷新今日面板，否則儀表板仍殘留舊數據。
+ */
+function performClearAll() {
+  try {
+    clearAll();
+  } catch (e) {
+    console.error('清除資料失敗：', e);
+    toast('清除失敗，請稍後再試', 'error');
+    return;
+  }
+
+  // 重設記憶體中的使用者狀態
+  userBirthData = null;
+  currentResult = null;
+
+  // 刷新儀表板統計與記錄
+  loadDashboard();
+
+  // 刷新今日面板（能量卡 + 老黃曆 + 簽到狀態）
+  const cardArea = document.getElementById('card-area');
+  if (cardArea) {
+    const freshCard = getCurrentCard();
+    showCard(freshCard);
+    saveTodayCard(freshCard);
+  }
+
+  toast('所有資料已清除', 'success');
 }
 
 // ===== 面板初始化（tabs）=====
@@ -1721,14 +1838,35 @@ window.clearAllData = async function() {
     confirmVariant: 'danger'
   });
   if (!ok) return;
-  clearAll();
-  loadDashboard();
-  toast('所有資料已清除', 'success');
+  performClearAll();
 };
 
 // ===== 快捷鍵 =====
+// 修正（上市紅線）：原本只擋 input/textarea/select，會劫持瀏覽器快捷鍵
+// Cmd/Ctrl+T/D/L/M/S（開新分頁、書籤、搜尋…），使用者完全無法正常操作瀏覽器。
+// 現在：
+//   1. 一律放行 Cmd / Ctrl / Alt 組合鍵
+//   2. 任何 Modal 開啟中時不觸發分頁切換
+//   3. Escape 統一關閉開啟中的 Modal
 document.addEventListener('keydown', (e) => {
-  if (e.target.matches('input, textarea, select')) return;
+  // 輸入框內不攔截（e.target 可能是 document / window，需型別守衛）
+  if (e.target instanceof HTMLElement && e.target.matches('input, textarea, select, [contenteditable]')) return;
+
+  // 放行瀏覽器快捷鍵（Cmd/Ctrl/Alt 組合）
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+  // Modal 開啟中：交由 Modal 自己的 Esc 處理，不切換分頁
+  const modalOpen = hasOpenModal();
+  if (e.key === 'Escape') {
+    if (modalOpen) {
+      e.preventDefault();
+      closeTopModal();
+    }
+    return;
+  }
+
+  if (modalOpen) return;
+
   if (e.key === 'd') switchMode('decision');
   if (e.key === 't') switchMode('today');
   if (e.key === 'l') switchMode('liuyao');
@@ -1738,6 +1876,51 @@ document.addEventListener('keydown', (e) => {
     loadDashboard();
   }
 });
+
+/**
+ * 判斷目前是否有任何 Modal 開啟中
+ * @returns {boolean}
+ */
+function hasOpenModal() {
+  return !!document.querySelector(
+    '.ui-modal-backdrop.open, #claim-modal.open, #archetype-modal.open, #palace-detail-modal, #share-preview-modal, #persona-add-modal:not(.hidden)'
+  );
+}
+
+/**
+ * 關閉最上層的 Modal（供 Escape 統一呼叫）
+ */
+function closeTopModal() {
+  // 依開啟層級由上到下嘗試關閉
+  const sharePreview = document.getElementById('share-preview-modal');
+  if (sharePreview) {
+    sharePreview.querySelector('.share-preview-close')?.click();
+    return;
+  }
+
+  const palaceDetail = document.getElementById('palace-detail-modal');
+  if (palaceDetail) {
+    closePalaceDetail();
+    return;
+  }
+
+  const archetypeModal = document.getElementById('archetype-modal');
+  if (archetypeModal) {
+    closeArchetypeCard();
+    return;
+  }
+
+  const claimModal = document.getElementById('claim-modal');
+  if (claimModal?.classList.contains('open')) {
+    closeClaimModal();
+    return;
+  }
+
+  const personaModal = document.getElementById('persona-add-modal');
+  if (personaModal && !personaModal.classList.contains('hidden')) {
+    personaModal.classList.add('hidden');
+  }
+}
 
 // ===== PWA 安裝提示 =====
 window.addEventListener('load', () => {
@@ -1948,8 +2131,8 @@ window.openPalaceDetail = function(di, palaceName) {
 
   const html = `
     <div class="modal-overlay" id="palace-detail-overlay" onclick="closePalaceDetail()"></div>
-    <div class="palace-detail-modal" id="palace-detail-modal">
-      <button class="palace-detail-close" onclick="closePalaceDetail()">✕</button>
+    <div class="palace-detail-modal" id="palace-detail-modal" role="dialog" aria-modal="true" aria-label="${escapeHtml(palaceName)}三方四正詳情">
+      <button class="palace-detail-close" onclick="closePalaceDetail()" aria-label="關閉">✕</button>
       <div class="palace-detail-header">
         <div class="palace-detail-title">${palaceName}</div>
         <div class="palace-detail-sub">三方四正：對宮與三合宮位（${surr.opposite?.name || ''}・${(surr.together || []).map(p => p.name).join('・')}）</div>
@@ -2032,11 +2215,13 @@ function buildMinorStarsPanel(readings) {
     }
 
     for (const name of allStarNames) {
-      if (PEACH_BLOSSOM_STARS.includes(name) && !peachStars.includes(name))
+      // 注意：peachStars 等陣列存放的是「物件」，不可用 .includes(name) 比對字串
+      // （會永遠回傳 false，導致重複星曜），改用 .some(s => s.name === name)
+      if (PEACH_BLOSSOM_STARS.includes(name) && !peachStars.some(s => s.name === name))
         peachStars.push({ name, palace: r.palace });
-      if (NOBLE_STARS.includes(name) && !nobleStars.includes(name))
+      if (NOBLE_STARS.includes(name) && !nobleStars.some(s => s.name === name))
         nobleStars.push({ name, palace: r.palace });
-      if (WISDOM_STARS.includes(name) && !wisdomStars.includes(name))
+      if (WISDOM_STARS.includes(name) && !wisdomStars.some(s => s.name === name))
         wisdomStars.push({ name, palace: r.palace });
     }
   }

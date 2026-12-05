@@ -1,13 +1,19 @@
 {
-  "name": "梅花易數 · 紫微斗數",
-  "short_name": "算命",
-  "description": "邵雍算法 · 雙引擎解讀 · 無需註冊",
+  "name": "玄機決策所 — 梅花易數 · 周易六爻 · 紫微斗數",
+  "short_name": "玄機決策所",
+  "description": "遇事不決・靜心起卦。三枚古銅錢六爻、邵雍梅花易數與紫微斗數十二宮排盤，資料僅存本機，無需註冊。",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0a0908",
-  "theme_color": "#c9a84c",
+  "theme_color": "#0a0908",
   "orientation": "portrait-primary",
   "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
     {
       "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' rx='80' fill='%230a0908'/><text x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' font-size='300' fill='%23c9a84c'>☰</text></svg>",
       "sizes": "512x512",

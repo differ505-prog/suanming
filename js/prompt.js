@@ -25,7 +25,7 @@ function buildMeihuaPrompt(ctx) {
   const { hexagram, tiyong, hugua, biangua, movingLine, movingLineText, guaci, sequence } = result;
 
   const lines = sequence.map(l =>
-    `  ${l.num}爻 ${l.yang ? '▅▅▅ 陽' : '▅▅ 陰'}${l.moving ? '  ← 動爻' : ''}`
+    `  ${l.num}爻 ${l.yang ? '▅▅▅ 陽' : '▅ ▅ 陰'}${l.moving ? '  ← 動爻' : ''}`
   ).join('\n');
 
   const detail = result.detail || {};

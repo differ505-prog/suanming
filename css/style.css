@@ -250,6 +250,8 @@ select {
   cursor: pointer;
   transition: all 0.2s;
   letter-spacing: 0.05em;
+  /* 與 .btn-secondary 同高，確保水平按鈕列主次按鈕完全齊平 */
+  min-height: 44px;
 }
 
 .btn-primary:hover {
@@ -267,7 +269,7 @@ select {
   align-items: center;
   gap: 6px;
   background: transparent;
-  color: var(--accent-dim);
+  color: var(--accent);
   border: 1px solid var(--border-accent);
   border-radius: var(--radius-sm);
   font-family: var(--font-sans);
@@ -275,7 +277,12 @@ select {
   padding: 8px 16px;
   cursor: pointer;
   transition: all 0.2s;
-  margin-top: 16px;
+  /* 移除全域 margin-top: 16px —— 否則水平按鈕列（今日快點 / 六爻操作 / Modal 頁尾）
+     的次按鈕會被推高 16px，導致主次按鈕無法水平齊平。
+     需要垂直間距的獨立區塊請改用容器 gap 或 margin 明確指定。 */
+  margin-top: 0;
+  /* 與 .btn-primary 同高，確保水平按鈕列主次按鈕完全齊平 */
+  min-height: 44px;
 }
 
 .btn-secondary:hover {
@@ -450,7 +457,7 @@ select {
 }
 
 .yao-labels span {
-  font-size: 0.65rem;
+  font-size: 0.75rem;
   color: var(--text-dim);
   width: 80px;
   text-align: center;
@@ -528,7 +535,7 @@ select {
 }
 
 .saying-tone {
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   color: var(--accent);
   letter-spacing: 0.2em;
   margin-bottom: 10px;
@@ -566,7 +573,7 @@ select {
 }
 
 .ci-label {
-  font-size: 0.65rem;
+  font-size: 0.75rem;
   color: var(--text-dim);
   letter-spacing: 0.15em;
   text-transform: uppercase;
@@ -612,12 +619,16 @@ select {
   background: var(--bg-card-hover);
   transform: scale(1.02);
 }
+.palace-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 
 .palace-card.palace-ming {
   border-color: var(--accent);
   border-width: 2px;
   background: linear-gradient(135deg, var(--accent-glow), var(--bg-card));
-  box-shadow: 0 0 12px var(--accent-dim);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
 }
 
 .palace-name {
@@ -635,7 +646,7 @@ select {
 }
 
 .palace-stars {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   color: var(--text);
   line-height: 1.5;
   word-break: break-all;
@@ -647,7 +658,7 @@ select {
 
 /* 輔星 / 雜曜計數提示（行動端探索觸發器）*/
 .palace-extra-hint {
-  font-size: 0.58rem;
+  font-size: 0.75rem;
   color: var(--text-dim);
   margin-top: 2px;
   opacity: 0.7;
@@ -656,11 +667,11 @@ select {
 
 /* 亮度警示：該宮有亮度為「不」或「陷」的主星時，宮卡左側顯示紅色豎線 */
 .palace-card.has-critical-brightness {
-  border-left: 3px solid #ef4444;
+  border-left: 3px solid var(--red);
 }
 
 .palace-hua {
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   color: var(--purple);
   margin-top: 3px;
   font-weight: bold;
@@ -676,10 +687,10 @@ select {
   justify-content: center;
   background: var(--bg-card);
   border: 2px solid var(--accent);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius);
   gap: 4px;
   padding: 16px 12px;
-  box-shadow: 0 0 20px var(--accent-dim);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
   min-height: 120px;
 }
 
@@ -690,7 +701,7 @@ select {
 }
 
 .center-birth {
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
 }
 
@@ -702,12 +713,12 @@ select {
 }
 
 .center-stars {
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
 }
 
 .center-four-hua {
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   color: var(--purple);
   margin-top: 4px;
 }
@@ -718,7 +729,7 @@ select {
 .hua-ji { color: #ef4444; font-weight: bold; }
 
 .center-gan-zhi {
-  font-size: 0.65rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
 }
 
@@ -742,7 +753,7 @@ select {
 }
 
 .palace-changsheng {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   color: var(--purple);
   font-weight: 500;
   margin-bottom: 6px;
@@ -775,7 +786,7 @@ select {
 }
 
 .card-period {
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   color: var(--text-dim);
   letter-spacing: 0.4em;
   text-transform: uppercase;
@@ -860,7 +871,7 @@ select {
 }
 
 .stat-label {
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   color: var(--text-dim);
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -895,7 +906,7 @@ select {
 }
 
 .record-date {
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   color: var(--text-dim);
 }
 
@@ -906,7 +917,7 @@ select {
 }
 
 .record-tag {
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   padding: 2px 8px;
   border-radius: 12px;
   background: var(--bg-input);
@@ -919,7 +930,7 @@ select {
 }
 
 .record-sub {
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   color: var(--text-dim);
   margin-top: 4px;
 }
@@ -930,6 +941,48 @@ select {
   gap: 8px;
   margin-top: 16px;
   flex-wrap: wrap;
+}
+
+/* === 引導式空狀態（Empty State）=== */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 40px 24px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-card);
+}
+.empty-state-icon {
+  color: var(--accent);
+  opacity: 0.8;
+  margin-bottom: 4px;
+}
+.empty-state-title {
+  font-family: var(--font-serif);
+  font-size: 1rem;
+  color: var(--text);
+  letter-spacing: 0.08em;
+}
+.empty-state-desc {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  line-height: 1.7;
+  max-width: 34em;
+}
+.empty-state-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 12px;
+}
+.empty-state-actions .btn-primary,
+.empty-state-actions .btn-secondary {
+  margin-top: 0;
+  min-height: 44px;
 }
 
 /* === 響應式 === */
@@ -961,8 +1014,15 @@ select {
   .palace-grid {
     grid-template-columns: repeat(4, 1fr);
     grid-template-rows: repeat(4, 1fr);
+    /* 375px 螢幕收緊間距，避免 4 欄宮格 + 內距溢位 */
+    gap: 4px;
   }
-  
+
+  /* 手機端無實體鍵盤，隱藏快捷鍵提示避免誤導 */
+  .keyboard-hint {
+    display: none;
+  }
+
   .stat-grid {
     grid-template-columns: repeat(2, 1fr);
   }
@@ -1009,7 +1069,7 @@ select {
 /* === 快速鍵提示 === */
 .keyboard-hint {
   text-align: center;
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   color: var(--text-dim);
   margin-top: 40px;
   letter-spacing: 0.1em;
@@ -1022,17 +1082,15 @@ select {
   border-radius: 4px;
   padding: 1px 6px;
   font-family: monospace;
-  font-size: 0.65rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
   margin: 0 2px;
 }
 
-/* === 四化標記 === */
-.palace-hua {
-  font-size: 0.7rem;
-  color: var(--purple);
-  margin-top: 3px;
-}
+/* === 四化標記 ===
+   .palace-hua 已於上方「命盤宮位」區塊定義（font-size: 0.75rem / color: var(--purple) / margin-top: 3px / font-weight: bold）。
+   舊版此處存在重複規則會以 0.7rem（11.2px）覆蓋回去，造成字級低於 12px，故移除。
+   若需調整樣式，請統一修改 .palace-card .palace-hua 單一來源。 */
 
 /* === 快捷操作 === */
 .shortcut-actions {
@@ -1074,8 +1132,34 @@ select {
   box-shadow: var(--shadow), var(--glow);
   text-align: center;
 }
-.modal-header { margin-bottom: 24px; }
+.modal-header { margin-bottom: 24px; position: relative; }
 .modal-icon { font-size: 3rem; margin-bottom: 8px; }
+/* 認領主星 Modal 的右上角關閉鈕（44×44 觸控熱區）*/
+.claim-modal-close {
+  position: absolute;
+  top: 0;
+  right: 0;
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 1.1rem;
+  line-height: 1;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 50%;
+}
+.claim-modal-close:hover { color: var(--text); }
+.claim-modal-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 .modal-header h2 {
   font-family: var(--font-serif);
   font-size: 1.3rem;
@@ -1101,7 +1185,7 @@ select {
 }
 .modal-body input:focus { outline: none; border-color: var(--accent); }
 .form-hint {
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   color: var(--text-dim);
   margin-top: 4px;
   line-height: 1.6;
@@ -1196,6 +1280,11 @@ select {
   color: var(--accent);
   margin-bottom: 12px;
   letter-spacing: 0.05em;
+}
+.chart-ming-star:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 4px;
 }
 
 /* === 神準感回饋按鈕 === */
@@ -1384,10 +1473,24 @@ select {
   background: none;
   border: none;
   cursor: pointer;
+  /* 44×44 觸控熱區 */
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 0;
   line-height: 1;
+  flex-shrink: 0;
 }
 .reminder-dismiss:hover { color: var(--text); }
+.reminder-dismiss:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 50%;
+}
 
 /* === 14主星 Archetype 視覺卡 === */
 #archetype-modal {
@@ -1423,6 +1526,22 @@ select {
   border: none;
   cursor: pointer;
   z-index: 1;
+  /* 44×44 觸控熱區 */
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  line-height: 1;
+  border-radius: 50%;
+}
+.archetype-close:hover { color: var(--text); }
+.archetype-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .archetype-header {
   padding: 32px 24px 24px;
@@ -1456,7 +1575,7 @@ select {
   background: rgba(139,58,58,0.08);
 }
 .as-label {
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -1495,7 +1614,7 @@ select {
 
 /* === 主星亮度標籤 === */
 .brightness-badge {
-  font-size: 0.58rem;
+  font-size: 0.75rem;
   padding: 1px 4px;
   border-radius: 4px;
   margin-left: 2px;
@@ -1521,7 +1640,7 @@ select {
 
 /* 四化 inline（星名旁內嵌）*/
 .mutagen-inline {
-  font-size: 0.58rem;
+  font-size: 0.75rem;
   padding: 1px 3px;
   border-radius: 4px;
   margin-left: 1px;
@@ -1534,8 +1653,8 @@ select {
 .mutagen-ji   { color: #ef4444; background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.25); }
 
 /* 中央卡小型標籤 */
-.brightness-sm { font-size: 0.55rem; padding: 0 3px; border-radius: 3px; margin-left: 1px; vertical-align: middle; font-weight: bold; }
-.mutagen-sm    { font-size: 0.55rem; padding: 0 3px; border-radius: 3px; margin-left: 1px; vertical-align: middle; font-weight: bold; }
+.brightness-sm { font-size: 0.75rem; padding: 0 3px; border-radius: 3px; margin-left: 1px; vertical-align: middle; font-weight: bold; }
+.mutagen-sm    { font-size: 0.75rem; padding: 0 3px; border-radius: 3px; margin-left: 1px; vertical-align: middle; font-weight: bold; }
 
 /* === 當前大限橫幅 === */
 .decadal-banner {
@@ -1549,7 +1668,7 @@ select {
   margin-bottom: 16px;
 }
 .decadal-label {
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   color: var(--accent);
   font-weight: 500;
   letter-spacing: 0.1em;
@@ -1602,7 +1721,7 @@ select {
   gap: 12px;
 }
 .decadal-ages-label {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
   min-width: 80px;
   text-align: right;
@@ -1620,7 +1739,7 @@ select {
 .decadal-palace-label { font-size: 0.82rem; color: var(--accent); font-weight: 500; }
 .decadal-years-label {
   margin-left: auto;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   color: var(--text-dim);
   white-space: nowrap;
 }
@@ -1657,8 +1776,22 @@ select {
   color: var(--text-muted);
   font-size: 1.2rem;
   cursor: pointer;
+  /* 44×44 觸控熱區：不可被全域 button { min-height: 44px } 拉成橢圓 */
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 0;
   line-height: 1;
+}
+.palace-detail-close:hover { color: var(--text); }
+.palace-detail-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 50%;
 }
 .palace-detail-header { margin-bottom: 16px; text-align: center; }
 .palace-detail-title {
@@ -1682,14 +1815,14 @@ select {
 }
 .surr-palace-name { font-size: 0.78rem; color: var(--text-muted); margin-bottom: 2px; }
 .surr-palace-di { font-size: 1rem; color: var(--accent); font-weight: bold; margin-bottom: 4px; }
-.surr-palace-stars { font-size: 0.72rem; color: var(--text); line-height: 1.4; }
+.surr-palace-stars { font-size: 0.75rem; color: var(--text); line-height: 1.4; }
 
 /* ===== 星曜詳情面板 ===== */
 .detail-layer {
   margin-bottom: 12px;
 }
 .detail-layer-label {
-  font-size: 0.65rem;
+  font-size: 0.75rem;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -1707,7 +1840,7 @@ select {
   font-style: italic;
 }
 .detail-changsheng {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   color: var(--purple);
   font-weight: 500;
   margin-top: 4px;
@@ -1719,9 +1852,9 @@ select {
   margin-top: 8px;
 }
 .extra-tag {
-  font-size: 0.65rem;
-  color: var(--text-secondary);
-  background: var(--bg-elevated);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  background: var(--bg-input);
   border: 1px solid var(--border);
   border-radius: 4px;
   padding: 2px 6px;
@@ -1749,7 +1882,7 @@ select {
   display: inline-flex;
   align-items: center;
   gap: 1px;
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   color: var(--text);
   background: var(--bg-input);
   border: 1px solid var(--border);
@@ -1760,7 +1893,7 @@ select {
   display: inline-flex;
   align-items: center;
   font-size: 0.75rem;
-  color: var(--text-secondary);
+  color: var(--text-muted);
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -1769,8 +1902,8 @@ select {
 .chip-minor-sm {
   display: inline-flex;
   align-items: center;
-  font-size: 0.65rem;
-  color: var(--text-secondary);
+  font-size: 0.75rem;
+  color: var(--text-muted);
   background: var(--bg-input);
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -1779,10 +1912,10 @@ select {
 .chip-adj {
   display: inline-flex;
   align-items: center;
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   color: var(--text-dim);
   background: var(--bg-card);
-  border: 1px solid #333;
+  border: 1px solid var(--border);
   border-radius: 6px;
   padding: 3px 7px;
   opacity: 0.8;
@@ -1796,7 +1929,7 @@ select {
   margin-bottom: 10px;
 }
 .state-tag {
-  font-size: 0.65rem;
+  font-size: 0.75rem;
   font-weight: 600;
   padding: 3px 8px;
   border-radius: 20px;
@@ -1878,14 +2011,21 @@ select {
   border: 1px solid var(--border);
   border-radius: 20px;
   cursor: pointer;
+  font-family: var(--font-sans);
+  color: var(--text);
   transition: all 0.25s ease;
   user-select: none;
+}
+.persona-indicator:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .persona-indicator:hover {
   background: var(--bg-card-hover);
   border-color: var(--accent-dim);
 }
-.persona-avatar { font-size: 1.1rem; line-height: 1; }
+.persona-avatar { font-size: 1.1rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
+.persona-avatar-text { font-size: 0.85rem; line-height: 1; }
 .persona-name {
   font-size: 0.85rem;
   color: var(--text);
@@ -1895,7 +2035,7 @@ select {
   white-space: nowrap;
 }
 .persona-caret {
-  font-size: 0.65rem;
+  font-size: 0.75rem;
   color: var(--text-dim);
   transition: transform 0.25s ease;
 }
@@ -1936,8 +2076,22 @@ select {
   color: var(--text-dim);
   cursor: pointer;
   font-size: 0.9rem;
-  padding: 4px;
+  /* 44×44 觸控熱區 */
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
   line-height: 1;
+  border-radius: 50%;
+}
+.persona-panel-close:hover { color: var(--text); }
+.persona-panel-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .persona-list {
   max-height: 300px;
@@ -1954,6 +2108,10 @@ select {
   transition: background 0.15s ease;
 }
 .persona-list-item:hover { background: var(--bg-card-hover); }
+.persona-list-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
 .persona-list-item.active {
   background: var(--accent-alpha);
   border: 1px solid var(--accent-dim);
@@ -2286,7 +2444,7 @@ body { transition: background-color 0.4s ease; }
 .ly-row-yao.yin { color: var(--text-muted); }
 .ly-row-pos {
   color: var(--text-dim);
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   width: 34px;
   flex-shrink: 0;
 }
@@ -2314,7 +2472,7 @@ body { transition: background-color 0.4s ease; }
   gap: 4px;
 }
 .ly-mark {
-  font-size: 0.625rem;
+  font-size: 0.75rem;
   padding: 2px 5px;
   border-radius: 4px;
   border: 1px solid var(--border);
@@ -2605,7 +2763,7 @@ body { transition: background-color 0.4s ease; }
 }
 .ai-prompt-fallback-text {
   width: 100%;
-  background: var(--bg-deep);
+  background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 6px;
   color: var(--text-muted);
@@ -2901,7 +3059,7 @@ body { transition: background-color 0.4s ease; }
   border-color: var(--border-accent);
 }
 .ai-prompt-preview-meta {
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   color: var(--text-dim);
   margin-bottom: 8px;
 }
@@ -2919,7 +3077,7 @@ body { transition: background-color 0.4s ease; }
   box-shadow: 0 0 0 1px var(--accent), 0 0 24px var(--accent-glow);
 }
 .chart-sf-hint {
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   color: var(--text-dim);
   text-align: center;
   margin-top: 8px;
@@ -3085,9 +3243,27 @@ button {
   border: 1px solid var(--border);
   color: var(--text-muted);
   border-radius: 50%;
-  width: 36px;
-  height: 36px;
+  /* 44×44 觸控熱區：不可被全域 button { min-height: 44px } 拉成 36×44 橢圓 */
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  line-height: 1;
   cursor: pointer;
+  transition: color 0.2s, border-color 0.2s, background 0.2s;
+}
+.share-preview-close:hover {
+  color: var(--text);
+  border-color: var(--border-accent);
+  background: var(--accent-glow);
+}
+.share-preview-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .share-preview-hint {
   font-size: 0.8125rem;

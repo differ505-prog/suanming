@@ -152,7 +152,7 @@ const UI_STYLES = `
 .ui-modal-btn:active { transform: scale(0.98); }
 .ui-modal-btn.primary { background: #c9a84c; color: #0a0908; font-weight: 500; }
 .ui-modal-btn.primary:hover { background: #d4b65a; }
-.ui-modal-btn.secondary { background: transparent; color: #c9a84c60; border-color: #c9a84c40; }
+.ui-modal-btn.secondary { background: transparent; color: #c9a84c; border-color: #c9a84c40; }
 .ui-modal-btn.secondary:hover { background: #c9a84c20; color: #c9a84c; }
 .ui-modal-btn.danger { background: transparent; color: #c95454; border-color: #c9545460; }
 .ui-modal-btn.danger:hover { background: #c9545420; color: #c95454; }

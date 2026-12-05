@@ -6,6 +6,7 @@
 import * as Storage from './storage.js';
 import { castZiwei } from './ziwei.js';
 import { toast } from './ui.js';
+import { icon } from './icons.js';
 
 // ===== DOM 元素快取 =====
 let elements = {};
@@ -62,10 +63,15 @@ function bindEvents() {
   elements.saveBtn?.addEventListener('click', handleSaveNewPersona);
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      closePersonaPanel();
-      closeAddModal();
-    }
+    if (e.key !== 'Escape') return;
+
+    // 只在人物面板或人物 Modal 開啟時才響應，避免關掉其他 Modal（認領 / 人格卡）時誤傷
+    const panelOpen = !elements.panel?.classList.contains('hidden');
+    const addModalOpen = elements.modal && !elements.modal.classList.contains('hidden');
+    if (!panelOpen && !addModalOpen) return;
+
+    closePersonaPanel();
+    closeAddModal();
   });
 }
 
@@ -94,6 +100,7 @@ function openPersonaPanel() {
   elements.panel.classList.remove('hidden');
   elements.overlay.classList.remove('hidden');
   elements.indicator.classList.add('open');
+  elements.indicator.setAttribute('aria-expanded', 'true');
   vibrate(10);
 }
 
@@ -101,6 +108,7 @@ function closePersonaPanel() {
   elements.panel.classList.add('hidden');
   elements.overlay.classList.add('hidden');
   elements.indicator.classList.remove('open');
+  elements.indicator.setAttribute('aria-expanded', 'false');
 }
 
 // ===== 渲染人物列表 =====
@@ -115,13 +123,17 @@ function renderPersonaList() {
     return `
       <div class="persona-list-item ${isActive ? 'active' : ''}"
            data-profile-id="${p.id}"
-           onclick="window.__selectPersona('${p.id}')">
-        <div class="persona-list-item-avatar">${p.avatar || getDefaultAvatar(p.relationship)}</div>
+           role="button"
+           tabindex="0"
+           aria-pressed="${isActive ? 'true' : 'false'}"
+           onclick="window.__selectPersona('${p.id}')"
+           onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); window.__selectPersona('${p.id}'); }">
+        <div class="persona-list-item-avatar">${renderAvatar(p)}</div>
         <div class="persona-list-item-info">
-          <div class="persona-list-item-name">${p.nickname}</div>
+          <div class="persona-list-item-name">${escapeHtml(p.nickname)}</div>
           <div class="persona-list-item-meta">${getRelLabel(p.relationship)}</div>
         </div>
-        <div class="persona-list-item-star">${starText}</div>
+        <div class="persona-list-item-star">${escapeHtml(starText)}</div>
       </div>
     `;
   }).join('');
@@ -168,8 +180,25 @@ function applyPersonaTheme(profileId) {
 function updatePersonaIndicator() {
   const profile = Storage.getCurrentProfile();
   if (!profile) return;
-  if (elements.avatar) elements.avatar.textContent = profile.avatar || getDefaultAvatar(profile.relationship);
+  if (elements.avatar) {
+    // 保護頂部 Lucide SVG 頭像：不可用文字/Emoji 覆蓋既有向量圖示
+    elements.avatar.innerHTML = renderAvatar(profile);
+  }
   if (elements.name) elements.name.textContent = profile.nickname;
+}
+
+/**
+ * 渲染人物頭像（安全處理使用者自訂 avatar 與預設向量圖示）
+ * @param {object} profile 人物物件
+ * @returns {string} HTML 字串
+ */
+function renderAvatar(profile) {
+  const custom = typeof profile?.avatar === 'string' ? profile.avatar.trim() : '';
+  if (!custom) return getDefaultAvatar(profile?.relationship);
+  // 允許使用者自訂的 SVG 圖示原樣輸出（向量圖示為本產品既有格式）
+  if (/^<svg[\s>]/i.test(custom)) return custom;
+  // 其他字串一律轉義，避免 XSS
+  return `<span class="persona-avatar-text">${escapeHtml(custom)}</span>`;
 }
 
 // ===== 載入當前人物 =====
@@ -241,11 +270,29 @@ function handleStepPrev() {
 
 async function computeAndPreview() {
   try {
+    // 早子時（0 時）不可被 `|| 12` 吃掉：NaN 才回退預設值
+    const rawHour = parseInt(elements.inputs.hour.value, 10);
+    const hour = Number.isNaN(rawHour) ? 12 : rawHour;
+    const rawYear = parseInt(elements.inputs.year.value, 10);
+    const rawMonth = parseInt(elements.inputs.month.value, 10);
+    const rawDay = parseInt(elements.inputs.day.value, 10);
+
+    if (Number.isNaN(rawYear) || Number.isNaN(rawMonth) || Number.isNaN(rawDay)) {
+      toast('請填寫完整的出生日期', 'error');
+      showAddModalStep(2);
+      return;
+    }
+    if (rawMonth < 1 || rawMonth > 12 || rawDay < 1 || rawDay > 31 || hour < 0 || hour > 23) {
+      toast('出生日期或時辰格式不正確', 'error');
+      showAddModalStep(2);
+      return;
+    }
+
     const birthData = {
-      year: parseInt(elements.inputs.year.value),
-      month: parseInt(elements.inputs.month.value),
-      day: parseInt(elements.inputs.day.value),
-      hour: parseInt(elements.inputs.hour.value) || 12,
+      year: rawYear,
+      month: rawMonth,
+      day: rawDay,
+      hour,
       gender: elements.inputs.gender.value
     };
 
@@ -254,6 +301,11 @@ async function computeAndPreview() {
     const result = castZiwei(birthData.year, birthData.month, birthData.day, birthData.hour, birthData.gender);
     const mingStar = result.mingStar || '天同';
     const colorDNA = Storage.getDefaultColorDNA(mingStar);
+
+    // 正規化星名：mingStars 可能為字串或 { name } 物件，不可直接 .join()
+    const starNames = (result.mingStars || [])
+      .map(s => (typeof s === 'string' ? s : s?.name))
+      .filter(Boolean);
 
     elements._pendingProfile = {
       nickname: elements.inputs.nickname.value.trim(),
@@ -269,12 +321,12 @@ async function computeAndPreview() {
         <div class="persona-preview-header">
           <div class="persona-preview-avatar">${getDefaultAvatar(elements.inputs.relationship.value)}</div>
           <div>
-            <div class="persona-preview-name">${elements.inputs.nickname.value.trim()}</div>
-            <div class="persona-preview-detail">${birthData.year}/${birthData.month}/${birthData.day}</div>
+            <div class="persona-preview-name">${escapeHtml(elements.inputs.nickname.value.trim())}</div>
+            <div class="persona-preview-detail">${birthData.year}/${birthData.month}/${birthData.day} ${birthData.hour}時</div>
           </div>
         </div>
-        <div class="persona-preview-star">⭐ ${mingStar}坐命</div>
-        <div class="persona-preview-detail" style="margin-top:8px">${(result.mingStars || []).slice(0, 3).join(' · ')}</div>
+        <div class="persona-preview-star">${icon('sparkles', 14)} ${escapeHtml(mingStar)}坐命</div>
+        <div class="persona-preview-detail" style="margin-top:8px">${escapeHtml(starNames.slice(0, 3).join(' · '))}</div>
       `;
     }
   } catch (err) {
@@ -299,8 +351,35 @@ function getRelLabel(rel) {
   return { self: '自己', partner: '伴侶', family: '家人', friend: '朋友', client: '客戶' }[rel] || rel;
 }
 
+/**
+ * 取得預設人物頭像（極細線向量 SVG，統一取代系統 Emoji）
+ * @param {string} rel 人物關係
+ * @returns {string} SVG 字串
+ */
 function getDefaultAvatar(rel) {
-  return { self: '👤', partner: '💜', family: '🌸', friend: '🌿', client: '📋' }[rel] || '👤';
+  const map = {
+    self: 'user',
+    partner: 'flower',
+    family: 'flower',
+    friend: 'sparkles',
+    client: 'crown'
+  };
+  return icon(map[rel] || 'user', 15);
+}
+
+/**
+ * HTML 轉義（防止使用者輸入注入到 DOM）
+ * @param {*} str
+ * @returns {string}
+ */
+function escapeHtml(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function hexToRgba(hex, alpha) {

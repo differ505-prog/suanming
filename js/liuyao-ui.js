@@ -8,7 +8,8 @@ import { castLiuYao, castCoin, rollCoins } from './liuyao.js';
 import { buildLiuYaoPrompt } from './prompt.js';
 import { renderYaoSvg, renderHexagramSvg, getHexagramUnicode } from './hexagram-svg.js';
 import { icon } from './icons.js';
-import { toast, showShareCardModal } from './ui.js';
+import { toast, showShareCardModal, copyToClipboard } from './ui.js';
+import { addRecord, getCurrentProfile } from './storage.js';
 import * as Sound from './sound.js';
 import { animateCoinToss, animateYaoSequence, animateResultCard } from './animations.js';
 
@@ -31,7 +32,7 @@ export function initLiuYaoMode() {
   const useNowBtn = document.getElementById('ly-use-now');
   const autoBtn = document.getElementById('ly-auto-btn');
 
-  if (tossBtn) tossBtn.addEventListener('click', handleToss);
+  if (tossBtn) tossBtn.addEventListener('click', () => handleToss());
   if (resetBtn) resetBtn.addEventListener('click', handleReset);
   // 關鍵修復：按鈕點擊時必須「強制覆寫」為最新時間，否則按鈕形同死點
   if (useNowBtn) {
@@ -47,7 +48,8 @@ export function initLiuYaoMode() {
 
   // 鍵盤：Toss = Space（僅在六爻面板且非輸入框時）
   document.addEventListener('keydown', (e) => {
-    if (e.target.matches('input, textarea, select')) return;
+    // e.target 可能是 document / window（非 Element），需先做型別守衛
+    if (e.target instanceof HTMLElement && e.target.matches('input, textarea, select, [contenteditable]')) return;
     const panel = document.querySelector('[data-panel="liuyao"]');
     if (!panel || panel.classList.contains('hidden')) return;
     if (e.code === 'Space') {
@@ -101,6 +103,10 @@ function getCastTime() {
  * @param {number} [delay=620] 產出結果前的動畫延遲（毫秒）
  */
 function handleToss(delay = 620) {
+  // 防禦：click 事件會把 PointerEvent 當成 delay 傳進來，導致 setTimeout 動畫被跳過。
+  // 只有「真正的數字」才採計，其餘一律回退到預設 620ms，讓銅錢翻轉動畫完整播放。
+  const waitMs = (typeof delay === 'number' && Number.isFinite(delay)) ? delay : 620;
+
   if (state.tossing) return;
   if (state.lines.length >= 6) {
     toast('六爻已滿，請按「重新起卦」', 'info');
@@ -148,9 +154,11 @@ function handleToss(delay = 620) {
       renderLines();
 
       if (state.lines.length === 6) {
-        Sound.play('complete');
-        renderResult();
-        toast('六爻已成，卦象已排出', 'success');
+        // 僅在排盤確實成功時才播完成音與顯示成功 Toast（排盤失敗會誤報成功）
+        if (renderResult()) {
+          Sound.play('complete');
+          toast('六爻已成，卦象已排出', 'success');
+        }
       }
     } catch (e) {
       console.error('搖卦失敗:', e);
@@ -162,7 +170,7 @@ function handleToss(delay = 620) {
         tossBtn.textContent = state.lines.length >= 6 ? '已完成六爻' : '搖一爻';
       }
     }
-  }, delay);
+  }, waitMs);
 }
 
 /**
@@ -350,13 +358,17 @@ function renderLines() {
 
 /**
  * 渲染排盤結果
+ * @returns {boolean} true=排盤成功；false=排盤失敗（已於畫面上顯示錯誤提示）
  */
 function renderResult() {
   const resultArea = document.getElementById('ly-result-area');
-  if (!resultArea) return;
+  if (!resultArea) return false;
 
   const time = getCastTime();
-  if (!time) return;
+  if (!time) {
+    resultArea.innerHTML = '<div class="placeholder">排盤失敗，請確認起卦時間後重試</div>';
+    return false;
+  }
 
   const scenario = document.getElementById('ly-scenario')?.value || 'general';
   const question = document.getElementById('ly-question')?.value?.trim() || '';
@@ -376,12 +388,13 @@ function renderResult() {
     console.error('六爻排盤失敗:', e);
     resultArea.innerHTML = '<div class="placeholder">排盤失敗，請確認起卦時間後重試</div>';
     toast('排盤失敗，請確認起卦時間', 'error');
-    return;
+    return false;
   }
 
   if (!result) {
     resultArea.innerHTML = '<div class="placeholder">排盤失敗，請確認起卦時間後重試</div>';
-    return;
+    toast('排盤失敗，請確認起卦時間', 'error');
+    return false;
   }
 
   const h = result.hexagram;
@@ -553,6 +566,23 @@ function renderResult() {
 
   // 埋點
   trackLiuYao(result, scenario);
+
+  // 寫入問事記錄（打通「六爻 → 紀錄儀表板」業務閉環）
+  try {
+    addRecord({
+      mode: '周易六爻',
+      method: result.method || '銅錢三錢法',
+      hexagram: result.hexagram.name,
+      scenario,
+      auspicious: result.useGod ? result.useGod.strength.level : '靜卦',
+      tiyong: result.useGod ? `${result.useGod.relative}（${result.useGod.strength.level}）` : '六爻皆靜',
+      profileNickname: getCurrentProfile()?.nickname || null
+    });
+  } catch (e) {
+    console.warn('[liuyao-ui] 寫入問事記錄失敗：', e);
+  }
+
+  return true;
 }
 
 /**
@@ -591,11 +621,12 @@ async function handleLiuYaoAiPrompt(result, question) {
     return;
   }
 
-  try {
-    await navigator.clipboard.writeText(text);
+  // 統一剪貼簿降級：copyToClipboard 內含 Clipboard API → execCommand 兩段降級
+  const ok = await copyToClipboard(text);
+  if (ok) {
     toast('已複製完整卦盤，貼進 ChatGPT / Gemini 即可續聊', 'success');
-  } catch (e) {
-    console.warn('Clipboard API 複製失敗，改用備援方案：', e);
+  } else {
+    console.warn('剪貼簿複製失敗，改用備援方案');
     showPromptFallback(text);
   }
 }
@@ -633,6 +664,31 @@ function showPromptFallback(prompt) {
  * 六爻圖卡產生
  */
 async function handleLiuYaoShare(result) {
+  // Loading 鎖：避免使用者連點造成重複生成
+  const shareBtn = document.getElementById('ly-share-btn');
+  const shareBtnLabel = shareBtn ? shareBtn.textContent : '';
+  if (shareBtn) {
+    shareBtn.disabled = true;
+    shareBtn.setAttribute('aria-busy', 'true');
+    shareBtn.textContent = '圖卡繪製中…';
+  }
+
+  try {
+    await doLiuYaoShare(result);
+  } finally {
+    if (shareBtn) {
+      shareBtn.disabled = false;
+      shareBtn.setAttribute('aria-busy', 'false');
+      shareBtn.textContent = shareBtnLabel || '產生圖卡';
+    }
+  }
+}
+
+/**
+ * 六爻圖卡繪製實作
+ * @param {object} result 六爻排盤結果
+ */
+async function doLiuYaoShare(result) {
   const h = result.hexagram;
   const useGod = result.useGod;
   const mainLines = (result.yaoList || []).map(l => !!l.yang);

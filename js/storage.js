@@ -156,8 +156,12 @@ function deleteRecord(id) {
 }
 
 // 清除所有資料
+// 注意：除主資料外，埋點（suanming_events）與簽到（suanming_checkin）
+// 也必須一併清除，否則清除後統計儀表板仍殘留舊數據。
 function clearAll() {
   localStorage.removeItem(STORAGE_KEY);
+  localStorage.removeItem('suanming_events');
+  localStorage.removeItem('suanming_checkin');
 }
 
 // 匯出 JSON
