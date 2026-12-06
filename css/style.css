@@ -778,7 +778,9 @@ select {
 /* === 能量卡 === */
 #card-area {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
 }
 
 .energy-card {
@@ -1498,7 +1500,11 @@ select {
   border-radius: 50%;
   flex-shrink: 0;
 }
-.vibe-info { flex: 1; min-width: 0; }
+.vibe-info {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
 .vibe-color, .vibe-energy {
   font-size: 0.8rem;
   color: var(--text-muted);
@@ -1698,6 +1704,9 @@ select {
 
 /* === claim-entry-btn === */
 .claim-entry-btn {
+  max-width: 560px;
+  width: 100%;
+  justify-content: center;
   animation: subtle-pulse 3s ease-in-out infinite;
 }
 @keyframes subtle-pulse {
@@ -2939,7 +2948,7 @@ body { transition: background-color 0.4s ease; }
 .today-lunar {
   max-width: 560px;
   width: 100%;
-  margin-top: 16px;
+  margin-top: 0;
   padding: 20px 24px;
   background: var(--bg-card);
   border: 1px solid var(--border);

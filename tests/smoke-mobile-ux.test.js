@@ -278,6 +278,20 @@ describe('MB3｜紫微十二宮 375px 窄螢幕防擠壓排版', () => {
     const badge = firstMobileBlock.match(/\.brightness-badge,\s*\n\s*\.mutagen-inline\s*\{([^}]*)\}/)?.[1] || '';
     expect(badge).toMatch(/padding:\s*0 3px/);
   });
+
+  it('#card-area 必為 flex-direction: column（不可橫向擠壓能量卡、老黃曆與認領鈕）', () => {
+    const cardArea = cleanCss.match(/#card-area\s*\{([^}]*)\}/)?.[1] || '';
+    expect(cardArea).toMatch(/display:\s*flex/);
+    expect(cardArea).toMatch(/flex-direction:\s*column/);
+    expect(cardArea).toMatch(/align-items:\s*center/);
+
+    const vibeInfo = cleanCss.match(/\.vibe-info\s*\{([^}]*)\}/)?.[1] || '';
+    expect(vibeInfo).toMatch(/text-align:\s*left/);
+
+    const claimBtn = cleanCss.match(/\.claim-entry-btn\s*\{([^}]*)\}/)?.[1] || '';
+    expect(claimBtn).toMatch(/max-width:\s*560px/);
+    expect(claimBtn).toMatch(/justify-content:\s*center/);
+  });
 });
 
 // ===== 護欄 =====
