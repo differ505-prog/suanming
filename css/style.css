@@ -3569,6 +3569,80 @@ button {
   justify-content: center;
 }
 
+/* ===== 記憶慣用 AI：單一主按鈕（3 鈕縮為 1 鈕） =====
+   使用者選過一次 ChatGPT / Gemini / 純複製後，下次回訪即只呈現 1 顆專屬主按鈕，
+   介面由 3 顆重複功能按鈕收斂為 1 顆，視覺重心集中且零額外點擊。 */
+.ai-preferred-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+.ai-preferred-wrap.hidden {
+  display: none !important;
+}
+
+.ai-preferred-cta {
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
+  display: inline-flex;
+  align-items: center;
+}
+
+.ai-pref-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin-top: 8px;
+  gap: 8px;
+}
+
+.ai-pref-status {
+  color: var(--text-dim);
+  letter-spacing: 0.02em;
+}
+
+/* 文字型次按鈕：低調、不與主按鈕搶視覺重心 */
+.ai-pref-switch-btn {
+  background: transparent;
+  border: none;
+  color: var(--accent);
+  font-family: inherit;
+  font-size: 0.75rem;
+  min-height: 44px;
+  padding: 0 4px;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  transition: color 0.2s, background-color 0.2s;
+}
+.ai-pref-switch-btn:hover {
+  color: var(--accent);
+  background: var(--bg-input);
+  opacity: 0.85;
+}
+.ai-pref-switch-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* 其他選項（雙選一 + 純複製鈕）：有記憶偏好時收合，介面由 3 鈕縮為 1 鈕 */
+.ai-other-options.is-collapsed {
+  display: none;
+}
+
+/* 純複製鈕：低存在感樣式，不再和雙主鈕搶視覺重心 */
+.ai-copy-only-btn {
+  font-size: 0.8125rem;
+  opacity: 0.82;
+  margin-top: 8px;
+}
+.ai-copy-only-btn:hover {
+  opacity: 1;
+}
+
 /* ===== 手機斷點：觸控熱區放大、晶片滿版 ===== */
 @media (max-width: 640px) {
   .quick-chip {

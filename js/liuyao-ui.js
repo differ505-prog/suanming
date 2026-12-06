@@ -9,7 +9,16 @@ import { buildLiuYaoPrompt } from './prompt.js';
 import { renderYaoSvg, renderHexagramSvg, getHexagramUnicode } from './hexagram-svg.js';
 import { icon } from './icons.js';
 import { toast, showShareCardModal, copyToClipboard } from './ui.js';
-import { getAiTargetUrl, getAiTargetLabel, openExternalAi } from './ai-quick-link.js';
+import {
+  getAiTargetUrl,
+  getAiTargetLabel,
+  openExternalAi,
+  getPreferredAi,
+  setPreferredAi,
+  buildAiLaunchUrl,
+  buildPreferredAiHtml,
+  syncPreferredAiSection
+} from './ai-quick-link.js';
 import { addRecord, getCurrentProfile } from './storage.js';
 import * as Sound from './sound.js';
 import { animateCoinToss, animateYaoSequence, animateResultCard } from './animations.js';
@@ -635,10 +644,13 @@ function renderResult(options = {}) {
         <div class="ai-prompt-hint">
           站內已完成排盤與基礎解讀；若想延伸細問，可一鍵匯出結構化卦盤，貼進你慣用的 ChatGPT / Gemini 續聊。
         </div>
-        <button type="button" class="btn-secondary" id="ly-ai-prompt-btn">${icon('copy', 15)} 匯出卦盤到 ChatGPT / Gemini</button>
-        <div class="ai-quick-links">
-          <button type="button" class="btn-secondary ai-quick-link" data-ai-target="chatgpt">複製並開 ChatGPT ↗</button>
-          <button type="button" class="btn-secondary ai-quick-link" data-ai-target="gemini">複製並開 Gemini ↗</button>
+        ${buildPreferredAiHtml('一鍵複製完整卦盤')}
+        <div class="ai-other-options">
+          <div class="ai-quick-links">
+            <button type="button" class="btn-secondary ai-quick-link" data-ai-target="chatgpt">複製並開 ChatGPT ↗</button>
+            <button type="button" class="btn-secondary ai-quick-link" data-ai-target="gemini">複製並開 Gemini ↗</button>
+          </div>
+          <button type="button" class="btn-secondary ai-copy-only-btn" id="ly-ai-prompt-btn">${icon('copy', 15)} 匯出卦盤到 ChatGPT / Gemini</button>
         </div>
         <details class="ai-prompt-preview" id="ly-prompt-preview">
           <summary>預覽完整卦盤文字</summary>
@@ -675,6 +687,9 @@ function renderResult(options = {}) {
   document.querySelectorAll('[data-target="liuyao"] .ai-quick-link').forEach((btn) => {
     btn.addEventListener('click', () => handleLiuYaoAiQuickLink(result, getLiveQuestion(), btn.dataset.aiTarget));
   });
+
+  // 記憶慣用 AI：同步單一主按鈕狀態（首次使用顯示雙選一，已記住則 3 鈕縮為 1 鈕）
+  syncLiuYaoPreferredAi(document.querySelector('[data-target="liuyao"]'), result, getLiveQuestion);
 
   // 填入 Prompt 預覽內容（T6）
   fillLiuYaoPromptPreview(result, question);
@@ -744,6 +759,9 @@ async function handleLiuYaoAiPrompt(result, question) {
     return;
   }
 
+  // 點擊即記住「純複製模式」偏好（下次回訪主按鈕直接就是複製）
+  setPreferredAi('copy');
+
   // 統一剪貼簿降級：copyToClipboard 內含 Clipboard API → execCommand 兩段降級
   const ok = await copyToClipboard(text);
   if (ok) {
@@ -753,6 +771,45 @@ async function handleLiuYaoAiPrompt(result, question) {
     showPromptFallback(text);
   }
 }
+
+/**
+ * 同步六爻面板的「記憶慣用 AI」單一主按鈕
+ *
+ * 參數可省略：`preferredAiChanged` 事件會以無參數方式重綁（避免覆寫成死按鈕），
+ * 此時自動退回模組快取 `state.lastResult` 與即時讀取 `#ly-question`。
+ *
+ * @param {HTMLElement} sectionEl `.ai-prompt-section[data-target="liuyao"]`
+ * @param {object} [result] 六爻排盤結果（省略時退回 state.lastResult）
+ * @param {Function} [getLiveQuestion] 即時讀取 #ly-question 的 getter
+ */
+function syncLiuYaoPreferredAi(sectionEl, result, getLiveQuestion) {
+  if (!sectionEl) return;
+  const effectiveResult = result || state.lastResult;
+  const readQuestion = typeof getLiveQuestion === 'function'
+    ? getLiveQuestion
+    : () => document.getElementById('ly-question')?.value?.trim() || '';
+
+  syncPreferredAiSection(sectionEl, {
+    copyLabel: '一鍵複製完整卦盤',
+    onPreferredAction: (pref) => {
+      // 點擊當下才取最新結果：靜默重算後 state.lastResult 已是新卦
+      const activeResult = effectiveResult || state.lastResult;
+      const question = readQuestion();
+      if (!activeResult) {
+        toast('請先起卦再匯出', 'warn');
+        return;
+      }
+      if (pref === 'copy') {
+        handleLiuYaoAiPrompt(activeResult, question);
+      } else {
+        handleLiuYaoAiQuickLink(activeResult, question, pref);
+      }
+    }
+  });
+}
+
+// 供 app.js 的 preferredAiChanged 監聽器跨模組呼叫
+window.syncLiuYaoPreferredAi = syncLiuYaoPreferredAi;
 
 /**
  * 「複製並開 ChatGPT / Gemini」直達（低摩擦跨 App 追問）
@@ -766,8 +823,7 @@ async function handleLiuYaoAiPrompt(result, question) {
  * @param {string} target 'chatgpt' | 'gemini'
  */
 async function handleLiuYaoAiQuickLink(result, question, target) {
-  const url = getAiTargetUrl(target);
-  if (!url) {
+  if (!getAiTargetUrl(target)) {
     toast('不支援的 AI 服務', 'error');
     return;
   }
@@ -782,6 +838,12 @@ async function handleLiuYaoAiQuickLink(result, question, target) {
     toast('卦盤文字產生失敗，請稍後再試', 'error');
     return;
   }
+
+  // 點擊即記住慣用 AI（下次回訪即為 1 鍵直達）
+  setPreferredAi(target);
+
+  // ChatGPT 短文字以 `?q=` 直接預填；超長自動回退首頁（仍搭配剪貼簿複製，不掉單）
+  const url = buildAiLaunchUrl(target, text);
 
   const ok = await copyToClipboard(text);
   if (!ok) {

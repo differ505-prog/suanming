@@ -19,7 +19,16 @@ import {
 import { getDailyVibe, hasCheckedIn, getCheckInStreak, checkIn } from './card.js';
 import { initPersonaSystem } from './persona.js';
 import { toast, confirmDialog, promptDialog, showShareCardModal, copyToClipboard } from './ui.js';
-import { getAiTargetUrl, getAiTargetLabel, openExternalAi } from './ai-quick-link.js';
+import {
+  getAiTargetUrl,
+  getAiTargetLabel,
+  openExternalAi,
+  getPreferredAi,
+  setPreferredAi,
+  buildAiLaunchUrl,
+  buildPreferredAiHtml,
+  syncPreferredAiSection
+} from './ai-quick-link.js';
 import * as Sound from './sound.js';
 import { initLiuYaoMode } from './liuyao-ui.js';
 import { drawSanFangOverlay, bindPalaceClickForSanFang } from './chart-overlay.js';
@@ -33,6 +42,11 @@ let currentMode = 'today';
 let currentResult = null;
 let userBirthData = null; // 命宮主星資料
 let birthData = null; // 當前命盤輸入資料
+
+// 最近一次產生的紫微完整命盤文字
+// （`preferredAiChanged` 事件會以無參數方式重綁主按鈕，需由此快取補回命盤文字，
+//   否則點擊主按鈕會因缺少 zwPrompt 而變成「命盤文字產生失敗」的死按鈕）
+let latestZiweiPrompt = '';
 
 // ===== 埋點輔助（localStorage bridge）=====
 // 用法：track('divination', { method: 'time', hexagram: '乾', feedback: 'up' })
@@ -145,6 +159,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 刷新儀表板
     loadDashboard();
+  });
+
+  // 記憶慣用 AI：三引擎共用同一份偏好，任一處變更即時同步所有已開啟區塊
+  window.addEventListener('preferredAiChanged', () => {
+    document.querySelectorAll('.ai-prompt-section').forEach((section) => {
+      const target = section.dataset.target;
+      if (target === 'meihua') {
+        syncMeihuaPreferredAi(section);
+      } else if (target === 'liuyao') {
+        window.syncLiuYaoPreferredAi?.(section);
+      } else if (target === 'ziwei') {
+        syncZiweiPreferredAi(section);
+      }
+    });
   });
 });
 
@@ -846,12 +874,15 @@ async function renderDivinationResult(result, saying, scenario = 'career') {
         <div class="ai-prompt-hint">
           站內已完成排盤與基礎解讀；若想延伸細問，可一鍵匯出結構化卦盤，貼進你慣用的 ChatGPT / Gemini 續聊。
         </div>
-        <button type="button" class="btn-secondary" onclick="copyAiPrompt()" style="width:100%">
-          ${icon('copy', 15)} 匯出卦盤到 ChatGPT / Gemini
-        </button>
-        <div class="ai-quick-links">
-          <button type="button" class="btn-secondary ai-quick-link" data-ai-target="chatgpt">複製並開 ChatGPT ↗</button>
-          <button type="button" class="btn-secondary ai-quick-link" data-ai-target="gemini">複製並開 Gemini ↗</button>
+        ${buildPreferredAiHtml('一鍵複製完整卦盤')}
+        <div class="ai-other-options">
+          <div class="ai-quick-links">
+            <button type="button" class="btn-secondary ai-quick-link" data-ai-target="chatgpt">複製並開 ChatGPT ↗</button>
+            <button type="button" class="btn-secondary ai-quick-link" data-ai-target="gemini">複製並開 Gemini ↗</button>
+          </div>
+          <button type="button" class="btn-secondary ai-copy-only-btn" onclick="copyAiPrompt()" style="width:100%">
+            ${icon('copy', 15)} 匯出卦盤到 ChatGPT / Gemini
+          </button>
         </div>
         <details class="ai-prompt-preview" id="mh-prompt-preview">
           <summary>預覽完整卦盤文字</summary>
@@ -879,8 +910,29 @@ async function renderDivinationResult(result, saying, scenario = 'career') {
     btn.addEventListener('click', () => handleMeihuaAiQuickLink(btn.dataset.aiTarget));
   });
 
+  // 記憶慣用 AI：同步單一主按鈕狀態（首次使用顯示雙選一，已記住則 3 鈕縮為 1 鈕）
+  syncMeihuaPreferredAi(area.querySelector('[data-target="meihua"]'));
+
   Sound.play('stamp');
   if (navigator.vibrate) navigator.vibrate(15);
+}
+
+/**
+ * 同步梅花面板的「記憶慣用 AI」單一主按鈕
+ * @param {HTMLElement} sectionEl `.ai-prompt-section[data-target="meihua"]`
+ */
+function syncMeihuaPreferredAi(sectionEl) {
+  if (!sectionEl) return;
+  syncPreferredAiSection(sectionEl, {
+    copyLabel: '一鍵複製完整卦盤',
+    onPreferredAction: (pref) => {
+      if (pref === 'copy') {
+        window.copyAiPrompt();
+      } else {
+        handleMeihuaAiQuickLink(pref);
+      }
+    }
+  });
 }
 
 /**
@@ -1145,6 +1197,9 @@ window.copyAiPrompt = async function() {
     return;
   }
 
+  // 點擊即記住「純複製模式」偏好（下次回訪主按鈕直接就是複製）
+  setPreferredAi('copy');
+
   // 統一剪貼簿降級：copyToClipboard 內含 Clipboard API → execCommand 兩段降級
   const ok = await copyToClipboard(text);
   if (ok) {
@@ -1166,8 +1221,7 @@ window.copyAiPrompt = async function() {
  * @param {string} target 'chatgpt' | 'gemini'
  */
 async function handleMeihuaAiQuickLink(target) {
-  const url = getAiTargetUrl(target);
-  if (!url) {
+  if (!getAiTargetUrl(target)) {
     toast('不支援的 AI 服務', 'error');
     return;
   }
@@ -1193,6 +1247,12 @@ async function handleMeihuaAiQuickLink(target) {
     toast('卦盤文字產生失敗，請稍後再試', 'error');
     return;
   }
+
+  // 點擊即記住慣用 AI（下次回訪即為 1 鍵直達）
+  setPreferredAi(target);
+
+  // ChatGPT 短文字以 `?q=` 直接預填；超長自動回退首頁（仍搭配剪貼簿複製，不掉單）
+  const url = buildAiLaunchUrl(target, text);
 
   const ok = await copyToClipboard(text);
   if (!ok) {
@@ -1708,12 +1768,19 @@ function renderZiweiResult(result, readings) {
     <div id="enhancement-decadal" class="enhancement-content hidden"></div>
     <div id="enhancement-minor" class="enhancement-content hidden"></div>
 
-    <div class="ai-prompt-section chart-ai-prompt">
+    <div class="ai-prompt-section chart-ai-prompt" data-target="ziwei">
       <div class="ai-prompt-label">想針對細節繼續追問？</div>
       <div class="ai-prompt-hint">
         站內已完成十二宮主星、四化與大限排盤；若想延伸細問，可一鍵匯出完整命盤結構，貼進你慣用的 ChatGPT / Gemini 續聊。
       </div>
-      <button type="button" class="btn-secondary" id="zw-ai-prompt-btn">${icon('copy', 15)} 匯出命盤到 ChatGPT / Gemini</button>
+      ${buildPreferredAiHtml('一鍵複製完整命盤')}
+      <div class="ai-other-options">
+        <div class="ai-quick-links">
+          <button type="button" class="btn-secondary ai-quick-link" data-ai-target="chatgpt">複製並開 ChatGPT ↗</button>
+          <button type="button" class="btn-secondary ai-quick-link" data-ai-target="gemini">複製並開 Gemini ↗</button>
+        </div>
+        <button type="button" class="btn-secondary ai-copy-only-btn" id="zw-ai-prompt-btn">${icon('copy', 15)} 匯出命盤到 ChatGPT / Gemini</button>
+      </div>
       <details class="ai-prompt-preview" id="zw-prompt-preview">
         <summary>預覽完整命盤文字</summary>
         <div class="ai-prompt-preview-body">
@@ -1735,13 +1802,26 @@ function renderZiweiResult(result, readings) {
     divination: getLatestDivinationResult(),
     divinationEngine: getLatestDivinationEngine()
   });
+  // 快取完整命盤文字：供 preferredAiChanged 無參數重綁時補回（避免主按鈕變死按鈕）
+  latestZiweiPrompt = zwPrompt || '';
   const zwPreview = document.getElementById('zw-prompt-preview-text');
   if (zwPreview) {
     zwPreview.value = zwPrompt || '（完整命盤產生失敗，請按匯出按鈕重試）';
   }
+
+  // 純複製鈕：點擊即記住「純複製模式」偏好
   document.getElementById('zw-ai-prompt-btn')?.addEventListener('click', () => {
+    setPreferredAi('copy');
     copyTextToClipboard(zwPrompt, '已複製完整命盤，貼進 ChatGPT / Gemini 即可續聊');
   });
+
+  // 「複製並開 ChatGPT / Gemini」直達按鈕（與梅花／六爻共用完全一致邏輯）
+  area.querySelectorAll('[data-target="ziwei"] .ai-quick-link').forEach((btn) => {
+    btn.addEventListener('click', () => handleZiweiAiQuickLink(zwPrompt, btn.dataset.aiTarget));
+  });
+
+  // 記憶慣用 AI：同步單一主按鈕狀態
+  syncZiweiPreferredAi(area.querySelector('[data-target="ziwei"]'), zwPrompt);
 
   // === 三方四正 SVG 連線疊層（T5）===
   // 以地支數學索引計算：任一宮 idx 連線至對宮 (idx+6)%12 與三合 (idx+4)%12、(idx+8)%12
@@ -1760,6 +1840,86 @@ window.togglePalace = function(el) {
   const expanded = el.querySelector('.palace-expanded');
   if (expanded) expanded.classList.toggle('hidden');
 };
+
+/**
+ * 「複製並開 ChatGPT / Gemini」直達（紫微命盤）
+ *
+ * 與梅花／六爻共用完全一致的降級邏輯：
+ *  - 複製成功 → 開啟外部頁（開啟後直接貼上即可續問）
+ *  - 複製失敗 → 退回可選取的命盤文字（確保不掉單），仍嘗試開啟外部頁
+ *  - 彈窗被攔截 → 依實際結果給出對應提示
+ *
+ * @param {string} zwPrompt 完整命盤文字
+ * @param {string} target 'chatgpt' | 'gemini'
+ */
+async function handleZiweiAiQuickLink(zwPrompt, target) {
+  if (!getAiTargetUrl(target)) {
+    toast('不支援的 AI 服務', 'error');
+    return;
+  }
+
+  if (!zwPrompt) {
+    toast('命盤文字產生失敗，請稍後再試', 'error');
+    return;
+  }
+
+  // 點擊即記住慣用 AI（下次回訪即為 1 鍵直達）
+  setPreferredAi(target);
+
+  // ChatGPT 短文字以 `?q=` 直接預填；超長自動回退首頁（仍搭配剪貼簿複製，不掉單）
+  const url = buildAiLaunchUrl(target, zwPrompt);
+
+  const ok = await copyToClipboard(zwPrompt);
+  if (!ok) {
+    console.warn('剪貼簿複製失敗，改用備援方案');
+    showPromptFallback(zwPrompt);
+    // 仍嘗試開啟外部頁，讓使用者可手動貼上；若被瀏覽器攔截則一併提示
+    const label = getAiTargetLabel(target);
+    const opened = openExternalAi(url);
+    if (!opened) {
+      toast(`已顯示命盤文字，請手動開啟 ${label} 貼上`, 'info');
+    }
+    return;
+  }
+
+  // Safari / 行動瀏覽器常攔截 window.open → 依實際結果給出對應提示
+  const label = getAiTargetLabel(target);
+  const opened = openExternalAi(url);
+  if (opened) {
+    toast(`已複製命盤，開啟 ${label} 後直接貼上即可`, 'success');
+  } else {
+    toast(`已複製命盤，若未自動跳轉請手動開啟 ${label} 貼上`, 'info');
+  }
+}
+
+/**
+ * 同步紫微命盤的「記憶慣用 AI」單一主按鈕
+ *
+ * 參數可省略：`preferredAiChanged` 事件會以無參數方式重綁（避免覆寫成死按鈕），
+ * 此時自動退回模組快取 `latestZiweiPrompt`。
+ *
+ * @param {HTMLElement} sectionEl `.ai-prompt-section[data-target="ziwei"]`
+ * @param {string} [zwPrompt] 完整命盤文字（省略時退回 latestZiweiPrompt）
+ */
+function syncZiweiPreferredAi(sectionEl, zwPrompt) {
+  if (!sectionEl) return;
+  syncPreferredAiSection(sectionEl, {
+    copyLabel: '一鍵複製完整命盤',
+    onPreferredAction: (pref) => {
+      const activePrompt = zwPrompt || latestZiweiPrompt;
+      if (!activePrompt) {
+        toast('請先排盤再匯出命盤', 'warn');
+        return;
+      }
+      if (pref === 'copy') {
+        setPreferredAi('copy');
+        copyTextToClipboard(activePrompt, '已複製完整命盤，貼進 ChatGPT / Gemini 即可續聊');
+      } else {
+        handleZiweiAiQuickLink(activePrompt, pref);
+      }
+    }
+  });
+}
 
 // ===== 場景標籤對照表 =====
 // 完整對照所有問事場景，避免三元誤標（過往僅 career/love 兩種，其餘全被標成「情感」）
@@ -1942,6 +2102,7 @@ function performClearAll() {
   // 重設記憶體中的使用者狀態
   userBirthData = null;
   currentResult = null;
+  latestZiweiPrompt = '';
 
   // 刷新儀表板統計與記錄
   loadDashboard();

@@ -56,3 +56,12 @@
 - [x] **MB2｜單手拇指底部固定 Tab Bar＋切頁自動回頂**：手機斷點將現有 `.nav` 無痛轉為毛玻璃底部固定列（零重複 DOM、`.nav-btn` 縱排 `48px` 高），並收緊 `.app-header` 釋放首屏高度；`js/app.js` `switchMode` 於 `<= 640px` 自動平滑回捲頂部（桌機不受影響）。
 - [x] **MB3｜紫微十二宮 375px 窄屏防擠壓與水平零溢位**：手機斷點設 `overflow-x: hidden`、收緊 `.input-section` 與 `.palace-card` 內距，隱藏 `.palace-extra-hint` 釋放 4×4 格空間（點擊宮位仍於 Modal 完整呈現三層星曜）。
 - [x] **MB4｜行動端回歸測試與 Build Gate**：新增 `tests/smoke-mobile-ux.test.js`（26 項，含 JSDOM 390px vs 1280px 切頁回頂實測），全專案 **10 files / 374 tests 全數通過**。
+
+
+## v4.6 方案 A：記憶慣用 AI 單一主按鈕＋三引擎統一驗收（Round 3 達標：9.6 / 10.0）
+
+- [x] **AI1｜升級 `js/ai-quick-link.js` v2.0**：新增 `PREFERRED_AI_KEY`、`getPreferredAi()`、`setPreferredAi()`（白名單防呆＋`localStorage` 隱私模式降級＋`preferredAiChanged` 跨引擎事件同步）、`buildAiLaunchUrl()`（ChatGPT `<= 2000` 字安全 `?q=` 自動預填、超長回退首頁；Gemini 固定網址搭配剪貼簿）與 `syncPreferredAiSection()` / `buildPreferredAiHtml()` 共用控制器。
+- [x] **AI2｜梅花與六爻接入「記憶慣用 AI 單一主按鈕」**：首次顯示對稱雙選一（ChatGPT ↗｜Gemini ↗）＋下方純複製鈕；點過一次即記住，回訪時 3 鈕縮為 1 顆專屬主鈕（如「一鍵送去 Gemini 解讀 ↗」）＋低調「切換其他 AI ▾」切換列。
+- [x] **AI3｜紫微命盤同步補齊**：`js/app.js` 為紫微補齊 `data-target="ziwei"`、`handleZiweiAiQuickLink()`、`syncZiweiPreferredAi()` 與 `latestZiweiPrompt` 快取，與梅花／六爻共用同一份慣用 AI 記憶與剪貼簿／彈窗雙降級。
+- [x] **AI4｜樣式與回歸測試**：`css/style.css` 新增 `.ai-preferred-wrap` / `.ai-preferred-cta` / `.ai-pref-switch-row` / `.ai-pref-switch-btn` / `.ai-other-options.is-collapsed` / `.ai-copy-only-btn`；新增 `tests/smoke-ai-preference.test.js`。
+- [x] **AI-R2｜修復 Round 2 攔截之 2 項紅線死按鈕與按鈕順序**：移除對 `.ai-quick-links` 加 `hidden` 確保「切換其他 AI ▾」展開後雙按鈕可見可切；`syncLiuYaoPreferredAi` 與 `syncZiweiPreferredAi` 支援無參數跨事件重綁（自動退回 `state.lastResult`＋即時 `#ly-question` 與 `latestZiweiPrompt`）；統一三引擎雙主鈕在上、純複製鈕在下；全專案 **11 files / 422 tests 全數通過**。
