@@ -32,3 +32,12 @@
 - [x] **L6｜商業上市細節收尾**：更新 `manifest.json` 品牌為「玄機決策所」三引擎正式規格；`sw.js` 升級 `suanming-v7` 並補快取 `/favicon.svg` 與 `/og-image.png`；修正 `js/prompt.js` 梅花陰爻為 `▅ ▅ 陰`。
 - [x] **R2-1｜梅花圖卡鈕 SVG 保留與儀表板鍵盤操作**：`#mh-share-btn` Loading 鎖改以 `innerHTML` 保存還原保留 Lucide SVG 圖示；儀表板主星卡補齊 `role="button" tabindex="0"`、`Enter/Space` 與 `escapeHtml` 防 XSS。
 - [x] **R2-2｜全站 `< 12px` 字級清零與 `.palace-hua` 去重**：調升 `index.html:149,230,485`、`js/app.js:235` 與 5 處 CSS 字級至 `0.75rem`（12px），移除重複 `.palace-hua` 覆蓋規則；新增 `tests/smoke-round1.test.js` 共 50 項回歸測試，全專案 **283 / 283 通過**。
+
+
+## v4.3 極致低摩擦力卜卦升級驗收（Round 3 達標：9.5 / 10.0）
+
+- [x] **LF1｜六爻「先問後搖」＋起卦時間預設收合＋搖滿後即時重算**：將場景／問題與 4 枚快選提問晶片提前至銅錢區上方，時間 4 格收合至 `<details class="ly-time-details">` 並同步動態摘要；搖滿 6 爻後變更場景或時間靜默重算用神與摘要（不重複寫入問事紀錄／埋點），改問題即時更新匯出預覽。
+- [x] **LF2｜梅花「零填表 1 鍵起卦」減法優化**：將時間 4 格收進 `<details class="mh-time-details">` 並顯示實時摘要；補上 4 枚梅花快選提問晶片；主 CTA 優化為「靜心起卦（輕點即出・長按聚氣）」，起卦後平滑捲動至結果區。
+- [x] **LF3｜首屏「3 秒直達起卦」置頂＋跨 App 一鍵直達 AI**：首頁今日面板頂部置入 `.today-quick-section` 快占條；新增 `js/ai-quick-link.js`，梅花與六爻結果區皆提供「複製並開 ChatGPT / Gemini ↗」一步直達按鈕。
+- [x] **LF4｜六爻按鈕層級聚焦、樣式統一與回歸測試**：雙主視覺並列「搖一爻」與「一鍵連搖六次 · 約 1 秒」，重置退為 `.btn-ghost .ly-reset-btn`；補齊快選晶片與折疊框樣式（手機 44px 熱區、全站 `>= 12px`）；新增 `tests/smoke-low-friction.test.js`。
+- [x] **LF-R2｜消除六爻匯出過期閉包＋行動瀏覽器彈窗攔截降級提示**：六爻匯出與直開 AI 改以 `getLiveQuestion()` 即時讀取 `#ly-question`；兩引擎依 `openExternalAi(url)` 回傳值在 Safari／行動瀏覽器阻擋彈窗時顯示降級引導 Toast；全專案 **8 files / 328 tests 全數通過**。

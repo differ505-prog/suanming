@@ -9,6 +9,7 @@ import { buildLiuYaoPrompt } from './prompt.js';
 import { renderYaoSvg, renderHexagramSvg, getHexagramUnicode } from './hexagram-svg.js';
 import { icon } from './icons.js';
 import { toast, showShareCardModal, copyToClipboard } from './ui.js';
+import { getAiTargetUrl, getAiTargetLabel, openExternalAi } from './ai-quick-link.js';
 import { addRecord, getCurrentProfile } from './storage.js';
 import * as Sound from './sound.js';
 import { animateCoinToss, animateYaoSequence, animateResultCard } from './animations.js';
@@ -18,7 +19,8 @@ const state = {
   lines: [],        // 6 爻（索引 0 = 初爻），true = 陽
   coinRecords: [],  // 每爻三枚銅錢紀錄
   tossing: false,
-  autoRunning: false  // 一鍵連搖六次進行中
+  autoRunning: false,  // 一鍵連搖六次進行中
+  lastResult: null    // 最近一次排盤結果（供改場景／問題時即時重算用）
 };
 
 const POSITION_NAMES = ['初爻', '二爻', '三爻', '四爻', '五爻', '上爻'];
@@ -38,6 +40,7 @@ export function initLiuYaoMode() {
   if (useNowBtn) {
     useNowBtn.addEventListener('click', () => {
       fillCurrentTime(true);
+      updateLiuYaoTimeSummary();
       toast('已帶入現在時間', 'info');
     });
   }
@@ -45,6 +48,10 @@ export function initLiuYaoMode() {
 
   // 預填現在時間
   fillCurrentTime();
+  updateLiuYaoTimeSummary();
+
+  // ===== 低摩擦：搖滿六爻後，改場景／時間／問題即時無感重算 =====
+  bindLiuYaoLiveRecalc();
 
   // 鍵盤：Toss = Space（僅在六爻面板且非輸入框時）
   document.addEventListener('keydown', (e) => {
@@ -63,6 +70,92 @@ export function initLiuYaoMode() {
 }
 
 /**
+ * 更新起卦時間摘要（#ly-time-summary）
+ * 例：起卦時間：2026/12/6 08 時（點此微調）
+ */
+function updateLiuYaoTimeSummary() {
+  const summary = document.getElementById('ly-time-summary');
+  if (!summary) return;
+  const year = document.getElementById('ly-year')?.value;
+  const month = document.getElementById('ly-month')?.value;
+  const day = document.getElementById('ly-day')?.value;
+  const hour = document.getElementById('ly-hour')?.value;
+  if (!year || !month || !day) {
+    summary.textContent = '起卦時間：預設使用當下時辰（點此微調）';
+    return;
+  }
+  const hh = hour === '' || hour === undefined ? '--' : String(hour).padStart(2, '0');
+  summary.textContent = `起卦時間：${year}/${month}/${day} ${hh} 時（點此微調）`;
+}
+
+/**
+ * 綁定六爻「即時重算」互動
+ *
+ * 低摩擦設計：使用者搖滿六爻後，若再調整問事場景／起卦時間／提問，
+ * 系統立即無感重算用神與摘要，不重複寫入紀錄、不重播落印音效。
+ */
+function bindLiuYaoLiveRecalc() {
+  const scenarioEl = document.getElementById('ly-scenario');
+  const questionEl = document.getElementById('ly-question');
+  const timeIds = ['ly-year', 'ly-month', 'ly-day', 'ly-hour'];
+
+  // 場景 / 時間改變 → 靜默重算
+  if (scenarioEl) {
+    scenarioEl.addEventListener('change', () => {
+      if (state.lines.length !== 6) return;
+      if (renderResult({ silent: true, record: false })) {
+        toast('已依新設定即時更新解讀', 'info');
+      }
+    });
+  }
+
+  timeIds.forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('change', () => {
+      updateLiuYaoTimeSummary();
+      if (state.lines.length !== 6) return;
+      if (renderResult({ silent: true, record: false })) {
+        toast('已依新設定即時更新解讀', 'info');
+      }
+    });
+  });
+
+  // 問題改變（防抖 250ms）→ 僅更新 Prompt 預覽（不重算卦象）
+  if (questionEl) {
+    let debounceTimer = null;
+    questionEl.addEventListener('input', () => {
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        if (state.lines.length !== 6) return;
+        if (!state.lastResult) return;
+        const question = questionEl.value?.trim() || '';
+        fillLiuYaoPromptPreview(state.lastResult, question);
+      }, 250);
+    });
+  }
+
+  // 快選提問晶片：1 點即填入場景 + 問題；若已搖滿則同步靜默重算
+  document.querySelectorAll('[data-target="liuyao"] .quick-chip').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const scenario = chip.dataset.scenario;
+      const question = chip.dataset.question;
+      if (scenario && scenarioEl) {
+        scenarioEl.value = scenario;
+        scenarioEl.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      if (question && questionEl) {
+        questionEl.value = question;
+        questionEl.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      // 標記選取態
+      chip.parentElement?.querySelectorAll('.quick-chip').forEach(c => c.classList.remove('active'));
+      chip.classList.add('active');
+    });
+  });
+}
+
+/**
  * 填入目前時間
  * @param {boolean} [force=false] true=強制覆寫既有值；false=僅在欄位為空時填入
  */
@@ -76,6 +169,7 @@ function fillCurrentTime(force = false) {
   set('ly-month', now.getMonth() + 1);
   set('ly-day', now.getDate());
   set('ly-hour', now.getHours());
+  updateLiuYaoTimeSummary();
 }
 
 /**
@@ -275,6 +369,7 @@ function handleReset() {
   state.lines = [];
   state.coinRecords = [];
   state.autoRunning = false;
+  state.lastResult = null;
   setAutoBtnState(false);
   renderProgress();
   renderLines();
@@ -358,9 +453,13 @@ function renderLines() {
 
 /**
  * 渲染排盤結果
+ * @param {object} [options]
+ * @param {boolean} [options.silent=false] true=靜默更新（不重播落印音效與振動）
+ * @param {boolean} [options.record=true]  true=寫入問事紀錄（靜默重算時應為 false，避免重複寫入）
  * @returns {boolean} true=排盤成功；false=排盤失敗（已於畫面上顯示錯誤提示）
  */
-function renderResult() {
+function renderResult(options = {}) {
+  const { silent = false, record = true } = options;
   const resultArea = document.getElementById('ly-result-area');
   if (!resultArea) return false;
 
@@ -531,12 +630,16 @@ function renderResult() {
         <button type="button" class="btn-secondary" id="ly-again-btn">重新起卦</button>
       </div>
 
-      <div class="ai-prompt-section">
+      <div class="ai-prompt-section" data-target="liuyao">
         <div class="ai-prompt-label">想針對細節繼續追問？</div>
         <div class="ai-prompt-hint">
           站內已完成排盤與基礎解讀；若想延伸細問，可一鍵匯出結構化卦盤，貼進你慣用的 ChatGPT / Gemini 續聊。
         </div>
         <button type="button" class="btn-secondary" id="ly-ai-prompt-btn">${icon('copy', 15)} 匯出卦盤到 ChatGPT / Gemini</button>
+        <div class="ai-quick-links">
+          <button type="button" class="btn-secondary ai-quick-link" data-ai-target="chatgpt">複製並開 ChatGPT ↗</button>
+          <button type="button" class="btn-secondary ai-quick-link" data-ai-target="gemini">複製並開 Gemini ↗</button>
+        </div>
         <details class="ai-prompt-preview" id="ly-prompt-preview">
           <summary>預覽完整卦盤文字</summary>
           <div class="ai-prompt-preview-body">
@@ -548,9 +651,12 @@ function renderResult() {
     </div>
   `;
 
-  animateResultCard(resultArea.querySelector('.result-card'));
-  Sound.play('stamp');
-  if (navigator.vibrate) navigator.vibrate(15);
+  // 靜默模式（改場景／時間後的即時重算）：不重播落印音效與振動，避免干擾
+  if (!silent) {
+    animateResultCard(resultArea.querySelector('.result-card'));
+    Sound.play('stamp');
+    if (navigator.vibrate) navigator.vibrate(15);
+  }
 
   const againBtn = document.getElementById('ly-again-btn');
   if (againBtn) againBtn.addEventListener('click', handleReset);
@@ -558,28 +664,45 @@ function renderResult() {
   const shareBtn = document.getElementById('ly-share-btn');
   if (shareBtn) shareBtn.addEventListener('click', () => handleLiuYaoShare(result));
 
+  // 六爻匯出／直開 AI 一律「即時讀取」#ly-question 最新值，
+  // 不可使用 renderResult 當下的 question 閉包（使用者改完問題後會讀到舊值）
+  const getLiveQuestion = () => document.getElementById('ly-question')?.value?.trim() || '';
+
   const aiPromptBtn = document.getElementById('ly-ai-prompt-btn');
-  if (aiPromptBtn) aiPromptBtn.addEventListener('click', () => handleLiuYaoAiPrompt(result, question));
+  if (aiPromptBtn) aiPromptBtn.addEventListener('click', () => handleLiuYaoAiPrompt(result, getLiveQuestion()));
+
+  // 「複製並開 ChatGPT / Gemini」直達按鈕（低摩擦跨 App 追問）
+  document.querySelectorAll('[data-target="liuyao"] .ai-quick-link').forEach((btn) => {
+    btn.addEventListener('click', () => handleLiuYaoAiQuickLink(result, getLiveQuestion(), btn.dataset.aiTarget));
+  });
 
   // 填入 Prompt 預覽內容（T6）
   fillLiuYaoPromptPreview(result, question);
 
-  // 埋點
-  trackLiuYao(result, scenario);
+  // 快取最近一次排盤結果（供改場景／問題時即時重算）
+  state.lastResult = result;
+
+  // 埋點（靜默重算不重複埋點，避免統計失真）
+  if (!silent) {
+    trackLiuYao(result, scenario);
+  }
 
   // 寫入問事記錄（打通「六爻 → 紀錄儀表板」業務閉環）
-  try {
-    addRecord({
-      mode: '周易六爻',
-      method: result.method || '銅錢三錢法',
-      hexagram: result.hexagram.name,
-      scenario,
-      auspicious: result.useGod ? result.useGod.strength.level : '靜卦',
-      tiyong: result.useGod ? `${result.useGod.relative}（${result.useGod.strength.level}）` : '六爻皆靜',
-      profileNickname: getCurrentProfile()?.nickname || null
-    });
-  } catch (e) {
-    console.warn('[liuyao-ui] 寫入問事記錄失敗：', e);
+  // 靜默重算時不寫入，避免同一卦重複產生紀錄
+  if (record) {
+    try {
+      addRecord({
+        mode: '周易六爻',
+        method: result.method || '銅錢三錢法',
+        hexagram: result.hexagram.name,
+        scenario,
+        auspicious: result.useGod ? result.useGod.strength.level : '靜卦',
+        tiyong: result.useGod ? `${result.useGod.relative}（${result.useGod.strength.level}）` : '六爻皆靜',
+        profileNickname: getCurrentProfile()?.nickname || null
+      });
+    } catch (e) {
+      console.warn('[liuyao-ui] 寫入問事記錄失敗：', e);
+    }
   }
 
   return true;
@@ -628,6 +751,58 @@ async function handleLiuYaoAiPrompt(result, question) {
   } else {
     console.warn('剪貼簿複製失敗，改用備援方案');
     showPromptFallback(text);
+  }
+}
+
+/**
+ * 「複製並開 ChatGPT / Gemini」直達（低摩擦跨 App 追問）
+ *
+ * 點擊一次即完成「複製卦盤 + 開啟外部 AI」：
+ *  - 複製成功 → Toast 提示 + 開啟外部頁（開啟後直接貼上即可續問）
+ *  - 複製失敗 → 退回可選取的 Prompt 文字（確保不掉單）
+ *
+ * @param {object} result 六爻排盤結果
+ * @param {string} question 使用者提問
+ * @param {string} target 'chatgpt' | 'gemini'
+ */
+async function handleLiuYaoAiQuickLink(result, question, target) {
+  const url = getAiTargetUrl(target);
+  if (!url) {
+    toast('不支援的 AI 服務', 'error');
+    return;
+  }
+
+  const text = buildLiuYaoPrompt({
+    result,
+    scenario: result.scenario,
+    question: question || ''
+  });
+
+  if (!text) {
+    toast('卦盤文字產生失敗，請稍後再試', 'error');
+    return;
+  }
+
+  const ok = await copyToClipboard(text);
+  if (!ok) {
+    console.warn('剪貼簿複製失敗，改用備援方案');
+    showPromptFallback(text);
+    // 仍嘗試開啟外部頁，讓使用者可手動貼上；若被瀏覽器攔截則一併提示
+    const label = getAiTargetLabel(target);
+    const opened = openExternalAi(url);
+    if (!opened) {
+      toast(`已顯示卦盤文字，請手動開啟 ${label} 貼上`, 'info');
+    }
+    return;
+  }
+
+  // Safari / 行動瀏覽器常攔截 window.open → 依實際結果給出對應提示
+  const label = getAiTargetLabel(target);
+  const opened = openExternalAi(url);
+  if (opened) {
+    toast(`已複製卦盤，開啟 ${label} 後直接貼上即可`, 'success');
+  } else {
+    toast(`已複製卦盤，若未自動跳轉請手動開啟 ${label} 貼上`, 'info');
   }
 }
 

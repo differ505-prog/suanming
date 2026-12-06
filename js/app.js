@@ -19,6 +19,7 @@ import {
 import { getDailyVibe, hasCheckedIn, getCheckInStreak, checkIn } from './card.js';
 import { initPersonaSystem } from './persona.js';
 import { toast, confirmDialog, promptDialog, showShareCardModal, copyToClipboard } from './ui.js';
+import { getAiTargetUrl, getAiTargetLabel, openExternalAi } from './ai-quick-link.js';
 import * as Sound from './sound.js';
 import { initLiuYaoMode } from './liuyao-ui.js';
 import { drawSanFangOverlay, bindPalaceClickForSanFang } from './chart-overlay.js';
@@ -497,6 +498,26 @@ function fillMeihuaCurrentTime(force = false) {
   set('input-month', now.getMonth() + 1);
   set('input-day', now.getDate());
   set('input-hour', now.getHours());
+  updateMeihuaTimeSummary();
+}
+
+/**
+ * 更新梅花起卦時間摘要（#mh-time-summary）
+ * 例：起卦時間：2026/12/6 08 時（點此自訂）
+ */
+function updateMeihuaTimeSummary() {
+  const summary = document.getElementById('mh-time-summary');
+  if (!summary) return;
+  const year = document.getElementById('input-year')?.value;
+  const month = document.getElementById('input-month')?.value;
+  const day = document.getElementById('input-day')?.value;
+  const hour = document.getElementById('input-hour')?.value;
+  if (!year || !month || !day) {
+    summary.textContent = '起卦時間：自動帶入當下時辰（點此自訂）';
+    return;
+  }
+  const hh = hour === '' || hour === undefined ? '--' : String(hour).padStart(2, '0');
+  summary.textContent = `起卦時間：${year}/${month}/${day} ${hh} 時（點此自訂）`;
 }
 
 function initDecisionMode() {
@@ -519,6 +540,11 @@ function initDecisionMode() {
   // 預設帶入當下年月日時（用戶仍可自行修改）
   fillMeihuaCurrentTime();
 
+  // 時間欄位變更 → 同步更新收合摘要文字
+  ['input-year', 'input-month', 'input-day', 'input-hour'].forEach((id) => {
+    document.getElementById(id)?.addEventListener('change', updateMeihuaTimeSummary);
+  });
+
   // 「帶入當下時辰」：強制覆寫為最新時間
   const useNowBtn = document.getElementById('mh-use-now');
   if (useNowBtn) {
@@ -528,6 +554,21 @@ function initDecisionMode() {
       toast(`已帶入當下時辰：${now.getFullYear()}/${now.getMonth() + 1}/${now.getDate()} ${now.getHours()} 時`, 'info');
     });
   }
+
+  // 快選提問晶片：1 點即填入場景 + 問題（零填表起卦）
+  document.querySelectorAll('[data-target="meihua"] .quick-chip').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const scenario = chip.dataset.scenario;
+      const question = chip.dataset.question;
+      const scenarioEl = document.getElementById('scenario-select');
+      const questionEl = document.getElementById('div-question');
+      if (scenario && scenarioEl) scenarioEl.value = scenario;
+      if (question && questionEl) questionEl.value = question;
+      // 標記選取態
+      chip.parentElement?.querySelectorAll('.quick-chip').forEach(c => c.classList.remove('active'));
+      chip.classList.add('active');
+    });
+  });
 
   // 0.8 秒長按聚氣起卦（仍完全相容一般輕點）
   const castBtn = document.getElementById('mh-cast-btn');
@@ -777,7 +818,7 @@ async function renderDivinationResult(result, saying, scenario = 'career') {
         <div class="feedback-thanks hidden" id="feedback-thanks">謝謝你的回饋</div>
       </div>
 
-      <div class="ai-prompt-section">
+      <div class="ai-prompt-section" data-target="meihua">
         <div class="ai-prompt-label">想針對細節繼續追問？</div>
         <div class="ai-prompt-hint">
           站內已完成排盤與基礎解讀；若想延伸細問，可一鍵匯出結構化卦盤，貼進你慣用的 ChatGPT / Gemini 續聊。
@@ -785,6 +826,10 @@ async function renderDivinationResult(result, saying, scenario = 'career') {
         <button type="button" class="btn-secondary" onclick="copyAiPrompt()" style="width:100%">
           ${icon('copy', 15)} 匯出卦盤到 ChatGPT / Gemini
         </button>
+        <div class="ai-quick-links">
+          <button type="button" class="btn-secondary ai-quick-link" data-ai-target="chatgpt">複製並開 ChatGPT ↗</button>
+          <button type="button" class="btn-secondary ai-quick-link" data-ai-target="gemini">複製並開 Gemini ↗</button>
+        </div>
         <details class="ai-prompt-preview" id="mh-prompt-preview">
           <summary>預覽完整卦盤文字</summary>
           <div class="ai-prompt-preview-body">
@@ -802,8 +847,35 @@ async function renderDivinationResult(result, saying, scenario = 'career') {
 
   // 填入預覽文字（非阻塞，失敗時靜默略過）
   fillPromptPreview('mh-prompt-preview-text', result, scenario);
+
+  // 低摩擦：起卦後自動捲動至結果區（手機端立即看見卦象，不卡在上方表單）
+  scrollToResultArea(area);
+
+  // 「複製並開 ChatGPT / Gemini」直達按鈕
+  area.querySelectorAll('[data-target="meihua"] .ai-quick-link').forEach((btn) => {
+    btn.addEventListener('click', () => handleMeihuaAiQuickLink(btn.dataset.aiTarget));
+  });
+
   Sound.play('stamp');
   if (navigator.vibrate) navigator.vibrate(15);
+}
+
+/**
+ * 平滑捲動至結果區
+ * @param {HTMLElement} area 結果容器
+ */
+function scrollToResultArea(area) {
+  if (!area || typeof area.scrollIntoView !== 'function') return;
+  try {
+    area.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  } catch (e) {
+    // 老舊瀏覽器可能不支援 options 物件，退回基本呼叫
+    try {
+      area.scrollIntoView();
+    } catch (e2) {
+      console.warn('[app] 捲動至結果區失敗：', e2);
+    }
+  }
 }
 
 /**
@@ -1060,6 +1132,68 @@ window.copyAiPrompt = async function() {
     showPromptFallback(text);
   }
 };
+
+/**
+ * 「複製並開 ChatGPT / Gemini」直達（低摩擦跨 App 追問）
+ *
+ * 點擊一次即完成「複製卦盤 + 開啟外部 AI」：
+ *  - 複製成功 → Toast 提示 + 開啟外部頁（開啟後直接貼上即可續問）
+ *  - 複製失敗 → 退回可選取的 Prompt 文字（確保不掉單），仍嘗試開啟外部頁
+ *
+ * @param {string} target 'chatgpt' | 'gemini'
+ */
+async function handleMeihuaAiQuickLink(target) {
+  const url = getAiTargetUrl(target);
+  if (!url) {
+    toast('不支援的 AI 服務', 'error');
+    return;
+  }
+
+  if (!currentResult?.hexagram) {
+    toast('請先起一卦再匯出', 'warn');
+    return;
+  }
+
+  const scenario = document.getElementById('scenario-select')?.value || 'career';
+  const question = document.getElementById('div-question')?.value?.trim() || '';
+  const personaName = document.getElementById('persona-name')?.textContent?.trim() || '';
+
+  const text = buildPrompt({
+    engine: 'meihua',
+    result: currentResult,
+    scenario,
+    question,
+    personaName
+  });
+
+  if (!text) {
+    toast('卦盤文字產生失敗，請稍後再試', 'error');
+    return;
+  }
+
+  const ok = await copyToClipboard(text);
+  if (!ok) {
+    console.warn('剪貼簿複製失敗，改用備援方案');
+    showPromptFallback(text);
+    // 仍嘗試開啟外部頁，讓使用者可手動貼上；若被瀏覽器攔截則一併提示
+    const label = getAiTargetLabel(target);
+    const opened = openExternalAi(url);
+    if (!opened) {
+      toast(`已顯示卦盤文字，請手動開啟 ${label} 貼上`, 'info');
+    }
+    return;
+  }
+
+  // Safari / 行動瀏覽器常攔截 window.open → 依實際結果給出對應提示
+  const label = getAiTargetLabel(target);
+  const opened = openExternalAi(url);
+  if (opened) {
+    toast(`已複製卦盤，開啟 ${label} 後直接貼上即可`, 'success');
+  } else {
+    toast(`已複製卦盤，若未自動跳轉請手動開啟 ${label} 貼上`, 'info');
+  }
+  track('copy_ai_prompt', { hexagram: currentResult.hexagram.name, method: currentResult?.method, target });
+}
 
 /**
  * 取得最近一次的交叉解讀（命宮主星 × 卦象），供紫微 Prompt 合參

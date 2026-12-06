@@ -176,21 +176,22 @@
     
     <!-- ===== 今日面板 ===== -->
     <div class="panel" data-panel="today">
-      <div class="input-section">
+      <!-- 首屏快占條：置頂，讓用戶從根網址 1 點即開始卜卦 -->
+      <div class="input-section today-quick-section">
+        <div class="input-title" style="margin-bottom:4px">遇事不決・靜心起卦</div>
+        <div class="today-quick-hint">三秒直達卜卦，不用填表、不用註冊</div>
+        <div class="today-quick-actions" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+          <button type="button" class="btn-primary" onclick="switchToLiuYao()">搖銅錢六爻</button>
+          <button type="button" class="btn-secondary" onclick="switchToDecision()">梅花快占</button>
+          <button type="button" class="btn-secondary" onclick="switchToChart()">查紫微盤</button>
+        </div>
+      </div>
+
+      <div class="input-section" style="margin-top:16px">
         <span class="seal-mark" aria-hidden="true">曆</span>
         <div class="input-title">每日能量卡</div>
         <div id="card-area">
           <div class="placeholder">點擊任意處抽取今日能量指引</div>
-        </div>
-      </div>
-      
-      <!-- 快速占卦入口 -->
-      <div class="input-section" style="margin-top:16px">
-        <div class="input-title" style="margin-bottom:12px">遇事不決，現在就起一卦？</div>
-        <div class="today-quick-actions" style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="btn-primary" onclick="switchToLiuYao()">搖銅錢六爻</button>
-          <button class="btn-secondary" onclick="switchToDecision()">→ 梅花快占</button>
-          <button class="btn-secondary" onclick="switchToChart()">→ 查紫微盤</button>
         </div>
       </div>
     </div>
@@ -219,17 +220,20 @@
           
           <!-- 時間起卦 -->
           <div id="time-inputs">
-            <div class="form-group">
-              <label class="form-label">請提供起卦的日期與時辰</label>
-              <div class="row">
-                <input type="number" id="input-year" placeholder="年（如 2026）" min="1900" max="2100">
-                <input type="number" id="input-month" placeholder="月（1-12）" min="1" max="12">
-                <input type="number" id="input-day" placeholder="日（1-31）" min="1" max="31">
-                <input type="number" id="input-hour" placeholder="時（0-23）" min="0" max="23">
+            <details class="mh-time-details" id="mh-time-details">
+              <summary id="mh-time-summary">起卦時間：自動帶入當下時辰（點此自訂）</summary>
+              <div class="form-group">
+                <label class="form-label">請提供起卦的日期與時辰</label>
+                <div class="row">
+                  <input type="number" id="input-year" placeholder="年（如 2026）" min="1900" max="2100">
+                  <input type="number" id="input-month" placeholder="月（1-12）" min="1" max="12">
+                  <input type="number" id="input-day" placeholder="日（1-31）" min="1" max="31">
+                  <input type="number" id="input-hour" placeholder="時（0-23）" min="0" max="23">
+                </div>
+                <div class="form-label" style="margin-top:6px;font-size:0.75rem;color:var(--text-dim)">時辰用24小時制，例如：上午9點=9，下午6點=18</div>
+                <button type="button" id="mh-use-now" class="btn-ghost"><svg class="ui-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg> 帶入當下時辰</button>
               </div>
-              <div class="form-label" style="margin-top:6px;font-size:0.75rem;color:var(--text-dim)">時辰用24小時制，例如：上午9點=9，下午6點=18</div>
-              <button type="button" id="mh-use-now" class="btn-ghost"><svg class="ui-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg> 帶入當下時辰</button>
-            </div>
+            </details>
           </div>
           
           <!-- 數字起卦 -->
@@ -270,10 +274,18 @@
             <input type="text" id="div-question" placeholder="例如：這份 offer 我該接嗎？" maxlength="60">
           </div>
 
+          <!-- 快選提問晶片：1 點選題 → 1 點起卦，零填表 -->
+          <div class="quick-question-chips" data-target="meihua" role="group" aria-label="快選提問">
+            <button type="button" class="quick-chip" data-scenario="career" data-question="這份 offer 該接嗎？">這份 offer 該接嗎？</button>
+            <button type="button" class="quick-chip" data-scenario="love" data-question="他對我的真實心意？">他對我的真實心意？</button>
+            <button type="button" class="quick-chip" data-scenario="consumption" data-question="這筆花費值得買嗎？">這筆花費值得買嗎？</button>
+            <button type="button" class="quick-chip" data-scenario="general" data-question="近期卡關怎麼解？">近期卡關怎麼解？</button>
+          </div>
+
           <div style="display:flex;gap:8px;margin-top:8px">
             <button type="submit" id="mh-cast-btn" class="btn-primary btn-hold-cast">
               <span class="hold-cast-fill" aria-hidden="true"></span>
-              <span class="hold-cast-label">長按靜心起卦（或輕點）</span>
+              <span class="hold-cast-label">靜心起卦（輕點即出・長按聚氣）</span>
             </button>
             <button type="button" id="decision-clear" class="btn-secondary">清空</button>
           </div>
@@ -297,6 +309,34 @@
         <p class="ly-intro">
           心中默念你要問的事，再搖出第一爻。每次點擊會擲出三枚古銅錢，由下而上六次成卦。
         </p>
+
+        <!-- 先問後搖：問事場景 + 提問 + 快選晶片（置於進度指示上方，讓用戶先定意念再搖卦） -->
+        <div class="ly-ask-block">
+          <div class="form-group">
+            <label class="form-label" for="ly-scenario">問事場景</label>
+            <select id="ly-scenario">
+              <option value="career">職場轉職 · 事業抉擇</option>
+              <option value="love">情感回訊 · 關係疑慮</option>
+              <option value="consumption">衝動消費 · 該不該買</option>
+              <option value="health">身心狀態 · 壓力來源</option>
+              <option value="study">學習進修 · 考試表現</option>
+              <option value="general">一般雜問</option>
+            </select>
+          </div>
+
+          <div class="form-group" style="margin-top:12px">
+            <label class="form-label" for="ly-question">你想問什麼？（選填）</label>
+            <input type="text" id="ly-question" placeholder="例如：這份 offer 我該接嗎？" maxlength="60">
+          </div>
+
+          <!-- 快選提問晶片：1 點即完成「選場景 + 寫問題」 -->
+          <div class="quick-question-chips" data-target="liuyao" role="group" aria-label="快選提問">
+            <button type="button" class="quick-chip" data-scenario="career" data-question="這份 offer 該接嗎？">這份 offer 該接嗎？</button>
+            <button type="button" class="quick-chip" data-scenario="love" data-question="他對我的真實心意？">他對我的真實心意？</button>
+            <button type="button" class="quick-chip" data-scenario="consumption" data-question="這筆花費值得買嗎？">這筆花費值得買嗎？</button>
+            <button type="button" class="quick-chip" data-scenario="general" data-question="近期卡關怎麼解？">近期卡關怎麼解？</button>
+          </div>
+        </div>
 
         <!-- 進度指示 -->
         <div class="ly-progress">
@@ -410,8 +450,7 @@
 
         <div class="ly-actions">
           <button type="button" id="ly-toss-btn" class="btn-primary">搖一爻</button>
-          <button type="button" id="ly-auto-btn" class="btn-secondary ly-auto-btn">一鍵連搖六次</button>
-          <button type="button" id="ly-reset-btn" class="btn-secondary">重新起卦</button>
+          <button type="button" id="ly-auto-btn" class="btn-secondary ly-auto-btn">一鍵連搖六次 · 約 1 秒</button>
         </div>
 
         <!-- 已搖出的爻 -->
@@ -419,34 +458,25 @@
           <div class="ly-empty">六爻搖滿後，卦象會在此逐爻顯示</div>
         </div>
 
-        <!-- 場景 -->
-        <div class="form-group" style="margin-top:16px">
-          <label class="form-label" for="ly-scenario">問事場景</label>
-          <select id="ly-scenario">
-            <option value="career">職場轉職 · 事業抉擇</option>
-            <option value="love">情感回訊 · 關係疑慮</option>
-            <option value="consumption">衝動消費 · 該不該買</option>
-            <option value="health">身心狀態 · 壓力來源</option>
-            <option value="study">學習進修 · 考試表現</option>
-            <option value="general">一般雜問</option>
-          </select>
+        <!-- 重新起卦：低干擾文字型，獨立輕量行 -->
+        <div class="ly-reset-row">
+          <button type="button" id="ly-reset-btn" class="btn-ghost ly-reset-btn">重新起卦</button>
         </div>
 
-        <div class="ly-time-row">
-          <label class="form-label" for="ly-year">起卦時間（決定旺衰與旬空）</label>
-          <div class="row">
-            <input type="number" id="ly-year" placeholder="年" min="1900" max="2100">
-            <input type="number" id="ly-month" placeholder="月" min="1" max="12">
-            <input type="number" id="ly-day" placeholder="日" min="1" max="31">
-            <input type="number" id="ly-hour" placeholder="時" min="0" max="23">
+        <!-- 起卦時間：預設收合（低摩擦：多數情境直接用當下時辰即可起卦） -->
+        <details class="ly-time-details" id="ly-time-details">
+          <summary id="ly-time-summary">起卦時間：預設使用當下時辰（點此微調）</summary>
+          <div class="ly-time-row">
+            <label class="form-label" for="ly-year">起卦時間（決定旺衰與旬空）</label>
+            <div class="row">
+              <input type="number" id="ly-year" placeholder="年" min="1900" max="2100">
+              <input type="number" id="ly-month" placeholder="月" min="1" max="12">
+              <input type="number" id="ly-day" placeholder="日" min="1" max="31">
+              <input type="number" id="ly-hour" placeholder="時" min="0" max="23">
+            </div>
+            <button type="button" id="ly-use-now" class="btn-ghost">用現在的時間</button>
           </div>
-          <button type="button" id="ly-use-now" class="btn-ghost">用現在的時間</button>
-        </div>
-
-        <div class="form-group" style="margin-top:12px">
-          <label class="form-label" for="ly-question">你想問什麼？（選填）</label>
-          <input type="text" id="ly-question" placeholder="例如：這份 offer 我該接嗎？" maxlength="60">
-        </div>
+        </details>
       </div>
 
       <div class="input-section">

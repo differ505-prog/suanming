@@ -3304,3 +3304,192 @@ button {
 .share-preview-actions .hidden {
   display: none;
 }
+
+/* ============================================================
+   v4.3 低摩擦力卜卦升級 — 新增元件樣式
+   設計原則：沿用既有 Design Token、4/8px 間距網格、
+   字級嚴守 >= 0.75rem（12px）、觸控熱區 >= 44px（手機斷點）
+   ============================================================ */
+
+/* ===== 首屏快占條（today 面板置頂） ===== */
+.today-quick-section {
+  border: 1px solid var(--border-accent);
+  background: linear-gradient(180deg, var(--bg-input) 0%, var(--bg-card) 100%);
+  border-radius: var(--radius);
+  padding: 16px;
+}
+.today-quick-hint {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  line-height: 1.6;
+}
+.today-quick-section .today-quick-actions > * {
+  flex: 1 1 120px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ===== 快選提問晶片 ===== */
+.quick-question-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.quick-chip {
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  padding: 6px 14px;
+  min-height: 36px;
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s, background 0.2s, transform 0.15s;
+}
+.quick-chip:hover {
+  color: var(--text);
+  border-color: var(--border-accent);
+  background: var(--bg-card-hover);
+}
+.quick-chip:active {
+  transform: scale(0.98);
+}
+.quick-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.quick-chip.active {
+  color: var(--accent);
+  border-color: var(--border-accent);
+  background: var(--accent-glow);
+}
+
+/* ===== 收合式起卦時間（六爻 / 梅花） ===== */
+.ly-time-details,
+.mh-time-details {
+  margin-top: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  overflow: hidden;
+}
+.ly-time-details > summary,
+.mh-time-details > summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 12px 14px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  transition: color 0.2s, background 0.2s;
+}
+.ly-time-details > summary::-webkit-details-marker,
+.mh-time-details > summary::-webkit-details-marker {
+  display: none;
+}
+.ly-time-details > summary::before,
+.mh-time-details > summary::before {
+  content: '▸';
+  color: var(--accent);
+  transition: transform 0.2s;
+  display: inline-block;
+  flex-shrink: 0;
+}
+.ly-time-details[open] > summary::before,
+.mh-time-details[open] > summary::before {
+  transform: rotate(90deg);
+}
+.ly-time-details > summary:hover,
+.mh-time-details > summary:hover {
+  color: var(--text);
+  background: var(--bg-card-hover);
+}
+.ly-time-details > summary:focus-visible,
+.mh-time-details > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.ly-time-details .ly-time-row,
+.mh-time-details .form-group {
+  padding: 4px 14px 14px;
+  margin-top: 0;
+}
+.ly-time-details .ly-time-row {
+  margin-top: 0;
+}
+
+/* ===== 六爻：先問後搖區塊 + 低干擾重置列 ===== */
+.ly-ask-block {
+  margin-top: 16px;
+  margin-bottom: 4px;
+}
+.ly-reset-row {
+  display: flex;
+  justify-content: center;
+  margin-top: 4px;
+  margin-bottom: 4px;
+}
+.ly-reset-btn {
+  margin-top: 0;
+  min-height: 44px;
+  border: none;
+  background: none;
+  color: var(--text-dim);
+  font-size: 0.75rem;
+  padding: 8px 16px;
+  cursor: pointer;
+  transition: color 0.2s;
+}
+.ly-reset-btn:hover {
+  color: var(--text-muted);
+}
+.ly-reset-btn:active {
+  transform: scale(0.98);
+}
+.ly-reset-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ===== 跨 App 追問 AI 直達 ===== */
+.ai-quick-links {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.ai-quick-links > * {
+  flex: 1 1 0;
+  min-height: 44px;
+  font-size: 0.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ===== 手機斷點：觸控熱區放大、晶片滿版 ===== */
+@media (max-width: 640px) {
+  .quick-chip {
+    min-height: 44px;
+    padding: 8px 14px;
+  }
+  .quick-question-chips {
+    gap: 8px;
+  }
+  .ai-quick-links {
+    flex-wrap: wrap;
+  }
+  .ai-quick-links > * {
+    flex: 1 1 100%;
+  }
+  .today-quick-section .today-quick-actions > * {
+    flex: 1 1 100%;
+  }
+}
