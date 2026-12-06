@@ -9,6 +9,8 @@
  * 5. 長度約束：字數上限避免模型囉嗦
  */
 
+import { normalizeDiZhi } from './ziwei.js';
+
 /**
  * 建構「梅花易數」AI 解讀 Prompt
  * @param {object} ctx
@@ -302,7 +304,7 @@ function buildZiweiPrompt(ctx) {
       .filter(x => Array.isArray(x.range) && x.range[0] != null)
       .sort((a, b) => a.range[0] - b.range[0]);
     for (const { p, range } of sorted) {
-      decadalLines.push(`  ${range[0]}-${range[1] ?? range[0] + 9}歲　${p.name}（${p.earthlyBranch || '—'}）`);
+      decadalLines.push(`  ${range[0]}-${range[1] ?? range[0] + 9}歲　${p.name}（${normalizeDiZhi(p.earthlyBranch) || '—'}）`);
     }
   }
 

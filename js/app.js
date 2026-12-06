@@ -4,7 +4,7 @@
  */
 
 import { divinate, getAuspicious, getTodayLunarInfo } from './meihua.js';
-import { castZiwei, generateReading, getCrossReading, STAR_TRAITS, PALACE_NAME_MAP } from './ziwei.js';
+import { castZiwei, generateReading, getCrossReading, normalizeDiZhi, STAR_TRAITS, PALACE_NAME_MAP } from './ziwei.js';
 import { getSaying } from './sayings.js';
 import { getCurrentCard, drawRandomCard, saveTodayCard, getTodayCard, getActiveMingStar } from './card.js';
 import { ARCHETYPES } from './archetypes.js';
@@ -1627,11 +1627,10 @@ function renderZiweiResult(result, readings) {
   //   (0,0)巳  (0,1)午  (0,2)未  (0,3)申
   //   (1,0)辰                    (1,3)酉
   //   (2,0)卯                    (2,3)戌
-  //   (3,0)寅  (3,1)醜  (3,2)子  (3,3)亥
-  // 對宮：子↔午、卯↔酉、辰↔戌、醜↔未、寅↔申、巳↔亥
-  // 註：iztro 的 zh-TW locale 以繁體「醜」表示丑支（chouEarthly），不可改成簡體「丑」，
-  //     否則 palaceByDi 對照會整格落空、丑宮永遠空白。
-  const DI_ZHI_ORDER = ['巳','午','未','申','辰','酉','卯','戌','寅','醜','子','亥'];
+  //   (3,0)寅  (3,1)丑  (3,2)子  (3,3)亥
+  // 對宮：子↔午、卯↔酉、辰↔戌、丑↔未、寅↔申、巳↔亥
+  // 註：ziwei.js 已於邊界將 iztro 的「醜」正規化為正統地支「丑」。
+  const DI_ZHI_ORDER = ['巳','午','未','申','辰','酉','卯','戌','寅','丑','子','亥'];
 
   // 建立地支→宮位資料的映射
   const palaceByDi = {};
@@ -2429,7 +2428,7 @@ function buildDecadalTimeline(data, birthYear) {
         endAge,
         palace: PALACE_NAME_MAP[p.name] || p.name,
         palaceName: p.name,
-        di: p.earthlyBranch || '',
+        di: normalizeDiZhi(p.earthlyBranch || ''),
         index: p.index ?? null
       };
     })
@@ -2483,8 +2482,9 @@ window.openPalaceDetail = function(di, palaceName) {
   // 關鍵修復（R3）：astrolabe.palaces 以地支順序（寅=0）索引，而非「命宮=0」。
   // 原 PALACE_INDEX_MAP 會導致點「命宮」卻顯示「寅宮（如福德）」星曜。
   // 改以地支 / 宮名直接比對，確保開啟的就是使用者點擊的那一宮。
+  const normalizedDi = normalizeDiZhi(di);
   const palaceData = astrolabe.palaces.find(
-    p => p.earthlyBranch === di || p.name === iztroName
+    p => normalizeDiZhi(p.earthlyBranch) === normalizedDi || p.name === iztroName
   );
   if (!palaceData) return;
 
@@ -2551,7 +2551,7 @@ window.openPalaceDetail = function(di, palaceName) {
 
     return `<div class="surr-palace">
       <div class="surr-palace-name">${p.name || ''}</div>
-      <div class="surr-palace-di">${p.earthlyBranch || ''}</div>
+      <div class="surr-palace-di">${normalizeDiZhi(p.earthlyBranch || '')}</div>
       <div class="surr-palace-stars">${[...majors, ...minors].join(' ')}</div>
     </div>`;
   };

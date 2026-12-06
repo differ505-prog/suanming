@@ -15,6 +15,7 @@ import {
   generateReading,
   getCrossReading,
   normalizeGender,
+  normalizeDiZhi,
   STAR_TRAITS,
   PALACES
 } from '../js/ziwei.js';
@@ -361,14 +362,29 @@ describe('getCrossReading 關係判定', () => {
 // ===== Round 3：紫微盤面缺陷修補（R3）=====
 const MALE_READINGS = generateReading(MALE);
 
-describe('R3｜十二宮地支集合（上市紅線：12 格不得有空白宮）', () => {
-  it("12 宮地支集合應包含 iztro zh-TW 使用的繁體 '醜'", () => {
-    // 關鍵：iztro 的 zh-TW locale 以「醜」（chouEarthly）表示丑支，
-    // 不可改成簡體「丑」，否則 palaceByDi 對照會整格落空、丑宮永遠空白。
+describe('R3｜十二宮地支集合（上市紅線：12 格不得有空白宮，且統一為正統地支「丑」）', () => {
+  it("12 宮地支集合應將 iztro zh-TW 的誤轉 '醜' 正規化為正統地支 '丑'", () => {
     const branches = MALE_READINGS.map(r => r.di);
     expect(branches).toHaveLength(12);
-    expect(branches).toContain('醜');
-    expect(branches).not.toContain('丑');
+    expect(branches).toContain('丑');
+    expect(branches).not.toContain('醜');
+  });
+
+  it("normalizeDiZhi 應能將各種地支／干支內的 '醜' 正規化為 '丑'", () => {
+    expect(normalizeDiZhi('醜')).toBe('丑');
+    expect(normalizeDiZhi('乙醜')).toBe('乙丑');
+    expect(normalizeDiZhi('子')).toBe('子');
+
+    const chouChart = castZiwei(1985, 6, 15, 2, 'male');
+    expect(chouChart.yearGZ.zhi).toBe('丑');
+    expect(chouChart.hourZhi).not.toContain('醜');
+    expect(chouChart.dayGZ.zhi).not.toContain('醜');
+    expect(chouChart.mingGongDi).not.toContain('醜');
+    expect(chouChart.shenGongDi).not.toContain('醜');
+    expect(chouChart.currentDecadal?.earthlyBranch || '').not.toContain('醜');
+    expect(chouChart.currentDecadal?.palaceBranch || '').not.toContain('醜');
+    expect(Object.values(chouChart.palaces).map(p => p.di)).toContain('丑');
+    expect(Object.values(chouChart.palaces).map(p => p.di)).not.toContain('醜');
   });
 
   it('12 格應全滿無重複、無空白宮', () => {
@@ -383,7 +399,7 @@ describe('R3｜十二宮地支集合（上市紅線：12 格不得有空白宮�
 
   it('依地支順序排列時，12 格皆應有宮名與地支（無空白宮）', () => {
     // 與 js/app.js 的 DI_ZHI_ORDER 保持一致
-    const DI_ZHI_ORDER = ['巳','午','未','申','辰','酉','卯','戌','寅','醜','子','亥'];
+    const DI_ZHI_ORDER = ['巳','午','未','申','辰','酉','卯','戌','寅','丑','子','亥'];
     const palaceByDi = {};
     for (const r of MALE_READINGS) palaceByDi[r.di] = r;
     const ordered = DI_ZHI_ORDER.map(di => palaceByDi[di]);
@@ -454,11 +470,11 @@ describe('R4｜chart-overlay 相容繁體地支 醜 與 丑', () => {
     expect(getSanFangBranches('丑')).toEqual(['未', '巳', '酉']);
   });
 
-  it("getSanFangBranches('未') 應包含 '丑'，且 getSanFangRelation 能命中 '醜' 宮", () => {
+  it("getSanFangBranches('未') 應包含 '丑'，且 getSanFangRelation 能命中 '丑' 宮", () => {
     expect(getSanFangBranches('未')).toContain('丑');
     const rel = getSanFangRelation(MALE_READINGS, '未');
     expect(rel).toBeTruthy();
     expect(rel.opposite).toBeTruthy();
-    expect(rel.opposite.di).toBe('醜');
+    expect(rel.opposite.di).toBe('丑');
   });
 });

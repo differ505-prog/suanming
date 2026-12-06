@@ -106,6 +106,19 @@ function hourToTimeIndex(hour) {
 
 // ===== 主排盤函數（完整向後相容）=====
 /**
+ * 將地支中的「醜」正規化為傳統命理正字「丑」
+ *
+ * iztro 的 zh-TW locale 係以簡轉繁自動生成，會誤將地支「丑（chouEarthly）」
+ * 轉成「醜」。地支無論繁簡正體一律寫作「丑」，於解析輸出邊界統一正規化。
+ *
+ * @param {string} text 地支或干支字串
+ * @returns {string}
+ */
+function normalizeDiZhi(text) {
+  return typeof text === 'string' ? text.replace(/醜/g, '丑') : text;
+}
+
+/**
  * 正規化性別字串
  *
  * 關鍵修復：iztro 不認 'm' / 'f'，會將 'm' 誤判為女性，導致男女同盤、
@@ -147,21 +160,21 @@ function castZiwei(birthYear, birthMonth, birthDay, birthHour, gender = 'male') 
     // 第一段是年干支
     const yearStr = dateParts[0];
     if (yearStr.length >= 2) {
-      yearGZ = { gan: yearStr[0], zhi: yearStr[1] };
+      yearGZ = { gan: yearStr[0], zhi: normalizeDiZhi(yearStr[1]) };
     }
   }
   if (dateParts.length >= 2) {
     // 第二段是日干支
     const dayStr = dateParts[1];
     if (dayStr.length >= 2) {
-      dayGZ = { gan: dayStr[0], zhi: dayStr[1] };
+      dayGZ = { gan: dayStr[0], zhi: normalizeDiZhi(dayStr[1]) };
     }
   }
   if (dateParts.length >= 3) {
     // 第三段是時干支
     const hourStr = dateParts[2];
     if (hourStr.length >= 2) {
-      hourZhi = hourStr[1];
+      hourZhi = normalizeDiZhi(hourStr[1]);
     }
   }
 
@@ -203,8 +216,8 @@ function castZiwei(birthYear, birthMonth, birthDay, birthHour, gender = 'male') 
     }
     palaces[internalName].fourHua = fourHua;
 
-    // 宮位地支（直接從 iztro palace 取得，最準確）
-    palaces[internalName].di = palace.earthlyBranch || '';
+    // 宮位地支（直接從 iztro palace 取得，並正規化為正統「丑」）
+    palaces[internalName].di = normalizeDiZhi(palace.earthlyBranch || '');
 
     // 14 輔星：type 為 lucun / tianma 的 + palace.minorStars[] 原生欄位
     const minorFromMajor = majorStars
@@ -225,18 +238,21 @@ function castZiwei(birthYear, birthMonth, birthDay, birthHour, gender = 'male') 
   // === 命宮地支 ===
   // 關鍵修復：直接從 astrolabe 讀取，不依賴 palace 映射
   // earthlyBranchOfSoulPalace 是 iztro 計算命宮時的標準欄位
-  const mingGongDi = astrolabe.earthlyBranchOfSoulPalace
+  const mingGongDi = normalizeDiZhi(
+    astrolabe.earthlyBranchOfSoulPalace
     || palaces['命']?.di
-    || '子';
+    || '子'
+  );
 
   // === 身宮：根據身宮地支找對應的本命宮位 ===
   // 關鍵修復：原本用 astrolabe.bodyPalaceName（此欄位不存在，永遠 fallback 到 '疾厄'）
   // 正確做法：用 astrolabe.earthlyBranchOfBodyPalace 取得身宮所在的地支
   //          再從 astrolabe.palaces 找該地支對應的宮位，讀取其本命宮位名稱
   // 紫微斗數身宮鐵律：身宮只會落在命、遷移、財帛、事業、夫妻、福德六宮之一
-  const shenGongDi = astrolabe.earthlyBranchOfBodyPalace || '';
-  const shenPalace = shenGongDi
-    ? astrolabe.palaces.find(p => p.earthlyBranch === shenGongDi)
+  const rawShenGongDi = astrolabe.earthlyBranchOfBodyPalace || '';
+  const shenGongDi = normalizeDiZhi(rawShenGongDi);
+  const shenPalace = rawShenGongDi
+    ? astrolabe.palaces.find(p => normalizeDiZhi(p.earthlyBranch) === shenGongDi)
     : null;
   // 將 iztro 宮位名（如「官祿」、「僕役」、「命宮」）對映回內部名稱
   const shenPalaceName = shenPalace
@@ -269,7 +285,7 @@ function castZiwei(birthYear, birthMonth, birthDay, birthHour, gender = 'male') 
   const decadalPalaceInternalName = decadalPalace
     ? (PALACE_NAME_MAP[decadalPalace.name] || decadalPalace.name)
     : '—';
-  const decadalPalaceBranch = decadalPalace?.earthlyBranch || currentDecadal?.earthlyBranch || '';
+  const decadalPalaceBranch = normalizeDiZhi(decadalPalace?.earthlyBranch || currentDecadal?.earthlyBranch || '');
 
   // 從該宮位的 decadal.range 取得準確年齡範圍
   const decadalRange = decadalPalace?.decadal?.range;
@@ -308,7 +324,7 @@ function castZiwei(birthYear, birthMonth, birthDay, birthHour, gender = 'male') 
     currentDecadal: currentDecadal ? {
       index: decadalIndex,
       heavenlyStem: currentDecadal.heavenlyStem || '',
-      earthlyBranch: currentDecadal.earthlyBranch || '',
+      earthlyBranch: normalizeDiZhi(currentDecadal.earthlyBranch || ''),
       palaceName: decadalPalaceInternalName,   // 當前大限的本命宮位名（內部名）
       palaceBranch: decadalPalaceBranch,        // 當前大限的地支
       palaceNames: decadalPalaceNames,
@@ -432,6 +448,7 @@ export {
   generateReading,
   getCrossReading,
   normalizeGender,
+  normalizeDiZhi,
   STAR_TRAITS,
   STAR_MEANINGS,
   PALACES,
