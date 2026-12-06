@@ -597,4 +597,29 @@ describe('零錯誤守門', () => {
 
     expect(errors).toHaveLength(0);
   });
+
+  it('全站鎖定鎏金：即使切換為廉貞（紅）或武曲（灰）且觸發 syncApplied，--accent 仍維持品牌鎏金且無紅色覆寫', async () => {
+    const css = readFileSync(`${ROOT}css/style.css`, 'utf8');
+    // [data-persona-theme=...] 不得覆寫 --accent
+    const themeLines = css.split('\n').filter(l => l.trim().startsWith('[data-persona-theme='));
+    expect(themeLines.length).toBeGreaterThanOrEqual(14);
+    for (const line of themeLines) {
+      expect(line).not.toContain('--accent:');
+      expect(line).toContain('--persona-accent:');
+    }
+
+    // 執行期實測：先設成舊的紅色覆寫，模擬「廉貞 → 同步為武曲」
+    document.documentElement.style.setProperty('--accent', '#c95454');
+    seedComputerData();
+    const Persona = await import('../js/persona.js');
+    Persona.initPersonaSystem();
+
+    // 模擬 syncApplied 後應清除舊 --accent 覆寫並更新 data-persona-theme 為 wqx
+    document.documentElement.style.setProperty('--accent', '#c95454');
+    window.dispatchEvent(new CustomEvent('syncApplied'));
+
+    expect(document.body.getAttribute('data-persona-theme')).toBe('wqx');
+    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('');
+    expect(errors).toHaveLength(0);
+  });
 });

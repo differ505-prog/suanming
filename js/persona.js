@@ -68,6 +68,14 @@ function bindEvents() {
   elements.stepPrev?.addEventListener('click', handleStepPrev);
   elements.saveBtn?.addEventListener('click', handleSaveNewPersona);
 
+  // v4.8.2：跨裝置同步完成後即時更新人物標記與主題屬性（修復舊星曜顏色殘留）
+  window.addEventListener('syncApplied', () => {
+    loadCurrentPersona();
+    if (elements.panel && !elements.panel.classList.contains('hidden')) {
+      renderPersonaList();
+    }
+  });
+
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
 
@@ -196,6 +204,11 @@ function applyPersonaTheme(profileId) {
   const profile = Storage.getProfiles().find(p => p.id === profileId);
   if (!profile) return;
 
+  const fallbackStar = (profile.id === 'p_self' || profile.isDefault)
+    ? Storage.getUserBirthData()?.mingStar
+    : null;
+  const effectiveStar = profile.mingStar || fallbackStar || null;
+
   const themeMap = {
     '紫微': 'zrw', '天機': 'tjj', '太陽': 'tyy', '武曲': 'wqx',
     '天同': 'ttd', '廉貞': 'lzh', '天府': 'tfs', '太陰': 'tyyin',
@@ -204,15 +217,22 @@ function applyPersonaTheme(profileId) {
     '天相': 'txx', '天梁': 'tlx'
   };
 
-  const themeId = themeMap[profile.mingStar] || 'default';
+  const themeId = themeMap[effectiveStar] || 'default';
   document.body.removeAttribute('data-persona-theme');
   document.body.setAttribute('data-persona-theme', themeId);
 
-  if (profile.colorDNA?.primary) {
-    const root = document.documentElement;
-    root.style.setProperty('--accent', profile.colorDNA.primary);
-    root.style.setProperty('--accent-alpha', hexToRgba(profile.colorDNA.primary, 0.15));
-    root.style.setProperty('--accent-glow', hexToRgba(profile.colorDNA.primary, 0.3));
+  // 全站鎖定品牌鎏金（#c9a84c）：清除任何舊版本遺留的 --accent 覆寫，
+  // 主星專屬色僅供 --persona-accent 參考，絕不把整顆主按鈕改成灰階或赤紅。
+  const root = document.documentElement;
+  root.style.removeProperty('--accent');
+  root.style.removeProperty('--accent-alpha');
+  root.style.removeProperty('--accent-glow');
+
+  const starColor = profile.colorDNA?.primary || Storage.getDefaultColorDNA(effectiveStar).primary;
+  if (starColor) {
+    root.style.setProperty('--persona-accent', starColor);
+  } else {
+    root.style.removeProperty('--persona-accent');
   }
 }
 
