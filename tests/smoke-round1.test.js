@@ -169,7 +169,7 @@ describe('L3｜資料清除與儀表板', () => {
     const src = readFileSync(`${ROOT}js/app.js`, 'utf8');
     expect(src).toContain('data-empty-action="liuyao"');
     expect(src).toContain('data-empty-action="meihua"');
-    expect(src).toContain('搖銅錢六爻');
+    expect(src).toContain('文王六爻卦');
     expect(src).toContain('梅花快占');
   });
 

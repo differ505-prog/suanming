@@ -2016,7 +2016,7 @@ function loadDashboard() {
           <div class="empty-state-title">尚無問事記錄</div>
           <div class="empty-state-desc">起的第一卦會自動存進這裡，成為你回看決策的足跡。</div>
           <div class="empty-state-actions">
-            <button type="button" class="btn-primary" data-empty-action="liuyao">${icon('sparkles', 15)} 搖銅錢六爻</button>
+            <button type="button" class="btn-primary" data-empty-action="liuyao">${icon('sparkles', 15)} 文王六爻卦</button>
             <button type="button" class="btn-secondary" data-empty-action="meihua">${icon('zap', 15)} 梅花快占</button>
           </div>
         </div>

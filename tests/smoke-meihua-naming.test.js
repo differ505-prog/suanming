@@ -8,7 +8,7 @@
  *
  * 護欄（不可破壞既有相容性）：
  *  - 必須保留 `data-mode="decision"` 與 `data-panel="decision"`
- *  - 首屏快占條按鈕文字須維持「搖銅錢六爻」「梅花快占」「查紫微盤」
+ *  - 首屏快占條按鈕文字為「文王六爻卦」「梅花快占」「查紫微盤」
  *  - 全站不得出現 < 0.75rem（12px）字級
  */
 import { readFileSync } from 'fs';
@@ -61,21 +61,24 @@ const cleanCss = css.replace(/\/\*[\s\S]*?\*\//g, '');
 
 // ===== MH1｜梅花易數全站正名 =====
 describe('MH1｜梅花易數全站正名', () => {
-  it('導覽列分頁顯示「梅花」，且保留 data-mode="decision" 相容', () => {
+  it('導覽列分頁顯示「梅花快占」與「文王六爻」，且保留 data-mode 相容', () => {
     const btn = window.document.querySelector('.nav-btn[data-mode="decision"]');
     expect(btn, '找不到 data-mode="decision" 導覽按鈕').toBeTruthy();
-    expect(btn.querySelector('span').textContent.trim()).toBe('梅花');
+    expect(btn.querySelector('span').textContent.trim()).toBe('梅花快占');
     expect(btn.getAttribute('role')).toBe('tab');
     // 相容性：data-mode 必須仍為 decision
     expect(btn.dataset.mode).toBe('decision');
+
+    const lyBtn = window.document.querySelector('.nav-btn[data-mode="liuyao"]');
+    expect(lyBtn.querySelector('span').textContent.trim()).toBe('文王六爻');
   });
 
-  it('面板標題為「梅花易數 · 快速起卦」，朱砂方印為「梅」', () => {
+  it('面板標題為「梅花快占 · 梅花易數」，朱砂方印為「梅」', () => {
     const panel = window.document.querySelector('[data-panel="decision"]');
     expect(panel, '找不到 data-panel="decision" 面板').toBeTruthy();
 
     const title = panel.querySelector('.input-title');
-    expect(title.textContent.trim()).toBe('梅花易數 · 快速起卦');
+    expect(title.textContent.trim()).toBe('梅花快占 · 梅花易數');
 
     const seal = panel.querySelector('.seal-mark');
     expect(seal, '找不到梅花朱砂方印').toBeTruthy();
@@ -83,13 +86,13 @@ describe('MH1｜梅花易數全站正名', () => {
     expect(seal.getAttribute('aria-hidden')).toBe('true');
   });
 
-  it('結果區標題為「梅花卦象結果」，佔位引導為梅花易數一句話', () => {
+  it('結果區標題為「梅花快占結果」，佔位引導為梅花易數一句話', () => {
     const panel = window.document.querySelector('[data-panel="decision"]');
     const resultArea = panel.querySelector('#result-area');
     expect(resultArea, '找不到 #result-area').toBeTruthy();
 
     const title = resultArea.parentElement.querySelector('.input-title');
-    expect(title.textContent.trim()).toBe('梅花卦象結果');
+    expect(title.textContent.trim()).toBe('梅花快占結果');
 
     const placeholder = resultArea.querySelector('.placeholder');
     expect(placeholder, '找不到結果區佔位引導').toBeTruthy();
@@ -97,11 +100,12 @@ describe('MH1｜梅花易數全站正名', () => {
     expect(placeholder.textContent).toContain('靜心起卦');
   });
 
-  it('快捷鍵提示為「D 梅花」', () => {
+  it('快捷鍵提示為「D 梅花快占」「L 文王六爻」', () => {
     const hint = window.document.querySelector('.keyboard-hint');
     expect(hint, '找不到 .keyboard-hint').toBeTruthy();
     expect(hint.textContent).toContain('D');
-    expect(hint.textContent).toContain('梅花');
+    expect(hint.textContent).toContain('梅花快占');
+    expect(hint.textContent).toContain('文王六爻');
     expect(hint.textContent, '快捷鍵提示不應殘留「決策」舊稱').not.toContain('決策');
   });
 
@@ -118,22 +122,22 @@ describe('MH1｜梅花易數全站正名', () => {
     expect(html).toContain('data-panel="decision"');
   });
 
-  it('相容性護欄：首屏快占條按鈕文字維持原樣', () => {
+  it('首屏快占條按鈕為「文王六爻卦」「梅花快占」「查紫微盤」', () => {
     const section = window.document.querySelector('.today-quick-section');
     expect(section, '找不到 .today-quick-section').toBeTruthy();
     const buttons = [...section.querySelectorAll('.today-quick-actions button')].map(b => b.textContent.trim());
-    expect(buttons).toEqual(['搖銅錢六爻', '梅花快占', '查紫微盤']);
+    expect(buttons).toEqual(['文王六爻卦', '梅花快占', '查紫微盤']);
   });
 });
 
 // ===== MH2｜雙卜法差異引導 + #meihua 直達 =====
 describe('MH2｜雙卜法差異引導與 #meihua 網址直達', () => {
-  it('首屏快占條含一句話「梅花 vs 六爻」選用對照', () => {
+  it('首屏快占條含一句話「梅花快占 vs 文王六爻卦」選用對照', () => {
     const hint = window.document.querySelector('.today-quick-hint');
     expect(hint, '找不到 .today-quick-hint').toBeTruthy();
     const text = hint.textContent;
     expect(text, '應提到梅花快占').toContain('梅花快占');
-    expect(text, '應提到搖銅錢六爻').toContain('搖銅錢六爻');
+    expect(text, '應提到文王六爻卦').toContain('文王六爻卦');
     expect(text, '應說明快速看方向').toContain('方向');
     expect(text, '應說明深看局勢與用神').toContain('用神');
   });
@@ -148,9 +152,9 @@ describe('MH2｜雙卜法差異引導與 #meihua 網址直達', () => {
     expect(text).toContain('體用');
     expect(text).toContain('不需搖錢');
 
-    // 位置：.mh-intro 必須在 .input-title（梅花易數 · 快速起卦）之後
+    // 位置：.mh-intro 必須在 .input-title（梅花快占 · 梅花易數）之後
     const htmlPanel = html.slice(html.indexOf('data-panel="decision"'));
-    const titleIdx = htmlPanel.indexOf('梅花易數 · 快速起卦');
+    const titleIdx = htmlPanel.indexOf('梅花快占 · 梅花易數');
     const introIdx = htmlPanel.indexOf('class="mh-intro"');
     expect(titleIdx, '找不到梅花面板標題').toBeGreaterThan(-1);
     expect(introIdx, '找不到 .mh-intro').toBeGreaterThan(-1);

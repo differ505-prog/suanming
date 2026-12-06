@@ -230,11 +230,11 @@ describe('LF3｜首屏快占條與跨 App 直達 AI', () => {
     expect(block).toContain('switchToLiuYao()');
     expect(block).toContain('switchToDecision()');
     expect(block).toContain('switchToChart()');
-    expect(block).toContain('搖銅錢六爻');
+    expect(block).toContain('文王六爻卦');
     expect(block).toContain('梅花快占');
     expect(block).toContain('查紫微盤');
     // 主按鈕語意：六爻為 btn-primary
-    expect(block).toMatch(/class="btn-primary"[^>]*>\s*搖銅錢六爻/);
+    expect(block).toMatch(/class="btn-primary"[^>]*>\s*文王六爻卦/);
   });
 
   it('梅花與六爻的 .ai-prompt-section 皆有 .ai-quick-links 兩枚直達按鈕', () => {

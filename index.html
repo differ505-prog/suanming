@@ -172,8 +172,8 @@
     <!-- 導航 -->
     <nav class="nav" role="tablist" aria-label="主要功能">
       <button class="nav-btn active" data-mode="today" role="tab" aria-selected="true"><svg class="ui-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg><span>今日</span></button>
-      <button class="nav-btn" data-mode="decision" role="tab" aria-selected="false"><svg class="ui-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"/><circle cx="12" cy="12" r="10"/></svg><span>梅花</span></button>
-      <button class="nav-btn" data-mode="liuyao" role="tab" aria-selected="false"><svg class="ui-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m2 12 8.58 3.91a2 2 0 0 0 1.66 0L21 12"/><path d="m2 17 8.58 3.91a2 2 0 0 0 1.66 0L21 17"/></svg><span>六爻</span></button>
+      <button class="nav-btn" data-mode="decision" role="tab" aria-selected="false"><svg class="ui-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"/><circle cx="12" cy="12" r="10"/></svg><span>梅花快占</span></button>
+      <button class="nav-btn" data-mode="liuyao" role="tab" aria-selected="false"><svg class="ui-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m2 12 8.58 3.91a2 2 0 0 0 1.66 0L21 12"/><path d="m2 17 8.58 3.91a2 2 0 0 0 1.66 0L21 17"/></svg><span>文王六爻</span></button>
       <button class="nav-btn" data-mode="chart" role="tab" aria-selected="false"><svg class="ui-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M20.341 6.424A10 10 0 0 1 10.227 21.84"/><path d="M3.659 17.576A10 10 0 0 1 13.773 2.16"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="19" r="2"/></svg><span>命盤</span></button>
       <button class="nav-btn" data-mode="dashboard" role="tab" aria-selected="false"><svg class="ui-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg><span>紀錄</span></button>
     </nav>
@@ -183,9 +183,9 @@
       <!-- 首屏快占條：置頂，讓用戶從根網址 1 點即開始卜卦 -->
       <div class="input-section today-quick-section">
         <div class="input-title" style="margin-bottom:4px">遇事不決・靜心起卦</div>
-        <div class="today-quick-hint">3 秒快看方向選「梅花快占」；想深看局勢與用神選「搖銅錢六爻」・免註冊即用</div>
+        <div class="today-quick-hint">3 秒快看方向選「梅花快占」；想深看局勢與用神選「文王六爻卦」・免註冊即用</div>
         <div class="today-quick-actions" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
-          <button type="button" class="btn-primary" onclick="switchToLiuYao()">搖銅錢六爻</button>
+          <button type="button" class="btn-primary" onclick="switchToLiuYao()">文王六爻卦</button>
           <button type="button" class="btn-secondary" onclick="switchToDecision()">梅花快占</button>
           <button type="button" class="btn-secondary" onclick="switchToChart()">查紫微盤</button>
         </div>
@@ -205,7 +205,7 @@
       <form id="decision-form">
         <div class="input-section">
         <span class="seal-mark" aria-hidden="true">梅</span>
-        <div class="input-title">梅花易數 · 快速起卦</div>
+        <div class="input-title">梅花快占 · 梅花易數</div>
 
         <p class="mh-intro">
           適合臨時起念、3 秒快看直覺與大方向。依邵雍梅花易數算體用五行生剋，不需搖錢，輕點即成卦。
@@ -301,7 +301,7 @@
       </form>
 
       <div class="input-section">
-        <div class="input-title">梅花卦象結果</div>
+        <div class="input-title">梅花快占結果</div>
         <div id="result-area">
           <div class="placeholder">點「靜心起卦」立即以梅花易數排卦，3 秒看方向與體用生剋</div>
         </div>
@@ -312,7 +312,7 @@
     <div class="panel hidden" data-panel="liuyao">
       <div class="input-section">
         <span class="seal-mark" aria-hidden="true">爻</span>
-        <div class="input-title">周易六爻 · 銅錢起卦</div>
+        <div class="input-title">文王六爻卦 · 銅錢起卦</div>
 
         <p class="ly-intro">
           適合重要抉擇、深看局勢細節與用神旺衰。心中默念你要問的事，擲出三枚古銅錢由下而上六次成卦。
@@ -499,7 +499,7 @@
       </div>
 
       <div class="input-section">
-        <div class="input-title">六爻排盤結果</div>
+        <div class="input-title">文王六爻卦結果</div>
         <div id="ly-result-area">
           <div class="placeholder">搖滿六爻後，納甲、六親、世應、旬空與用神會顯示在此</div>
         </div>
@@ -597,8 +597,8 @@
     <!-- 快捷鍵提示 -->
     <div class="keyboard-hint">
       <kbd>T</kbd> 今日 &nbsp;
-      <kbd>D</kbd> 梅花 &nbsp;
-      <kbd>L</kbd> 六爻 &nbsp;
+      <kbd>D</kbd> 梅花快占 &nbsp;
+      <kbd>L</kbd> 文王六爻 &nbsp;
       <kbd>M</kbd> 命盤 &nbsp;
       <kbd>S</kbd> 紀錄
     </div>
