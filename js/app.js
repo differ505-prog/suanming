@@ -104,11 +104,15 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // 支援網址 #hash 直達分頁（例：https://suanming-rho.vercel.app/#liuyao 適合 IG 限動連結）
+  // HASH_ALIASES：對外友善別名 → 內部 panel mode
+  //   meihua → decision（梅花易數面板，同時保留 #decision 相容）
   const VALID_MODES = ['today', 'decision', 'liuyao', 'chart', 'dashboard'];
+  const HASH_ALIASES = { meihua: 'decision' };
   const applyHashMode = () => {
-    const hash = window.location.hash.replace('#', '').trim();
-    if (VALID_MODES.includes(hash) && hash !== currentMode) {
-      switchMode(hash);
+    const raw = window.location.hash.replace('#', '').trim().toLowerCase();
+    const target = HASH_ALIASES[raw] || raw;
+    if (VALID_MODES.includes(target) && target !== currentMode) {
+      switchMode(target);
     }
   };
   applyHashMode();

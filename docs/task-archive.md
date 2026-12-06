@@ -41,3 +41,10 @@
 - [x] **LF3｜首屏「3 秒直達起卦」置頂＋跨 App 一鍵直達 AI**：首頁今日面板頂部置入 `.today-quick-section` 快占條；新增 `js/ai-quick-link.js`，梅花與六爻結果區皆提供「複製並開 ChatGPT / Gemini ↗」一步直達按鈕。
 - [x] **LF4｜六爻按鈕層級聚焦、樣式統一與回歸測試**：雙主視覺並列「搖一爻」與「一鍵連搖六次 · 約 1 秒」，重置退為 `.btn-ghost .ly-reset-btn`；補齊快選晶片與折疊框樣式（手機 44px 熱區、全站 `>= 12px`）；新增 `tests/smoke-low-friction.test.js`。
 - [x] **LF-R2｜消除六爻匯出過期閉包＋行動瀏覽器彈窗攔截降級提示**：六爻匯出與直開 AI 改以 `getLiveQuestion()` 即時讀取 `#ly-question`；兩引擎依 `openExternalAi(url)` 回傳值在 Safari／行動瀏覽器阻擋彈窗時顯示降級引導 Toast；全專案 **8 files / 328 tests 全數通過**。
+
+
+## v4.4 方案 A：梅花易數正名＋雙卜法差異引導驗收（Round 2 達標：9.5 / 10.0）
+
+- [x] **MH1｜梅花易數全站正名**：導覽列 `決策 → 梅花`（保留 `data-mode="decision"` 相容）、朱砂方印 `占 → 梅`（曆/梅/爻/命一眼對應）、面板標題 `梅花易數 · 快速起卦`、結果標題 `梅花卦象結果`、佔位引導與快捷鍵 `D 梅花` 全數對齊。
+- [x] **MH2｜雙卜法一句話差異引導＋`/#meihua` 直達路由**：首屏快占條與 `.mh-intro` / `.ly-intro` 清晰對照「梅花＝3 秒快看直覺方向」與「六爻＝銅錢深看局勢與用神旺衰」；`js/app.js` 新增 `HASH_ALIASES = { meihua: 'decision' }`，同時相容 `/#meihua` 與 `/#decision`。
+- [x] **MH3｜樣式一致化與回歸測試**：`.mh-intro` 與 `.ly-intro` 共用設計系統樣式，順帶將 `.ai-prompt-fallback-text` 與 `.ai-prompt-preview-text` 升至 `0.75rem`（12px）；新增 `tests/smoke-meihua-naming.test.js`（20 項，含 JSDOM `#meihua` 直達實測），全專案 **9 files / 348 tests 全數通過**。

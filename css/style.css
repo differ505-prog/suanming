@@ -2222,7 +2222,9 @@ body { transition: background-color 0.4s ease; }
 /* ============================================================
    六爻面板（周易六爻 · 銅錢起卦）
    ============================================================ */
-.ly-intro {
+/* 雙卜法面板介紹卡（梅花／六爻）共用同一組樣式，確保視覺一致 */
+.ly-intro,
+.mh-intro {
   font-size: 0.8125rem;
   color: var(--text-muted);
   line-height: 1.75;
@@ -2768,7 +2770,7 @@ body { transition: background-color 0.4s ease; }
   border-radius: 6px;
   color: var(--text-muted);
   font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   line-height: 1.7;
   padding: 10px;
   resize: vertical;
@@ -3047,7 +3049,7 @@ body { transition: background-color 0.4s ease; }
   border-radius: 6px;
   color: var(--text-muted);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   line-height: 1.7;
   padding: 10px;
   resize: vertical;
