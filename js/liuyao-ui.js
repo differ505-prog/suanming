@@ -8,25 +8,8 @@ import { castLiuYao, castCoin, rollCoins } from './liuyao.js';
 import { buildLiuYaoPrompt } from './prompt.js';
 import { renderYaoSvg, renderHexagramSvg, getHexagramUnicode } from './hexagram-svg.js';
 import { icon } from './icons.js';
-import { toast, showShareCardModal, copyToClipboard } from './ui.js';
-
-/**
- * 取得對外顯示的站台識別字串
- * 優先使用 runtime location.host（部署至任何網域皆自動正確），
- * 退化時才用相對路徑，**絕不硬編碼任何特定網域**。
- * @returns {string}
- */
-function getDisplayHost() {
-  try {
-    const host = (typeof window !== 'undefined' && window.location && window.location.host) || '';
-    if (host && host !== 'localhost' && host !== '127.0.0.1' && !host.startsWith('localhost:')) {
-      return host;
-    }
-  } catch {
-    /* 忽略 */
-  }
-  return '玄機決策所';
-}
+import { toast, copyToClipboard } from './ui.js';
+import { renderAndShowStoryCard, escapeCardHtml } from './share-card.js';
 import {
   getAiTargetUrl,
   getAiTargetLabel,
@@ -1017,7 +1000,7 @@ function showPromptFallback(prompt) {
 }
 
 /**
- * 六爻圖卡產生
+ * 文王六爻卦 9:16 IG 限動圖卡繪製（1080 × 1920）
  */
 async function handleLiuYaoShare(result) {
   // Loading 鎖：避免使用者連點造成重複生成
@@ -1048,59 +1031,54 @@ async function doLiuYaoShare(result) {
   const h = result.hexagram;
   const useGod = result.useGod;
   const mainLines = (result.yaoList || []).map(l => !!l.yang);
-  const hexSvg = mainLines.length === 6
+  const mainSvg = mainLines.length === 6
     ? renderHexagramSvg(mainLines, { movingLines: result.movingLines || [], width: 150, height: 176 })
     : '';
-
-  const card = document.createElement('div');
-  card.style.cssText = `
-    width: 1080px; height: 1350px;
-    background: #0a0908;
-    border: 2px solid #2a2825;
-    outline: 2px solid rgba(201,168,76,0.28);
-    outline-offset: -32px;
-    display: flex; flex-direction: column;
-    align-items: center; justify-content: center;
-    padding: 88px;
-    font-family: 'LXGW WenKai TC', 'Noto Serif TC', 'Songti SC', serif;
-    position: fixed; left: 0; top: 0; z-index: -1;
-    box-sizing: border-box; pointer-events: none;
-  `;
-  card.innerHTML = `
-    <div style="position:absolute;top:64px;right:64px;width:54px;height:54px;border:2.5px solid #b83b3b;color:#b83b3b;display:flex;align-items:center;justify-content:center;font-size:22px;font-family:'Noto Serif TC',serif;border-radius:4px;letter-spacing:2px;">玄機</div>
-    <div style="font-size:32px;color:#c9a84c80;letter-spacing:8px;margin-bottom:24px">周易六爻</div>
-    ${hexSvg ? `<div style="margin-bottom:24px">${hexSvg}</div>` : ''}
-    <div style="font-size:104px;font-weight:bold;color:#c9a84c;margin-bottom:12px;letter-spacing:0.08em">${h.name}</div>
-    <div style="font-size:34px;color:#9c968c;margin-bottom:36px">${h.palace}宮${h.element} · ${h.type}卦 · 世${h.shi}應${h.ying}</div>
-    <div style="width:560px;height:1.5px;background:#2a2825;margin-bottom:36px"></div>
-    <div style="font-size:40px;color:#f0ede6;line-height:1.9;text-align:center;max-width:880px;margin-bottom:28px">
-      ${useGod ? `用神 ${useGod.relative}（${useGod.stem}${useGod.branch}）${useGod.strength.level}` : '六爻皆靜'}
-    </div>
-    <div style="font-size:30px;color:#9c968c;line-height:1.9;text-align:center;max-width:860px;margin-bottom:48px">
-      ${result.summary[result.summary.length - 1]?.text || ''}
-    </div>
-    <div style="font-size:26px;color:#c9a84c80;letter-spacing:6px">玄機決策所 · 周易六爻</div>
-    <div style="font-size:22px;color:#736d64;margin-top:10px">${getDisplayHost()}</div>
-  `;
-  document.body.appendChild(card);
-
-  try {
-    const { domToPng } = await import('modern-screenshot');
-    const dataUrl = await domToPng(card, {
-      backgroundColor: '#0a0908',
-      scale: 2,
-      width: 1080,
-      height: 1350
-    });
-    const filename = `${h.name}六爻_${Date.now()}.png`;
-    showShareCardModal(dataUrl, filename);
-    toast('圖卡已生成，手機可長按儲存或轉發限動', 'success');
-  } catch (err) {
-    console.error('六爻圖卡生成失敗:', err);
-    toast('圖卡生成失敗，請稍後再試', 'error');
-  } finally {
-    card.remove();
+  let visualBlock = mainSvg;
+  if (result.changedHexagram && mainLines.length === 6) {
+    const changedLines = result.yaoList.map(l => (l.moving ? !l.yang : !!l.yang));
+    const changedSvg = renderHexagramSvg(changedLines, { width: 150, height: 176 });
+    visualBlock = `
+      <div style="display:flex;align-items:center;justify-content:center;gap:40px;">
+        <div style="display:flex;flex-direction:column;align-items:center;gap:14px;">
+          ${mainSvg}
+          <div style="font-size:24px;color:#9c968c;">本卦・${escapeCardHtml(h.name)}</div>
+        </div>
+        <div style="font-size:44px;color:#c9a84c;">→</div>
+        <div style="display:flex;flex-direction:column;align-items:center;gap:14px;">
+          ${changedSvg}
+          <div style="font-size:24px;color:#c9a84c;">變卦・${escapeCardHtml(result.changedHexagram.name)}</div>
+        </div>
+      </div>
+    `;
   }
+
+  const question = document.getElementById('ly-question')?.value?.trim() || '';
+  const adviceText = result.summary?.[result.summary.length - 1]?.text || '';
+  const useGodLine = useGod
+    ? `用神 ${useGod.relative}（${useGod.stem}${useGod.branch}）· ${useGod.strength.level}${useGod.isHidden ? '（伏神）' : ''}`
+    : '六爻皆靜 · 以世爻為要';
+
+  const bodyHtml = `
+    ${question ? `<div style="font-size:30px;color:#9c968c;max-width:840px;margin-bottom:36px;line-height:1.6;">問：「${escapeCardHtml(question)}」</div>` : ''}
+    ${visualBlock ? `<div style="margin-bottom:36px">${visualBlock}</div>` : ''}
+    <div style="font-size:96px;font-weight:bold;color:#c9a84c;margin-bottom:12px;letter-spacing:0.08em">${escapeCardHtml(h.name)}</div>
+    <div style="font-size:32px;color:#9c968c;margin-bottom:40px">${escapeCardHtml(h.palace)}宮${escapeCardHtml(h.element)} · ${escapeCardHtml(h.type)}卦 · 世${h.shi}應${h.ying}</div>
+    <div style="width:520px;height:1.5px;background:#2a2825;margin-bottom:40px"></div>
+    <div style="font-size:36px;color:#f0ede6;padding:14px 36px;border:1.5px solid rgba(201,168,76,0.35);border-radius:999px;margin-bottom:36px;">
+      ${escapeCardHtml(useGodLine)}
+    </div>
+    <div style="font-size:32px;color:#9c968c;line-height:1.85;max-width:860px;">
+      ${escapeCardHtml(adviceText)}
+    </div>
+  `;
+
+  await renderAndShowStoryCard({
+    eyebrow: '文王六爻卦 · 銅錢起卦',
+    bodyHtml,
+    footerLabel: '玄機決策所 · 文王六爻卦',
+    filename: `${h.name}六爻_限動_${Date.now()}.png`
+  });
 }
 
 /**

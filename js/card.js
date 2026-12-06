@@ -354,5 +354,6 @@ export {
   checkIn,
   hasCheckedIn,
   getCheckInStreak,
-  getPersonaSeed
+  getPersonaSeed,
+  getActiveMingStar
 };

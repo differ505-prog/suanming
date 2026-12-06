@@ -6,7 +6,7 @@
 import { divinate, getAuspicious, getTodayLunarInfo } from './meihua.js';
 import { castZiwei, generateReading, getCrossReading, STAR_TRAITS, PALACE_NAME_MAP } from './ziwei.js';
 import { getSaying } from './sayings.js';
-import { getCurrentCard, drawRandomCard, saveTodayCard, getTodayCard } from './card.js';
+import { getCurrentCard, drawRandomCard, saveTodayCard, getTodayCard, getActiveMingStar } from './card.js';
 import { ARCHETYPES } from './archetypes.js';
 import {
   addRecord, getStats, getRecords, clearAll, exportJSON, importJSON,
@@ -35,12 +35,14 @@ import { initLiuYaoMode } from './liuyao-ui.js';
 import { drawSanFangOverlay, bindPalaceClickForSanFang } from './chart-overlay.js';
 import { buildPrompt, buildZiweiPrompt } from './prompt.js';
 import { renderYaoSvg, renderHexagramSvg, getHexagramUnicode } from './hexagram-svg.js';
+import { renderAndShowStoryCard, escapeCardHtml } from './share-card.js';
 import { icon } from './icons.js';
 import { animatePanelEnter } from './animations.js';
 
 // ===== 全域狀態 =====
 let currentMode = 'today';
 let currentResult = null;
+let latestEnergySnapshot = null; // 今日能量卡快照（供 9:16 限動圖卡使用，不與占卜結果互覆）
 let userBirthData = null; // 命宮主星資料
 let birthData = null; // 當前命盤輸入資料
 
@@ -280,14 +282,18 @@ function initTodayMode() {
   const cardArea = document.getElementById('card-area');
   if (!cardArea) return;
 
-  // 點擊刷新
+  // 點擊刷新與產生限動圖卡
   cardArea.addEventListener('click', (e) => {
-    if (e.target.closest('.refresh-btn') || e.target.id === 'card-refresh') {
+    if (e.target.closest('.refresh-btn') && e.target.id === 'card-refresh') {
       const card = drawRandomCard(currentResult?.card?.id);
       showCard(card);
       saveTodayCard(card);
       addRecord({ mode: '每日能量卡', card: card.title });
       track('card_draw', { cardId: card.id, period: card.period });
+      return;
+    }
+    if (e.target.closest('#card-share-btn')) {
+      generateEnergyShareCard();
     }
   });
 }
@@ -331,11 +337,64 @@ function showCard(card) {
       <div class="card-title">${card.title}</div>
       <div class="card-text">${card.text}</div>
       <div class="card-action">${card.action ? '↳ ' + card.action : ''}</div>
-      <button class="refresh-btn" id="card-refresh">↺ 換一張</button>
+      <div class="energy-card-actions">
+        <button class="refresh-btn" id="card-refresh">↺ 換一張</button>
+        <button type="button" class="refresh-btn energy-share-btn" id="card-share-btn">${icon('image', 14)} 限動圖卡</button>
+      </div>
     </div>
     ${lunarHTML}
   `;
   currentResult = { card };
+  latestEnergySnapshot = { card, vibe, mingStar: getActiveMingStar() };
+}
+
+/**
+ * 產生「今日能量卡」專屬 9:16 IG 限動圖卡（1080 × 1920）
+ */
+async function generateEnergyShareCard() {
+  const snap = latestEnergySnapshot;
+  if (!snap?.card) {
+    toast('請先抽取今日能量卡', 'warn');
+    return;
+  }
+
+  const shareBtn = document.getElementById('card-share-btn');
+  const { card, vibe, mingStar } = snap;
+  const starBadge = mingStar
+    ? `<div style="display:inline-flex;align-items:center;gap:12px;padding:12px 28px;border:1.5px solid rgba(201,168,76,0.45);border-radius:999px;font-size:28px;color:#c9a84c;letter-spacing:4px;margin-bottom:36px;">✦ ${escapeCardHtml(mingStar)}坐命</div>`
+    : '';
+  const colorChip = vibe?.color
+    ? `
+      <div style="display:inline-flex;align-items:center;gap:18px;padding:16px 32px;background:#141311;border:1.5px solid #2a2825;border-radius:999px;margin-bottom:44px;">
+        <span style="width:24px;height:24px;border-radius:50%;background:${escapeCardHtml(vibe.color.hex || '#c9a84c')};display:inline-block;"></span>
+        <span style="font-size:28px;color:#f0ede6;">幸運色：${escapeCardHtml(vibe.color.name)}</span>
+        <span style="font-size:26px;color:#c9a84c;">・${escapeCardHtml(vibe.energy || '')}</span>
+      </div>
+    `
+    : '';
+  const dailyTipHtml = vibe?.personalized && vibe?.dailyTip
+    ? `<div style="font-size:28px;color:#c9a84c;line-height:1.75;max-width:820px;margin-top:34px;padding:18px 28px;border:1px solid rgba(201,168,76,0.28);border-radius:16px;background:rgba(201,168,76,0.06);">${escapeCardHtml(vibe.dailyTip)}</div>`
+    : '';
+
+  const bodyHtml = `
+    ${starBadge}
+    ${colorChip}
+    <div style="font-size:30px;color:#9c968c;letter-spacing:8px;margin-bottom:18px">${escapeCardHtml(card.period || '')}</div>
+    <div style="font-size:92px;font-weight:bold;color:#c9a84c;margin-bottom:36px;letter-spacing:0.08em;line-height:1.2;">${escapeCardHtml(card.title)}</div>
+    <div style="width:520px;height:1.5px;background:#2a2825;margin-bottom:44px"></div>
+    <div style="font-size:40px;color:#f0ede6;line-height:1.9;max-width:860px;margin-bottom:36px">${escapeCardHtml(card.text)}</div>
+    ${card.action ? `<div style="font-size:32px;color:#9c968c;line-height:1.7;max-width:820px">↳ ${escapeCardHtml(card.action)}</div>` : ''}
+    ${dailyTipHtml}
+  `;
+
+  await renderAndShowStoryCard({
+    shareBtn,
+    eyebrow: '今日能量指引',
+    bodyHtml,
+    footerLabel: mingStar ? `玄機決策所 · ${mingStar}星專屬` : '玄機決策所 · 今日能量卡',
+    filename: `今日能量卡_${Date.now()}.png`,
+    onSuccess: () => track('card_download', { mode: 'energy_card', cardId: card.id })
+  });
 }
 
 /**
@@ -1438,70 +1497,39 @@ window.generateShareCard = async function() {
 };
 
 /**
- * 梅花易數圖卡繪製實作
+ * 梅花快占 9:16 IG 限動圖卡繪製實作（1080 × 1920）
  */
 async function doGenerateShareCard() {
   const hexName = escapeHtml(currentResult.hexagram.name || '卦');
   const mainLines = (currentResult.hexagram.bits || '').split('').map(c => c === '1');
   const hexSvg = mainLines.length === 6
-    ? renderHexagramSvg(mainLines, { movingLines: [currentResult.movingLine], width: 150, height: 176 })
+    ? renderHexagramSvg(mainLines, { movingLines: [currentResult.movingLine], width: 170, height: 200 })
     : `<div style="font-size:80px">${escapeHtml(currentResult.upperTrigram?.symbol || '☰')} / ${escapeHtml(currentResult.lowerTrigram?.symbol || '☰')}</div>`;
   const tiyong = escapeHtml(currentResult.tiyong?.relation || '');
   const guaci = escapeHtml(currentResult.guaci || '');
   const sayingText = escapeHtml(document.querySelector('.saying-text')?.textContent || '');
   const sayingTone = escapeHtml(document.querySelector('.saying-tone')?.textContent || '');
+  const question = document.getElementById('div-question')?.value?.trim() || '';
 
-  // 建立臨時 DOM（置於螢幕外但仍在渲染樹中，modern-screenshot 需要可見元素）
-  const card = document.createElement('div');
-  card.id = 'share-card-canvas';
-  card.style.cssText = `
-    width: 1080px; height: 1350px;
-    background: #0a0908;
-    border: 2px solid #2a2825;
-    outline: 2px solid rgba(201,168,76,0.28);
-    outline-offset: -32px;
-    display: flex; flex-direction: column;
-    align-items: center; justify-content: center;
-    padding: 88px;
-    font-family: 'LXGW WenKai TC', 'Noto Serif TC', 'Songti SC', serif;
-    position: fixed; left: 0; top: 0;
-    z-index: -1;
-    box-sizing: border-box;
-    pointer-events: none;
+  const bodyHtml = `
+    ${question ? `<div style="font-size:30px;color:#9c968c;max-width:840px;margin-bottom:36px;line-height:1.6;">問：「${escapeCardHtml(question)}」</div>` : ''}
+    <div style="margin-bottom:32px">${hexSvg}</div>
+    <div style="font-size:108px;font-weight:bold;color:#c9a84c;margin-bottom:14px;letter-spacing:0.08em">${hexName}卦</div>
+    <div style="font-size:34px;color:#9c968c;margin-bottom:44px;max-width:860px;line-height:1.6;">${guaci}</div>
+    <div style="width:520px;height:1.5px;background:#2a2825;margin-bottom:44px"></div>
+    <div style="font-size:40px;color:#f0ede6;line-height:1.9;max-width:860px;margin-bottom:44px">${sayingTone}${sayingText}</div>
+    <div style="font-size:30px;color:#c9a84c;padding:12px 32px;border:1.5px solid rgba(201,168,76,0.35);border-radius:999px;">體用${tiyong}</div>
   `;
-  card.innerHTML = `
-    <div style="position:absolute;top:64px;right:64px;width:54px;height:54px;border:2.5px solid #b83b3b;color:#b83b3b;display:flex;align-items:center;justify-content:center;font-size:22px;font-family:'Noto Serif TC',serif;border-radius:4px;letter-spacing:2px;">玄機</div>
-    <div style="margin-bottom:28px">${hexSvg}</div>
-    <div style="font-size:112px;font-weight:bold;color:#c9a84c;margin-bottom:12px;letter-spacing:0.08em">${hexName}卦</div>
-    <div style="font-size:34px;color:#9c968c;margin-bottom:40px">${guaci}</div>
-    <div style="width:560px;height:1.5px;background:#2a2825;margin-bottom:40px"></div>
-    <div style="font-size:42px;color:#f0ede6;line-height:1.9;text-align:center;max-width:860px;margin-bottom:40px">${sayingTone}${sayingText}</div>
-    <div style="font-size:30px;color:#736d64;margin-bottom:56px">體用${tiyong}</div>
-    <div style="font-size:26px;color:#c9a84c80;letter-spacing:6px">玄機決策所 · 梅花易數</div>
-    <div style="font-size:22px;color:#736d64;margin-top:10px">suanming-rho.vercel.app</div>
-  `;
-  document.body.appendChild(card);
 
-  try {
-    const { domToPng } = await import('modern-screenshot');
-    const dataUrl = await domToPng(card, {
-      backgroundColor: '#0a0908',
-      scale: 2,
-      width: 1080,
-      height: 1350
-    });
-
-    const filename = `${currentResult.hexagram.name}卦_${Date.now()}.png`;
-    showShareCardModal(dataUrl, filename);
-    track('card_download', { hexagram: currentResult.hexagram.name, method: currentResult?.method });
-    toast('圖卡已生成，手機可長按儲存或轉發限動', 'success');
-  } catch (err) {
-    console.error('圖卡生成失敗:', err);
-    toast('圖卡生成失敗，請稍後再試或改用截圖功能', 'error');
-  } finally {
-    card.remove();
-  }
-};
+  const filename = `${currentResult.hexagram.name}卦_限動_${Date.now()}.png`;
+  await renderAndShowStoryCard({
+    eyebrow: '梅花快占 · 梅花易數',
+    bodyHtml,
+    footerLabel: '玄機決策所 · 梅花易數',
+    filename,
+    onSuccess: () => track('card_download', { hexagram: currentResult.hexagram.name, method: currentResult?.method })
+  });
+}
 
 // ===== 命盤模式 =====
 function initChartMode() {

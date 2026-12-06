@@ -509,7 +509,32 @@ async function copyToClipboard(text) {
 }
 
 /**
- * 分享圖卡預覽視窗（適配 iPhone / IG 內建瀏覽器長按存圖與系統分享）
+ * 同步將 PNG dataUrl 轉為 Blob（避免 iOS Safari 非同步 fetch 與大字串 download 失效）
+ * @param {string} dataUrl
+ * @returns {Blob|null}
+ */
+function dataUrlToBlob(dataUrl) {
+  try {
+    if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:')) return null;
+    const commaIdx = dataUrl.indexOf(',');
+    if (commaIdx < 0) return null;
+    const header = dataUrl.slice(5, commaIdx);
+    const body = dataUrl.slice(commaIdx + 1);
+    const mime = header.split(';')[0] || 'image/png';
+    const isBase64 = header.includes(';base64');
+    const raw = isBase64 ? atob(body) : decodeURIComponent(body);
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i += 1) {
+      bytes[i] = raw.charCodeAt(i);
+    }
+    return new Blob([bytes], { type: mime });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 分享圖卡預覽視窗（適配 iPhone / Android / IG 內建瀏覽器存圖與 9:16 限動分享）
  * @param {string} dataUrl PNG data URL
  * @param {string} filename 下載檔名
  */
@@ -529,10 +554,10 @@ function showShareCardModal(dataUrl, filename = 'hexagram.png') {
   overlay.innerHTML = `
     <div class="share-preview-sheet">
       <div class="share-preview-header">
-        <span class="share-preview-title">圖卡已生成</span>
+        <span class="share-preview-title">IG 限動圖卡已生成（9:16）</span>
         <button type="button" class="share-preview-close" aria-label="關閉">✕</button>
       </div>
-      <div class="share-preview-hint">手機請<strong>長按圖片</strong>儲存至相簿或轉發限動</div>
+      <div class="share-preview-hint">手機點「<strong>系統分享 → 儲存影像</strong>」或<strong>長按圖片</strong>即可存進相簿</div>
       <div class="share-preview-img-wrap">
         <img class="share-preview-img" alt="分享圖卡" />
       </div>
@@ -547,12 +572,19 @@ function showShareCardModal(dataUrl, filename = 'hexagram.png') {
   const img = overlay.querySelector('.share-preview-img');
   img.src = dataUrl;
 
+  const blob = dataUrlToBlob(dataUrl);
+  const canObjectUrl = typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function';
+  const blobUrl = (blob && canObjectUrl) ? URL.createObjectURL(blob) : null;
+
   const dl = overlay.querySelector('.share-preview-download');
-  dl.href = dataUrl;
+  dl.href = blobUrl || dataUrl;
   dl.download = filename;
 
   const close = () => {
     document.removeEventListener('keydown', onKeyDown);
+    if (blobUrl && typeof URL.revokeObjectURL === 'function') {
+      try { URL.revokeObjectURL(blobUrl); } catch { /* 忽略 */ }
+    }
     overlay.remove();
   };
   const onKeyDown = (e) => {
@@ -566,28 +598,59 @@ function showShareCardModal(dataUrl, filename = 'hexagram.png') {
   overlay.querySelector('.share-preview-done')?.addEventListener('click', close);
   document.addEventListener('keydown', onKeyDown);
 
-  // 若瀏覽器支援 Web Share Level 2（檔案分享），啟用「系統分享」按鈕
+  // 偵測瀏覽器環境：IG / LINE 等內建瀏覽器會攔截 <a download>
+  const ua = typeof navigator !== 'undefined' ? (navigator.userAgent || '') : '';
+  const isInAppWebView = /Instagram|FBAN|FBAV|Line\//i.test(ua);
+  const isIOS = /iPhone|iPad|iPod/i.test(ua);
+
+  // 同步判斷 Web Share Level 2（檔案分享），避免 iOS 延遲隱藏導致按鈕漏出
   const nativeBtn = overlay.querySelector('.share-preview-native');
-  if (nativeBtn && typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof File === 'function') {
-    fetch(dataUrl)
-      .then(r => r.blob())
-      .then(blob => {
-        const file = new File([blob], filename, { type: 'image/png' });
-        if (!navigator.canShare || navigator.canShare({ files: [file] })) {
-          nativeBtn.classList.remove('hidden');
-          nativeBtn.addEventListener('click', async () => {
-            try {
-              await navigator.share({ files: [file], title: '玄機決策所' });
-            } catch (err) {
-              if (err?.name !== 'AbortError') {
-                toast('可直接長按圖片儲存或轉發', 'info');
-              }
-            }
-          });
-        }
-      })
-      .catch(() => {});
+  let canShareFile = false;
+  let shareFile = null;
+  if (blob && typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof File === 'function') {
+    try {
+      shareFile = new File([blob], filename, { type: 'image/png' });
+      canShareFile = !navigator.canShare || navigator.canShare({ files: [shareFile] });
+    } catch {
+      canShareFile = false;
+    }
   }
+
+  if (nativeBtn && canShareFile && shareFile) {
+    nativeBtn.classList.remove('hidden');
+    nativeBtn.addEventListener('click', async () => {
+      try {
+        await navigator.share({ files: [shareFile], title: '玄機決策所' });
+      } catch (err) {
+        if (err?.name !== 'AbortError') {
+          toast('請直接長按上方圖片儲存至相簿', 'info');
+        }
+      }
+    });
+  }
+
+  // 下載圖檔點擊兜底：避免 iOS WebView／IG 內建瀏覽器點擊後靜默無反應
+  dl.addEventListener('click', (e) => {
+    if (isInAppWebView) {
+      e.preventDefault();
+      toast('IG / LINE 內建瀏覽器不支援直接下載，請長按上方圖片存至照片（或點右下用 Safari 開啟）', 'info', 4500);
+      return;
+    }
+    if (isIOS && canShareFile && shareFile) {
+      e.preventDefault();
+      navigator.share({ files: [shareFile], title: '玄機決策所' }).catch((err) => {
+        if (err?.name !== 'AbortError') {
+          toast('請長按上方圖片「儲存至照片」即可', 'info');
+        }
+      });
+      return;
+    }
+    if (isIOS) {
+      toast('若沒跳出儲存選單，長按上方圖片即可存進照片', 'info');
+    } else {
+      toast('已開始下載圖檔', 'success');
+    }
+  });
 
   document.body.appendChild(overlay);
 }
@@ -599,6 +662,7 @@ export {
   promptDialog,
   confirmThen,
   copyToClipboard,
+  dataUrlToBlob,
   showShareCardModal,
   ensureStyles
 };

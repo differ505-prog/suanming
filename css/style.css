@@ -830,6 +830,11 @@ select {
 }
 
 .refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
   background: transparent;
   border: 1px solid var(--border);
   color: var(--text-dim);
@@ -843,6 +848,19 @@ select {
 
 .refresh-btn:hover {
   border-color: var(--accent-dim);
+  color: var(--accent);
+}
+
+.energy-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.energy-share-btn {
+  border-color: var(--border-accent);
   color: var(--accent);
 }
 
