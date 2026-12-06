@@ -40,6 +40,11 @@ if (existsSync('public/favicon.svg')) {
   copyFileSync('public/favicon.svg', 'favicon.svg');
 }
 
+// === v5.0 DB2｜指揮室（獨立靜態頁，不打包進 bundle、不加入正式用戶導航）===
+if (existsSync('dashboard.html')) {
+  writeFileSync('dist/dashboard.html', readFileSync('dashboard.html', 'utf8'));
+}
+
 // === Bundle 1: 主應用程式 ===
 const mainBuild = await esbuild.build({
   entryPoints: ['js/app.js'],

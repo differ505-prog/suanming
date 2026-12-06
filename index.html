@@ -90,6 +90,10 @@
       </div>
       <div id="persona-list" class="persona-list"></div>
       <div class="persona-panel-footer">
+        <button id="persona-sync-btn" class="persona-sync-btn" type="button">
+          <svg class="ui-icon" xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg>
+          同步到手機 / 跨裝置
+        </button>
         <button id="persona-add-btn" class="persona-add-btn">
           <span>＋</span> 新增人物
         </button>
@@ -333,6 +337,17 @@
             <input type="text" id="ly-question" placeholder="例如：這份 offer 我該接嗎？" maxlength="60">
           </div>
 
+          <!-- v5.0 LY2：求卦者性別（感情場景取用神用：女看官鬼、男看妻財）-->
+          <div class="form-group" style="margin-top:12px" id="ly-gender-group">
+            <label class="form-label" for="ly-gender">你的性別（影響感情用神）</label>
+            <select id="ly-gender">
+              <option value="">不指定（看妻財）</option>
+              <option value="female">女</option>
+              <option value="male">男</option>
+            </select>
+            <p class="ly-gender-hint">傳統六爻中，女問感情以官鬼為伴侶，男問感情以妻財為伴侶。選對了，用神判斷才準。</p>
+          </div>
+
           <!-- 快選提問晶片：1 點即完成「選場景 + 寫問題」 -->
           <div class="quick-question-chips" data-target="liuyao" role="group" aria-label="快選提問">
             <button type="button" class="quick-chip" data-scenario="career" data-question="這份 offer 該接嗎？">這份 offer 該接嗎？</button>
@@ -557,6 +572,15 @@
         
         <div class="dashboard-actions">
           <button id="export-btn" class="btn-secondary">↓ 匯出JSON</button>
+          <button id="import-btn" class="btn-secondary" type="button">
+            <svg class="ui-icon" xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg>
+            匯入備份
+          </button>
+          <input type="file" id="import-file-input" accept="application/json,.json" class="visually-hidden-input" tabindex="-1" aria-hidden="true" />
+          <button id="sync-btn" class="btn-secondary" type="button">
+            <svg class="ui-icon" xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg>
+            同步到手機
+          </button>
           <button id="add-review-btn" class="btn-secondary"><svg class="ui-icon" xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/></svg> 本週複盤</button>
           <button id="clear-btn" class="btn-secondary" style="color:var(--red)"><svg class="ui-icon" xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg> 清除資料</button>
         </div>

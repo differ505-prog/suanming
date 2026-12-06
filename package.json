@@ -5,11 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "node build.mjs --dev",
-    "build": "node build.mjs",
+    "build": "node build.mjs && node scripts/generate-status.mjs",
     "watch": "node build.mjs --watch",
     "test": "vitest run",
     "test:watch": "vitest",
-    "verify": "npm run test && npm run build"
+    "dashboard": "node scripts/generate-status.mjs",
+    "dashboard:full": "node scripts/generate-status.mjs --with-tests",
+    "verify": "npm run test && npm run build && npm run dashboard"
   },
   "dependencies": {
     "iztro": "^1.0.0",
@@ -17,7 +19,8 @@
     "modern-screenshot": "^4.7.0",
     "motion": "^15.0.0",
     "roughjs": "^4.6.6",
-    "tyme4ts": "^1.5.6"
+    "tyme4ts": "^1.5.6",
+    "uqr": "^0.1.3"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",

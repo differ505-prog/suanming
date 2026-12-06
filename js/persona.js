@@ -32,6 +32,7 @@ function cacheElements() {
     panelClose: document.getElementById('persona-panel-close'),
     list: document.getElementById('persona-list'),
     addBtn: document.getElementById('persona-add-btn'),
+    syncBtn: document.getElementById('persona-sync-btn'),
     modal: document.getElementById('persona-add-modal'),
     modalClose: document.getElementById('persona-modal-close'),
     stepNext: document.getElementById('persona-step-next'),
@@ -56,6 +57,11 @@ function bindEvents() {
   elements.panelClose?.addEventListener('click', closePersonaPanel);
   elements.overlay?.addEventListener('click', closePersonaPanel);
   elements.addBtn?.addEventListener('click', openAddModal);
+  // v4.8：跨裝置同步入口（人物抽屜）
+  elements.syncBtn?.addEventListener('click', () => {
+    closePersonaPanel();
+    window.dispatchEvent(new CustomEvent('openSyncModal'));
+  });
   elements.modalClose?.addEventListener('click', closeAddModal);
   elements.modal?.querySelector('.modal-backdrop')?.addEventListener('click', closeAddModal);
   elements.stepNext?.addEventListener('click', handleStepNext);
@@ -115,10 +121,14 @@ function closePersonaPanel() {
 function renderPersonaList() {
   const profiles = Storage.getProfiles();
   const currentId = Storage.getCurrentProfile()?.id;
+  // v4.8：預設人物主星 fallback，允許讀取 userBirthData.mingStar，
+  // 避免「電腦已排武曲坐命、手機顯示尚未排盤」的跨裝置斷層。
+  const fallbackStar = Storage.getUserBirthData()?.mingStar || null;
 
   elements.list.innerHTML = profiles.map(p => {
     const isActive = p.id === currentId;
-    const starText = p.mingStar ? `${p.mingStar}坐命` : '尚未排盤';
+    const effectiveStar = p.mingStar || ((p.id === 'p_self' || p.isDefault) ? fallbackStar : null);
+    const starText = effectiveStar ? `${effectiveStar}坐命` : '尚未排盤';
 
     return `
       <div class="persona-list-item ${isActive ? 'active' : ''}"
@@ -137,6 +147,34 @@ function renderPersonaList() {
       </div>
     `;
   }).join('');
+
+  renderSyncGuidance(profiles);
+}
+
+/**
+ * v4.8：當所有人物都「尚未排盤」時，在人物面板加一行極簡引導提示
+ * 「已在電腦排過盤？在電腦點『同步到手機』掃碼 3 秒帶入」
+ */
+function renderSyncGuidance(profiles) {
+  const hintId = 'persona-sync-hint';
+  const existing = document.getElementById(hintId);
+  if (existing) existing.remove();
+
+  const allEmpty = profiles.every(p => !p.mingStar);
+  if (!allEmpty) return;
+
+  const hint = document.createElement('div');
+  hint.id = hintId;
+  hint.className = 'persona-sync-hint';
+  hint.innerHTML = `
+    <div class="persona-sync-hint-text">已在電腦排過盤？在電腦點「同步到手機」掃碼 3 秒帶入</div>
+    <button type="button" class="persona-sync-hint-btn" id="persona-sync-open-btn">同步到手機</button>
+  `;
+  elements.list?.after(hint);
+
+  hint.querySelector('#persona-sync-open-btn')?.addEventListener('click', () => {
+    window.dispatchEvent(new CustomEvent('openSyncModal'));
+  });
 }
 
 // ===== 選擇人物 =====
@@ -161,7 +199,9 @@ function applyPersonaTheme(profileId) {
   const themeMap = {
     '紫微': 'zrw', '天機': 'tjj', '太陽': 'tyy', '武曲': 'wqx',
     '天同': 'ttd', '廉貞': 'lzh', '天府': 'tfs', '太陰': 'tyyin',
-    '貪狼': 'tlq', '巨門': 'jmk', '破軍': 'pjj', '七殺': 'qsh'
+    '貪狼': 'tlq', '巨門': 'jmk', '破軍': 'pjj', '七殺': 'qsh',
+    // v4.8：補齊天相／天梁，確保全部 14 主星主題一致
+    '天相': 'txx', '天梁': 'tlx'
   };
 
   const themeId = themeMap[profile.mingStar] || 'default';

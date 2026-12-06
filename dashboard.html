@@ -1,0 +1,1349 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="dark">
+<title>專案指揮室｜玄機決策所</title>
+<style>
+/* ==========================================================================
+   v5.0 DB2｜ADHD 友善「階段解鎖式指揮室」
+   設計原則：東方黑金 · 純 SVG · 零圖表套件 · 唯一焦點 · 單一任務流
+   ========================================================================== */
+
+:root {
+  --bg: #0a0908;
+  --bg-card: #111110;
+  --bg-card-hover: #1a1918;
+  --bg-input: #181715;
+  --border: #2a2825;
+  --border-accent: #c9a84c40;
+  --text: #f0ede6;
+  --text-muted: #9c968c;
+  --text-dim: #736d64;
+  --accent: #c9a84c;
+  --accent-glow: #c9a84c20;
+  --purple: #8471ad;
+  --green: #4a9465;
+  --red: #c95454;
+
+  --font-serif: 'Noto Serif TC', 'Songti TC', Georgia, serif;
+  --font-sans: 'PingFang TC', 'Noto Sans TC', system-ui, -apple-system, sans-serif;
+
+  --radius: 12px;
+  --radius-sm: 8px;
+  --shadow: 0 4px 24px rgba(0, 0, 0, 0.48);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+  min-height: 100%;
+}
+
+/* 全站單一窄欄，ADHD 友善：一次只呈現一件事 */
+.wrap {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 24px 16px 64px;
+}
+
+/* ===== 頂部標題 ===== */
+.topbar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 24px;
+}
+
+.topbar h1 {
+  font-family: var(--font-serif);
+  font-size: 1.5rem;
+  letter-spacing: 0.1em;
+  margin: 0;
+  color: var(--text);
+}
+
+.topbar .sub {
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  letter-spacing: 0.08em;
+}
+
+/* ===== 區塊標題 ===== */
+.section-title {
+  font-family: var(--font-serif);
+  font-size: 1.125rem;
+  letter-spacing: 0.1em;
+  color: var(--text);
+  margin: 0 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.section-title::before {
+  content: '';
+  width: 3px;
+  height: 16px;
+  background: var(--accent);
+  border-radius: 9999px;
+  flex: none;
+}
+
+/* ==========================================================================
+   1. NOW 唯一焦點卡
+   ========================================================================== */
+.now-card {
+  position: relative;
+  background:
+    linear-gradient(180deg, rgba(201, 168, 76, 0.07) 0%, rgba(201, 168, 76, 0) 60%),
+    var(--bg-card);
+  border: 1px solid var(--border-accent);
+  border-radius: var(--radius);
+  padding: 24px;
+  margin-bottom: 32px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+/* 頂緣鎏金微光 */
+.now-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  opacity: 0.7;
+}
+
+.now-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.75rem;
+  letter-spacing: 0.22em;
+  color: var(--accent);
+  text-transform: uppercase;
+  margin-bottom: 12px;
+}
+
+.now-eyebrow .pulse {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: var(--accent);
+  box-shadow: 0 0 0 0 var(--accent-glow);
+  animation: pulse 2.4s ease-out infinite;
+}
+
+@keyframes pulse {
+  0%   { box-shadow: 0 0 0 0 rgba(201, 168, 76, 0.55); }
+  70%  { box-shadow: 0 0 0 12px rgba(201, 168, 76, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(201, 168, 76, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .now-eyebrow .pulse { animation: none; }
+  * { transition: none !important; }
+}
+
+.now-title {
+  font-family: var(--font-serif);
+  font-size: 2rem;
+  line-height: 1.3;
+  letter-spacing: 0.06em;
+  margin: 0 0 8px;
+  color: var(--text);
+}
+
+.now-scope {
+  font-size: 0.9375rem;
+  color: var(--text-muted);
+  margin: 0 0 20px;
+}
+
+/* 進度條（純 CSS，零 SVG 依賴） */
+.progress-wrap {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.progress-bar {
+  flex: 1;
+  height: 10px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #8f7430, var(--accent));
+  border-radius: 9999px;
+  transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.progress-num {
+  font-family: var(--font-serif);
+  font-size: 1.5rem;
+  color: var(--accent);
+  min-width: 68px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 未完成條件清單 */
+.blockers {
+  list-style: none;
+  margin: 0 0 24px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.blockers li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-sm);
+  font-size: 0.9375rem;
+}
+
+.blockers li .marker {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  border-radius: 9999px;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  font-size: 0.75rem;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+}
+
+.blockers li .txt { flex: 1; min-width: 0; }
+.blockers li .txt b { display: block; font-weight: 600; color: var(--text); }
+.blockers li .txt span { font-size: 0.8125rem; color: var(--text-muted); }
+
+/* CTA 按鈕（觸控區 >= 44px） */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  min-width: 48px;
+  padding: 12px 24px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-accent);
+  background: var(--accent);
+  color: #17140d;
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.btn:hover { background: #d9b95c; box-shadow: 0 0 24px var(--accent-glow); }
+.btn:active { transform: scale(0.98); }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.btn.ghost {
+  background: transparent;
+  color: var(--text);
+  border-color: var(--border);
+}
+.btn.ghost:hover { background: var(--bg-card-hover); border-color: var(--border-accent); box-shadow: none; }
+
+.btn-row { display: flex; gap: 12px; flex-wrap: wrap; }
+
+/* 指令預覽（可摺疊） */
+.cmd-preview {
+  margin-top: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  overflow: hidden;
+}
+
+.cmd-preview summary {
+  cursor: pointer;
+  padding: 12px 16px;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+  user-select: none;
+}
+
+.cmd-preview summary::-webkit-details-marker { display: none; }
+.cmd-preview summary::before { content: '▸'; color: var(--accent); transition: transform 0.2s ease; }
+.cmd-preview[open] summary::before { transform: rotate(90deg); }
+
+.cmd-preview pre {
+  margin: 0;
+  padding: 16px;
+  border-top: 1px solid var(--border);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8125rem;
+  line-height: 1.7;
+  color: var(--text-muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 320px;
+  overflow: auto;
+}
+
+/* ==========================================================================
+   2. Stage-Gate 解鎖地圖（純 SVG）
+   ========================================================================== */
+.gate-map {
+  margin-bottom: 32px;
+}
+
+.gate-map svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.gate-node { cursor: pointer; }
+.gate-node:focus-visible { outline: none; }
+.gate-node:focus-visible .ring { stroke: var(--accent); stroke-width: 3; }
+
+/* ==========================================================================
+   3. Gate 明細卡
+   ========================================================================== */
+.gate-list { display: grid; gap: 16px; margin-bottom: 32px; }
+
+.gate-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+  transition: border-color 0.25s ease, background 0.25s ease;
+}
+
+.gate-card.is-current {
+  border-color: var(--border-accent);
+  background: linear-gradient(180deg, rgba(201, 168, 76, 0.05), transparent 70%), var(--bg-card);
+}
+
+.gate-card.is-unlocked { border-color: #4a946540; }
+
+.gate-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.gate-badge {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  display: grid;
+  place-items: center;
+  font-family: var(--font-serif);
+  font-size: 1rem;
+  font-weight: 700;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.gate-card.is-unlocked .gate-badge { background: #4a94651f; border-color: #4a946560; color: var(--green); }
+.gate-card.is-current .gate-badge { background: var(--accent-glow); border-color: var(--border-accent); color: var(--accent); }
+
+.gate-name {
+  flex: 1;
+  min-width: 160px;
+  font-family: var(--font-serif);
+  font-size: 1.125rem;
+  letter-spacing: 0.06em;
+  color: var(--text);
+  margin: 0;
+}
+
+.gate-pct {
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.gate-card.is-unlocked .gate-pct { color: var(--green); }
+
+.gate-scope {
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  letter-spacing: 0.06em;
+  margin: 0 0 16px;
+}
+
+.criteria {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.criteria li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.9375rem;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+}
+
+.criteria li .dot {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  display: grid;
+  place-items: center;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.criteria li.met { color: var(--text); }
+.criteria li.met .dot { background: #4a946526; color: var(--green); border: 1px solid #4a946560; }
+.criteria li.unmet { color: var(--text-muted); }
+.criteria li.unmet .dot { background: var(--bg-card); color: var(--text-dim); border: 1px solid var(--border); }
+
+.unlock-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--border);
+}
+
+.unlock-line.ready {
+  color: var(--green);
+  border-color: #4a946560;
+  border-style: solid;
+  background: #4a946510;
+}
+
+/* ==========================================================================
+   4. 自動體檢燈號
+   ========================================================================== */
+.health-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.health-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+}
+
+.health-card .label {
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  letter-spacing: 0.08em;
+  margin-bottom: 8px;
+}
+
+.health-card .value {
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+  color: var(--text);
+  margin-bottom: 4px;
+  word-break: break-word;
+}
+
+.health-card .value.ok { color: var(--green); }
+.health-card .value.warn { color: var(--accent); }
+.health-card .value.bad { color: var(--red); }
+.health-card .hint { font-size: 0.75rem; color: var(--text-dim); }
+
+/* Bundle 警戒條 */
+.gauge {
+  margin-top: 10px;
+  height: 8px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  overflow: hidden;
+  position: relative;
+}
+
+.gauge-fill {
+  height: 100%;
+  border-radius: 9999px;
+  transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gauge-fill.ok { background: linear-gradient(90deg, #3a7550, var(--green)); }
+.gauge-fill.warn { background: linear-gradient(90deg, #8f7430, var(--accent)); }
+.gauge-fill.bad { background: linear-gradient(90deg, #8f3a3a, var(--red)); }
+
+/* 域域清單 */
+.domain-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  display: grid;
+  gap: 4px;
+  max-height: 140px;
+  overflow: auto;
+}
+
+.domain-list li { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+/* ==========================================================================
+   5. 本機營運預覽槽（手動覆寫）
+   ========================================================================== */
+.ops-slot {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+  margin-bottom: 32px;
+}
+
+.ops-slot .section-title { margin-bottom: 8px; }
+
+.ops-note {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  margin: 0 0 16px;
+  padding-left: 12px;
+  border-left: 2px solid var(--border-accent);
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.field { display: grid; gap: 6px; }
+
+.field label {
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  letter-spacing: 0.06em;
+}
+
+.field input {
+  min-height: 44px;
+  padding: 10px 12px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  width: 100%;
+}
+
+.field input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+.field input::placeholder { color: #5a554e; }
+
+/* ==========================================================================
+   6. Toast
+   ========================================================================== */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 32px;
+  transform: translateX(-50%) translateY(16px);
+  background: var(--bg-card-hover);
+  border: 1px solid var(--border-accent);
+  border-radius: var(--radius-sm);
+  padding: 14px 24px;
+  font-size: 0.9375rem;
+  color: var(--text);
+  box-shadow: var(--shadow);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+  z-index: 100;
+  max-width: calc(100vw - 32px);
+  text-align: center;
+}
+
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* ===== 狀態佔位 ===== */
+.state-msg {
+  text-align: center;
+  padding: 40px 24px;
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+}
+
+.state-msg .spin {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 9999px;
+  animation: spin 0.9s linear infinite;
+  vertical-align: -3px;
+  margin-right: 8px;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.state-msg.error { color: var(--red); }
+
+.state-msg .btn { margin-top: 16px; }
+
+.hidden { display: none !important; }
+
+/* ==========================================================================
+   7. 響應式：手機 375px 零橫向爆版
+   ========================================================================== */
+@media (max-width: 720px) {
+  .wrap { padding: 16px 12px 56px; }
+  .now-card { padding: 20px 16px; }
+  .now-title { font-size: 1.5rem; }
+  .progress-wrap { gap: 12px; }
+  .progress-num { font-size: 1.25rem; min-width: 56px; }
+  .btn { width: 100%; }
+  .btn-row { flex-direction: column; }
+  .gate-map { overflow-x: auto; }
+  /* 桌機橫向 → 手機轉直向卡片 */
+  .gate-map svg { min-width: 560px; }
+  .gate-map-mobile-note { display: block; }
+}
+
+.gate-map-mobile-note {
+  display: none;
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  margin-bottom: 8px;
+}
+
+@media (max-width: 720px) {
+  .gate-map { overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 8px; }
+}
+
+/* 列印友好 */
+@media print {
+  body { background: #fff; color: #000; }
+  .btn { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ===== 頂部 ===== -->
+  <header class="topbar">
+    <h1>專案指揮室</h1>
+    <span class="sub" id="gen-time">載入中…</span>
+  </header>
+
+  <!-- ===== 載入狀態 ===== -->
+  <div class="state-msg" id="loading">
+    <span class="spin"></span>正在讀取專案狀態…
+  </div>
+
+  <!-- ===== 錯誤狀態 ===== -->
+  <div class="state-msg error hidden" id="error-box">
+    <div>⚠️ 讀取專案狀態失敗</div>
+    <div style="font-size:0.8125rem;margin-top:8px;color:var(--text-dim)" id="error-detail"></div>
+    <button class="btn" id="retry-btn">重試</button>
+  </div>
+
+  <!-- ===== 主要內容 ===== -->
+  <main id="main" class="hidden">
+
+    <!-- 1. NOW 唯一焦點卡 -->
+    <section class="now-card" aria-labelledby="now-title">
+      <div class="now-eyebrow"><span class="pulse"></span>NOW｜當前唯一焦點</div>
+      <h2 class="now-title" id="now-title">—</h2>
+      <p class="now-scope" id="now-scope">—</p>
+
+      <div class="progress-wrap">
+        <div class="progress-bar" role="progressbar" aria-labelledby="now-title" aria-valuemin="0" aria-valuemax="100" id="progress-bar">
+          <div class="progress-fill" id="progress-fill" style="width:0%"></div>
+        </div>
+        <span class="progress-num" id="progress-num">0%</span>
+      </div>
+
+      <ul class="blockers" id="blockers"></ul>
+
+      <div class="btn-row">
+        <button class="btn" id="copy-instruction">📋 一鍵複製執行指令</button>
+        <button class="btn ghost" id="copy-shortcut">⚡ 只複製卡住的三件事</button>
+      </div>
+
+      <details class="cmd-preview">
+        <summary>預覽將複製的完整指令</summary>
+        <pre id="instruction-text">—</pre>
+      </details>
+    </section>
+
+    <!-- 2. Stage-Gate 解鎖地圖 -->
+    <section class="gate-map" aria-labelledby="map-title">
+      <h2 class="section-title" id="map-title">階段解鎖地圖</h2>
+      <p class="gate-map-mobile-note">← 左右滑動查看完整關卡地圖 →</p>
+      <div id="gate-map-holder"></div>
+    </section>
+
+    <!-- 3. Gate 明細 -->
+    <section aria-labelledby="gates-title">
+      <h2 class="section-title" id="gates-title">四道關卡明細</h2>
+      <div class="gate-list" id="gate-list"></div>
+    </section>
+
+    <!-- 4. 自動體檢燈號 -->
+    <section aria-labelledby="health-title">
+      <h2 class="section-title" id="health-title">自動體檢燈號</h2>
+      <div class="health-grid" id="health-grid"></div>
+    </section>
+
+    <!-- 5. 本機營運預覽槽 -->
+    <section class="ops-slot" aria-labelledby="ops-title">
+      <h2 class="section-title" id="ops-title">本機營運預覽槽</h2>
+      <p class="ops-note">
+        未接 Umami 前，可在此手動填寫預估數據作為規劃參考。
+        數據僅存於本機 <code>localStorage['suanming_admin_overrides']</code>，<b>絕不與正式用戶資料混用</b>。
+      </p>
+      <div class="form-grid">
+        <div class="field">
+          <label for="ov-dau">預估 DAU（近 7 日）</label>
+          <input type="number" id="ov-dau" min="0" step="1" placeholder="例：120" inputmode="numeric">
+        </div>
+        <div class="field">
+          <label for="ov-conv">AI 匯出轉換率 %</label>
+          <input type="number" id="ov-conv" min="0" max="100" step="1" placeholder="例：18" inputmode="numeric">
+        </div>
+        <div class="field">
+          <label for="ov-events">本機事件數 suanming_events</label>
+          <input type="number" id="ov-events" min="0" step="1" placeholder="例：42" inputmode="numeric">
+        </div>
+      </div>
+      <div class="btn-row">
+        <button class="btn" id="save-overrides">儲存覆寫值</button>
+        <button class="btn ghost" id="reset-overrides">重設</button>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script type="module">
+/* ==========================================================================
+   v5.0 DB2｜指揮室前端邏輯
+   - 零圖表套件（純 SVG 手繪）
+   - 僅讀取 project-status.json（雙路徑容錯：Vercel dist/ 根目錄與專案根目錄本地預覽）
+   - 本機覆寫值使用獨立 key：suanming_admin_overrides
+   ========================================================================== */
+
+const STATUS_CANDIDATES = ['./project-status.json', 'dist/project-status.json'];
+const OVERRIDES_KEY = 'suanming_admin_overrides';
+const LOCAL_EVENTS_KEY = 'suanming_events';
+
+const $ = (id) => document.getElementById(id);
+
+let statusData = null;
+let overrides = loadOverrides();
+
+/** 讀取本機覆寫值 */
+function loadOverrides() {
+  try {
+    const raw = localStorage.getItem(OVERRIDES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return (parsed && typeof parsed === 'object') ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+/** 儲存本機覆寫值 */
+function saveOverrides(next) {
+  try {
+    localStorage.setItem(OVERRIDES_KEY, JSON.stringify(next));
+    overrides = next;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** 取得本機事件數（相容 suanming_events 陣列或數字） */
+function getLocalEventCount() {
+  try {
+    const raw = localStorage.getItem(LOCAL_EVENTS_KEY);
+    if (!raw) return 0;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) return parsed.length;
+    if (typeof parsed === 'number' && Number.isFinite(parsed)) return parsed;
+    if (parsed && Array.isArray(parsed.events)) return parsed.events.length;
+  } catch {
+    /* 忽略 */
+  }
+  return 0;
+}
+
+/** 顯示 Toast */
+let toastTimer = null;
+function toast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+/** 複製到剪貼簿（含 fallback） */
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    /* 落到 fallback */
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+/* ==========================================================================
+   純 SVG 關卡地圖（Stage-Gate Unlock Map）
+   ========================================================================== */
+function renderGateMap(gates) {
+  const holder = $('gate-map-holder');
+  holder.innerHTML = '';
+
+  const W = 820;
+  const H = 200;
+  const padX = 70;
+  const gap = (W - padX * 2) / Math.max(1, gates.length - 1);
+  const cy = 96;
+
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', '四階段關卡解鎖地圖');
+  svg.style.background = 'transparent';
+
+  const mk = (tag, attrs) => {
+    const el = document.createElementNS(NS, tag);
+    for (const k in attrs) el.setAttribute(k, String(attrs[k]));
+    return el;
+  };
+
+  // 連接線（依解鎖狀態分色）
+  for (let i = 0; i < gates.length - 1; i += 1) {
+    const a = gates[i];
+    const b = gates[i + 1];
+    const x1 = padX + gap * i;
+    const x2 = padX + gap * (i + 1);
+    const unlocked = a.unlocked;
+    svg.appendChild(mk('line', {
+      x1, y1: cy, x2, y2: cy,
+      stroke: unlocked ? '#4a9465' : '#2a2825',
+      'stroke-width': unlocked ? 3 : 2,
+      'stroke-dasharray': unlocked ? 'none' : '6 6',
+      'stroke-linecap': 'round'
+    }));
+  }
+
+  // 節點
+  gates.forEach((g, i) => {
+    const cx = padX + gap * i;
+    const isUnlocked = g.unlocked;
+    const isCurrent = !isUnlocked && gates.findIndex(x => !x.unlocked) === i;
+
+    const gEl = mk('g', {
+      class: 'gate-node',
+      tabindex: '0',
+      role: 'button',
+      'aria-label': `第 ${g.order} 關 ${g.title}，完成度 ${g.progress}%`
+    });
+
+    // 命中區（觸控 >= 44px）
+    gEl.appendChild(mk('circle', { cx, cy, r: 34, fill: 'transparent' }));
+
+    // 光暈
+    if (isCurrent) {
+      gEl.appendChild(mk('circle', { cx, cy, r: 30, fill: 'none', stroke: '#c9a84c', 'stroke-width': 1, opacity: 0.35 }));
+    }
+
+    // 主圓
+    gEl.appendChild(mk('circle', {
+      class: 'ring',
+      cx, cy, r: 22,
+      fill: isUnlocked ? '#4a94651f' : (isCurrent ? '#c9a84c1a' : '#111110'),
+      stroke: isUnlocked ? '#4a9465' : (isCurrent ? '#c9a84c' : '#2a2825'),
+      'stroke-width': 2
+    }));
+
+    // 進度弧（純 SVG circle stroke-dasharray）
+    const r = 22;
+    const circ = 2 * Math.PI * r;
+    const pct = Math.max(0, Math.min(100, g.progress));
+    gEl.appendChild(mk('circle', {
+      cx, cy, r,
+      fill: 'none',
+      stroke: isUnlocked ? '#4a9465' : '#c9a84c',
+      'stroke-width': 3,
+      'stroke-linecap': 'round',
+      'stroke-dasharray': `${(circ * pct) / 100} ${circ}`,
+      transform: `rotate(-90 ${cx} ${cy})`
+    }));
+
+    // 序號
+    const num = mk('text', {
+      x: cx, y: cy + 6,
+      'text-anchor': 'middle',
+      'font-family': "'Noto Serif TC', Georgia, serif",
+      'font-size': '17',
+      fill: isUnlocked ? '#4a9465' : (isCurrent ? '#c9a84c' : '#736d64')
+    });
+    num.textContent = isUnlocked ? '✓' : String(g.order);
+    gEl.appendChild(num);
+
+    // 標題
+    const label = mk('text', {
+      x: cx, y: cy + 48,
+      'text-anchor': 'middle',
+      'font-family': "'PingFang TC', system-ui, sans-serif",
+      'font-size': '13',
+      fill: isCurrent ? '#f0ede6' : '#9c968c'
+    });
+    label.textContent = g.title.length > 10 ? g.title.slice(0, 10) : g.title;
+    gEl.appendChild(label);
+
+    // 百分比
+    const pctText = mk('text', {
+      x: cx, y: cy + 68,
+      'text-anchor': 'middle',
+      'font-family': "'PingFang TC', system-ui, sans-serif",
+      'font-size': '12',
+      fill: '#736d64'
+    });
+    pctText.textContent = `${pct}%`;
+    gEl.appendChild(pctText);
+
+    // 互動：點擊 / 鍵盤 Enter 捲動到對應明細卡
+    const scrollTo = () => {
+      const target = document.getElementById(g.id);
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        target.style.borderColor = '#c9a84c';
+        setTimeout(() => { target.style.borderColor = ''; }, 1200);
+      }
+    };
+    gEl.addEventListener('click', scrollTo);
+    gEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        scrollTo();
+      }
+    });
+
+    svg.appendChild(gEl);
+  });
+
+  holder.appendChild(svg);
+}
+
+/* ==========================================================================
+   渲染主體
+   ========================================================================== */
+function render(data) {
+  statusData = data;
+
+  // 生成時間
+  try {
+    const d = new Date(data.generatedAt);
+    $('gen-time').textContent = `更新於 ${d.toLocaleString('zh-Hant', { hour12: false })}`;
+  } catch {
+    $('gen-time').textContent = '—';
+  }
+
+  // ---- NOW 卡 ----
+  const now = data.now;
+  $('now-title').textContent = now.gateTitle;
+  $('now-scope').textContent = `${now.gateScope}｜解鎖後可：${now.unlockLabel}`;
+
+  $('progress-fill').style.width = `${now.progress}%`;
+  $('progress-num').textContent = `${now.progress}%`;
+  $('progress-bar').setAttribute('aria-valuenow', String(now.progress));
+
+  const bl = $('blockers');
+  bl.innerHTML = '';
+  if (!now.blockers || now.blockers.length === 0) {
+    const li = document.createElement('li');
+    li.innerHTML = '<span class="marker">✓</span><span class="txt"><b>所有條件已達成</b><span>可進行下一階段解鎖</span></span>';
+    bl.appendChild(li);
+  } else {
+    now.blockers.forEach((b, i) => {
+      const li = document.createElement('li');
+      const m = document.createElement('span');
+      m.className = 'marker';
+      m.textContent = String(i + 1);
+      const t = document.createElement('span');
+      t.className = 'txt';
+      const title = document.createElement('b');
+      title.textContent = b.label;
+      const detail = document.createElement('span');
+      detail.textContent = `目前：${b.detail}`;
+      t.appendChild(title);
+      t.appendChild(detail);
+      li.appendChild(m);
+      li.appendChild(t);
+      bl.appendChild(li);
+    });
+  }
+
+  $('instruction-text').textContent = now.instruction || '—';
+
+  // ---- 關卡地圖 ----
+  renderGateMap(data.gates);
+
+  // ---- Gate 明細 ----
+  const list = $('gate-list');
+  list.innerHTML = '';
+  const currentIdx = data.gates.findIndex(g => !g.unlocked);
+
+  data.gates.forEach((g) => {
+    const card = document.createElement('article');
+    card.className = 'gate-card';
+    card.id = g.id;
+    if (g.unlocked) card.classList.add('is-unlocked');
+    if (g.order - 1 === currentIdx) card.classList.add('is-current');
+
+    const head = document.createElement('div');
+    head.className = 'gate-head';
+
+    const badge = document.createElement('div');
+    badge.className = 'gate-badge';
+    badge.textContent = g.unlocked ? '✓' : String(g.order);
+
+    const name = document.createElement('h3');
+    name.className = 'gate-name';
+    name.textContent = g.title;
+
+    const pct = document.createElement('span');
+    pct.className = 'gate-pct';
+    pct.textContent = `${g.progress}%`;
+
+    head.appendChild(badge);
+    head.appendChild(name);
+    head.appendChild(pct);
+    card.appendChild(head);
+
+    const scope = document.createElement('p');
+    scope.className = 'gate-scope';
+    scope.textContent = `範圍：${g.scope}`;
+    card.appendChild(scope);
+
+    const ul = document.createElement('ul');
+    ul.className = 'criteria';
+    g.criteria.forEach(c => {
+      const li = document.createElement('li');
+      li.className = c.met ? 'met' : 'unmet';
+      const dot = document.createElement('span');
+      dot.className = 'dot';
+      dot.textContent = c.met ? '✓' : '○';
+      const txt = document.createElement('span');
+      txt.textContent = c.label;
+      li.appendChild(dot);
+      li.appendChild(txt);
+      ul.appendChild(li);
+    });
+    card.appendChild(ul);
+
+    const unlock = document.createElement('div');
+    unlock.className = 'unlock-line' + (g.unlocked ? ' ready' : '');
+    unlock.textContent = g.unlocked
+      ? `🔓 已解鎖：${g.unlockLabel}`
+      : `🔒 達 100% 後解鎖：${g.unlockLabel}（目前 ${g.metCount}/${g.totalCount} 條件達成）`;
+    card.appendChild(unlock);
+
+    list.appendChild(card);
+  });
+
+  // ---- 體檢燈號 ----
+  const hg = $('health-grid');
+  hg.innerHTML = '';
+  const h = data.health;
+  const t = data.tests;
+  const u = data.umami;
+
+  const addCard = (label, value, hint, level) => {
+    const c = document.createElement('div');
+    c.className = 'health-card';
+    const l = document.createElement('div');
+    l.className = 'label';
+    l.textContent = label;
+    const v = document.createElement('div');
+    v.className = `value${level ? ' ' + level : ''}`;
+    v.textContent = value;
+    c.appendChild(l);
+    c.appendChild(v);
+    if (hint) {
+      const hi = document.createElement('div');
+      hi.className = 'hint';
+      hi.textContent = hint;
+      c.appendChild(hi);
+    }
+    hg.appendChild(c);
+    return c;
+  };
+
+  // 測試通過率
+  const testValue = t.available ? `${t.passed}/${t.total}` : `≈${t.estimatedCases || 0} 筆`;
+  const testLevel = t.available ? (t.passRate === 100 ? 'ok' : (t.passRate >= 90 ? 'warn' : 'bad')) : '';
+  const testHint = t.available ? `通過率 ${t.passRate}%` : `${t.files || 0} 個測試檔（未執行）`;
+  const testCard = addCard('測試通過率', testValue, testHint, testLevel);
+
+  // Bundle 警戒條
+  const b = h.bundle;
+  const bundleLevel = b.percent >= 95 ? 'bad' : (b.percent >= 80 ? 'warn' : 'ok');
+  const bundleCard = addCard(
+    'Bundle 體積警戒',
+    b.exists ? b.sizeLabel : '未建置',
+    b.exists ? `上限 ${b.limitLabel}｜已用 ${b.percent}%` : '請先執行 npm run build',
+    b.exists ? bundleLevel : ''
+  );
+  if (b.exists) {
+    const gauge = document.createElement('div');
+    gauge.className = 'gauge';
+    const fill = document.createElement('div');
+    fill.className = `gauge-fill ${bundleLevel}`;
+    fill.style.width = `${Math.min(100, b.percent)}%`;
+    gauge.appendChild(fill);
+    bundleCard.appendChild(gauge);
+  }
+
+  // 核心模組
+  const mods = h.modules.modules;
+  const missing = mods.filter(m => m.critical && !m.exists);
+  addCard(
+    '關鍵模組就位',
+    missing.length === 0 ? '全數就位' : `缺 ${missing.length} 個`,
+    missing.length === 0 ? `${mods.length} 個模組全數通過` : missing.map(m => m.path).join('、'),
+    missing.length === 0 ? 'ok' : 'bad'
+  );
+
+  // 硬編碼網域
+  const dom = h.hardcodedDomains;
+  addCard(
+    '硬編碼網域',
+    dom.count === 0 ? '0 處' : `${dom.count} 處`,
+    dom.count === 0 ? '部署網域無殘留' : dom.hits.map(x => `${x.file}:${x.line}`).join('、'),
+    dom.count === 0 ? 'ok' : 'warn'
+  );
+
+  // 最新 commit
+  const g = data.git;
+  addCard(
+    '最新 Commit',
+    g.hash || '—',
+    g.subject ? g.subject.slice(0, 40) : '—',
+    ''
+  );
+
+  // Umami 流量（真實值優先，否則用本機覆寫）
+  const dau = u.connected ? u.dau : (overrides.dau != null ? overrides.dau : null);
+  const conv = u.connected ? u.aiExportConversionRate : (overrides.conv != null ? overrides.conv : null);
+  const umamiCard = addCard(
+    '近 7 日 DAU',
+    dau != null ? String(dau) : '未串接',
+    u.connected ? 'Umami 正式數據' : (overrides.dau != null ? '本機手動覆寫值' : '未設定 Umami 環境變數'),
+    u.connected ? 'ok' : (dau != null ? 'warn' : '')
+  );
+
+  const convCard = addCard(
+    'AI 匯出轉換率',
+    conv != null ? `${conv}%` : '未串接',
+    `Gate 3 門檻：DAU >= 300、轉換率 >= 30%`,
+    (conv != null && conv >= 30) ? 'ok' : (conv != null ? 'warn' : '')
+  );
+
+  // 本機事件數
+  const localEvents = getLocalEventCount();
+  addCard(
+    '本機事件數',
+    String(localEvents),
+    `localStorage['${LOCAL_EVENTS_KEY}']`,
+    ''
+  );
+
+  // 佔位：convCard / umamiCard 已使用，避免 lint 警告
+  void umamiCard; void convCard;
+
+  // ---- 本機覆寫欄位回填 ----
+  if (overrides.dau != null) $('ov-dau').value = overrides.dau;
+  if (overrides.conv != null) $('ov-conv').value = overrides.conv;
+  const evInput = $('ov-events');
+  if (overrides.events != null) evInput.value = overrides.events;
+  else if (localEvents > 0) evInput.value = localEvents;
+}
+
+/* ==========================================================================
+   資料載入
+   ========================================================================== */
+async function loadStatus() {
+  $('loading').classList.remove('hidden');
+  $('error-box').classList.add('hidden');
+  $('main').classList.add('hidden');
+
+  let lastError = null;
+  for (const url of STATUS_CANDIDATES) {
+    try {
+      const res = await fetch(`${url}?t=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) {
+        lastError = new Error(`${url} → HTTP ${res.status}`);
+        continue;
+      }
+      const data = await res.json();
+      if (!data || !data.gates || !data.now) {
+        lastError = new Error(`${url} → 狀態檔格式不正確`);
+        continue;
+      }
+      render(data);
+      $('loading').classList.add('hidden');
+      $('main').classList.remove('hidden');
+      return;
+    } catch (e) {
+      lastError = e;
+    }
+  }
+
+  $('loading').classList.add('hidden');
+  $('error-box').classList.remove('hidden');
+  $('error-detail').textContent =
+    `找不到 ${STATUS_CANDIDATES.join(' 或 ')}。請先在專案根目錄執行「npm run dashboard」產生狀態檔。（${lastError?.message || '未知錯誤'}）`;
+}
+
+/* ==========================================================================
+   事件綁定
+   ========================================================================== */
+function bindEvents() {
+  $('retry-btn').addEventListener('click', loadStatus);
+
+  $('copy-instruction').addEventListener('click', async () => {
+    if (!statusData) return;
+    const ok = await copyText(statusData.now.instruction || '');
+    toast(ok ? '✅ 完整執行指令已複製到剪貼簿' : '⚠️ 複製失敗，請手動選取下方預覽內容');
+    if (!ok) {
+      const d = document.querySelector('.cmd-preview');
+      if (d) d.open = true;
+    }
+  });
+
+  $('copy-shortcut').addEventListener('click', async () => {
+    if (!statusData) return;
+    const lines = [`【現在只做這 ${statusData.now.blockers.length} 件事】`, ''];
+    statusData.now.blockers.forEach((b, i) => {
+      lines.push(`${i + 1}. ${b.label} — 目前：${b.detail}`);
+    });
+    lines.push('');
+    lines.push('完成後執行 npm run verify，並把 task.md 對應項目標為 [?]。');
+    const ok = await copyText(lines.join('\n'));
+    toast(ok ? '⚡ 三件事已複製，現在就動手' : '⚠️ 複製失敗');
+  });
+
+  $('save-overrides').addEventListener('click', () => {
+    const dauRaw = $('ov-dau').value.trim();
+    const convRaw = $('ov-conv').value.trim();
+    const evRaw = $('ov-events').value.trim();
+
+    const next = { ...overrides };
+    if (dauRaw !== '') next.dau = Math.max(0, Number(dauRaw) || 0);
+    else delete next.dau;
+    if (convRaw !== '') next.conv = Math.min(100, Math.max(0, Number(convRaw) || 0));
+    else delete next.conv;
+    if (evRaw !== '') next.events = Math.max(0, Number(evRaw) || 0);
+    else delete next.events;
+
+    const ok = saveOverrides(next);
+    toast(ok ? '✅ 已儲存至本機覆寫槽' : '⚠️ 儲存失敗（瀏覽器不允許寫入 localStorage）');
+    if (ok && statusData) render(statusData);
+  });
+
+  $('reset-overrides').addEventListener('click', () => {
+    const ok = saveOverrides({});
+    $('ov-dau').value = '';
+    $('ov-conv').value = '';
+    $('ov-events').value = '';
+    toast(ok ? '↺ 已重設本機覆寫值' : '⚠️ 重設失敗');
+    if (ok && statusData) render(statusData);
+  });
+}
+
+/* 啟動 */
+bindEvents();
+loadStatus();
+</script>
+</body>
+</html>

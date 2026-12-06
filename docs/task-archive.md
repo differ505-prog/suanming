@@ -73,3 +73,17 @@
 - [x] **EC2｜補齊完整紫微 14 主星（「天相」「天梁」）＋「主星五行 × 今日流日」動態幸運色**：`js/card.js` 補齊標準 14 主星 `STAR_ORDER`、`STAR_COLOR_MAP` 與五行歸屬，`js/storage.js` 補齊 `'天相'`（`#4b87a8`）與 `'天梁'`（`#b89352`）DNA；依主星五行與流日五行（`比和 / 相生 / 洩秀 / 受壓 / 求財`）動態選出調和幸運色與專屬白話 `dailyTip`，不再 365 天鎖死同色。
 - [x] **EC3｜能量卡前端呈現專屬流日提示與更新認領文案**：`js/app.js` 於 `.vibe-info` 下方渲染 `.vibe-tip` 專屬流日提示，並更新認領按鈕文案為「認領你的命宮主星，解鎖專屬每日能量卡」；`css/style.css` 新增 `.vibe-tip` 樣式（`0.75rem`、`var(--accent)`）。
 - [x] **EC4｜新增回歸測試與 Build Gate 驗證**：新增 `tests/smoke-energy-card.test.js`（8 項實測，涵蓋 14 主星全覆蓋、跨 5 天動態變色、斷層同步與 `.vibe-tip` DOM 渲染），全專案 **12 files / 431 tests 全數通過**。
+
+
+## v4.8 跨裝置同步 ＋ v5.0 六爻核心 ＋ 專案指揮室驗收（Round 2 達標：9.55 / 10.0）
+
+- [x] **CS1｜本機舊資料自癒與 14 主星補全**：`js/storage.js` `selfHealDefaultProfile()` 自動將 `userBirthData`（如武曲坐命）回補至空 `p_self`；`js/persona.js` 補上主星 fallback 顯示與 `天相` / `天梁` 主題。
+- [x] **CS2｜零後端隱私安全 `#sync=` 同步連結＋離線 `uqr` SVG QR 碼**：`js/sync.js` 使用 URL Hash `#sync=` ＋ 精簡短鍵壓縮（單人武曲坐命連結 `<= 240 bytes`）、`mode='replace'` 明確合併更新主命盤並保留問事紀錄；`js/qr.js` 採用純 ESM 輕量 `uqr` 本地繪製 ISO-18004 SVG（禁用外部 QR API，`dist/bundle.js` 控制於 `793.4 KB < 800 KB`）。
+- [x] **CS3｜同步入口 UI ＋ JSON 備份匯入**：人物面板與紀錄頁新增「同步到手機」Modal（QR 碼＋一鍵複製連結）與無命盤引導；`js/storage.js` `importJSON()` 支援檔案驗證與 `records`/`profiles`/`reflections` 去重合併。
+- [x] **CS4｜跨裝置同步測試**：新增 `tests/smoke-cross-device-sync.test.js`，驗證自癒回補、短連結與離線 QR SVG、惡意 payload 與毀損 JSON 拒收、`replace` 模式更新主命盤兼保留問事紀錄、`clearSyncHash()` 清除網址列。
+- [x] **LY1｜六爻核心拆分＋修復 B1–B4 ＋ 23:00 晚子時換日**：拆出 `js/liuyao-core.js` 與 `js/liuyao-rules.js` 並維持 `js/liuyao.js` 相容匯出；修復變爻六親用本卦宮五行（B1）、月支＋日支旺衰（B2）、完整 6 組六沖/六合與月破/日破/暗動（B3）、Prompt 由上而下爻序（B4），並改用 `sixtyCycleHour.getEightChar()` 正確處理 23:00 晚子時與節氣切月建。
+- [x] **LY2｜飛伏神、四神角色、用神多現與感情性別區分**：僅本卦缺位六親掛載本宮首卦伏神（如《火山旅》缺父母/官鬼），依日月生扶與飛伏生剋判定出伏；標記用神/原神/忌神/仇神/閒神；支援「女看官鬼／男看妻財」感情切換。
+- [x] **LY3｜變爻五大作用與五層結構化因果流**：實作回頭生、回頭剋（`OVERCOMES[toEl] === fromEl`）、回頭合、回頭沖、化進神、化退神、化空、化破、化墓、化絕，並輸出 `日辰→暗動→動爻→變爻→伏神` 因果流。
+- [x] **LY4｜六爻結果頁專業排盤與零幻覺 AI Prompt**：`js/liuyao-ui.js` 展開區完整顯示干支五行六親、變爻、伏神、四神角色、375px 橫滑護欄與因果流；`js/prompt.js` 結構化注入完整盤面與因果事實。
+- [x] **LY5｜《增刪卜易》黃金對照測試集**：新增 `tests/liuyao-orthodox.test.js`（90 項實測，含 64 卦全覆蓋、40 組跨宮變爻、飛剋伏出伏/受阻對照與 23:00 換日/立春切月）。
+- [x] **DB1–DB3｜自動數據採集腳本＋Stage-Gate 指揮室**：`scripts/generate-status.mjs` 自動採集 `task.md` / `git` / Bundle / 模組 / 硬編碼網域探針與 Umami 零外洩插槽；`dashboard.html` 純 SVG 呈現 NOW 焦點卡與 Gate 1–4 解鎖流（雙路徑容錯載入 `./project-status.json` 與 `dist/project-status.json`，`package.json` `"build"` 自動產生）；新增 `tests/dashboard-status.test.js`（47 項），全專案 **15 files / 608 tests 全數通過**。

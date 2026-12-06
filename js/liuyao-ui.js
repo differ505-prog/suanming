@@ -9,6 +9,24 @@ import { buildLiuYaoPrompt } from './prompt.js';
 import { renderYaoSvg, renderHexagramSvg, getHexagramUnicode } from './hexagram-svg.js';
 import { icon } from './icons.js';
 import { toast, showShareCardModal, copyToClipboard } from './ui.js';
+
+/**
+ * 取得對外顯示的站台識別字串
+ * 優先使用 runtime location.host（部署至任何網域皆自動正確），
+ * 退化時才用相對路徑，**絕不硬編碼任何特定網域**。
+ * @returns {string}
+ */
+function getDisplayHost() {
+  try {
+    const host = (typeof window !== 'undefined' && window.location && window.location.host) || '';
+    if (host && host !== 'localhost' && host !== '127.0.0.1' && !host.startsWith('localhost:')) {
+      return host;
+    }
+  } catch {
+    /* 忽略 */
+  }
+  return '玄機決策所';
+}
 import {
   getAiTargetUrl,
   getAiTargetLabel,
@@ -61,6 +79,7 @@ export function initLiuYaoMode() {
 
   // ===== 低摩擦：搖滿六爻後，改場景／時間／問題即時無感重算 =====
   bindLiuYaoLiveRecalc();
+  updateGenderHintVisibility();
 
   // 鍵盤：Toss = Space（僅在六爻面板且非輸入框時）
   document.addEventListener('keydown', (e) => {
@@ -106,11 +125,23 @@ function updateLiuYaoTimeSummary() {
 function bindLiuYaoLiveRecalc() {
   const scenarioEl = document.getElementById('ly-scenario');
   const questionEl = document.getElementById('ly-question');
+  const genderEl = document.getElementById('ly-gender');
   const timeIds = ['ly-year', 'ly-month', 'ly-day', 'ly-hour'];
 
-  // 場景 / 時間改變 → 靜默重算
+  // 場景 / 時間 / 性別改變 → 靜默重算
   if (scenarioEl) {
     scenarioEl.addEventListener('change', () => {
+      updateGenderHintVisibility();
+      if (state.lines.length !== 6) return;
+      if (renderResult({ silent: true, record: false })) {
+        toast('已依新設定即時更新解讀', 'info');
+      }
+    });
+  }
+
+  // v5.0 LY2：性別改變 → 重新取用神（感情場景）並靜默重算
+  if (genderEl) {
+    genderEl.addEventListener('change', () => {
       if (state.lines.length !== 6) return;
       if (renderResult({ silent: true, record: false })) {
         toast('已依新設定即時更新解讀', 'info');
@@ -162,6 +193,17 @@ function bindLiuYaoLiveRecalc() {
       chip.classList.add('active');
     });
   });
+}
+
+/**
+ * v5.0 LY2：僅在「感情場景」顯示性別選單的說明（其他場景隱藏以減少認知負擔）
+ */
+function updateGenderHintVisibility() {
+  const scenario = document.getElementById('ly-scenario')?.value || 'general';
+  const group = document.getElementById('ly-gender-group');
+  if (!group) return;
+  const isLove = scenario === 'love' || scenario === 'love_female' || scenario === 'love_male';
+  group.style.display = isLove ? '' : 'none';
 }
 
 /**
@@ -480,6 +522,9 @@ function renderResult(options = {}) {
 
   const scenario = document.getElementById('ly-scenario')?.value || 'general';
   const question = document.getElementById('ly-question')?.value?.trim() || '';
+  // v5.0 LY2：求卦者性別（感情場景取用神用）
+  const genderRaw = document.getElementById('ly-gender')?.value || '';
+  const querentGender = genderRaw === 'female' ? 'female' : (genderRaw === 'male' ? 'male' : null);
 
   let result;
   try {
@@ -489,6 +534,7 @@ function renderResult(options = {}) {
       day: time.day,
       hour: time.hour,
       scenario,
+      querentGender,
       lines: state.lines,
       coinsPerLine: state.coinRecords
     });
@@ -508,25 +554,72 @@ function renderResult(options = {}) {
   const h = result.hexagram;
   const yi = result.yaoList;
 
-  // 六爻列表（由上而下）
+  // 六爻列表（由上而下）｜v5.0：加入變爻、伏神、四神角色、旺衰
   const yaoRows = yi.slice().reverse().map(l => {
     const marks = [];
     if (l.isShi) marks.push('<span class="ly-mark shi">世</span>');
     if (l.isYing) marks.push('<span class="ly-mark ying">應</span>');
     if (l.moving) marks.push('<span class="ly-mark moving">動</span>');
     if (l.kong) marks.push('<span class="ly-mark kong">空</span>');
+    if (l.flags?.monthBreak) marks.push('<span class="ly-mark break">破</span>');
+    if (l.flags?.darkMove) marks.push('<span class="ly-mark dark">暗動</span>');
+    if (l.flags?.dayCombine || l.flags?.monthCombine) marks.push('<span class="ly-mark combine">合</span>');
+
+    // v5.0 LY2：四神角色（僅標示非閒神者）
+    const roleMark = l.role && l.role !== '閒神'
+      ? `<span class="ly-mark role role-${l.role}">${l.role}</span>`
+      : '';
+
+    // v5.0 LY2：伏神
+    const hiddenMark = l.hiddenLine
+      ? `<span class="ly-mark hidden">伏 ${l.hiddenLine.stem}${l.hiddenLine.branch}</span>`
+      : '';
+
+    // v5.0 B1：變爻（六親以本卦宮五行計算）
+    const changedCell = l.changedLine
+      ? `<span class="ly-row-changed">${l.changedLine.stem}${l.changedLine.branch} ${l.changedLine.relative}</span>`
+      : '<span class="ly-row-changed">—</span>';
+
+    // v5.0 B2：旺衰
+    const strengthCell = l.strength
+      ? `<span class="ly-row-strength strength-${l.strength.level}">${l.strength.level}</span>`
+      : '<span class="ly-row-strength">—</span>';
 
     return `
       <div class="ly-row ${l.moving ? 'moving' : ''}">
         <span class="ly-row-yao ${l.yang ? 'yang' : 'yin'}">${renderYaoSvg(!!l.yang, !!l.moving, { width: 56, height: 12 })}</span>
         <span class="ly-row-pos">${l.position}爻</span>
         <span class="ly-row-gz">${l.stem}${l.branch}</span>
+        <span class="ly-row-el">${l.element}</span>
         <span class="ly-row-rel">${l.relative}</span>
         <span class="ly-row-beast">${l.beast}</span>
-        <span class="ly-row-marks">${marks.join('')}</span>
+        <span class="ly-row-strength-cell">${strengthCell}</span>
+        <span class="ly-row-changed-cell">${changedCell}</span>
+        <span class="ly-row-marks">${roleMark}${hiddenMark}${marks.join('')}</span>
       </div>
     `;
   }).join('');
+
+  // v5.0：變卦資訊（加入變爻作用）
+  const changeRelationRows = (result.changeRelations || []).length
+    ? result.changeRelations.map(r => `
+      <div class="ly-change-rel effect-${r.effect}">
+        <span class="ly-change-rel-type">${r.type}</span>
+        <span class="ly-change-rel-text">${r.plainText}</span>
+      </div>
+    `).join('')
+    : '';
+
+  // v5.0：五層因果流
+  const interactionRows = (result.interactions || []).length
+    ? result.interactions.map(i => `
+      <div class="ly-interaction effect-${i.effect}">
+        <span class="ly-interaction-step">${i.step}.</span>
+        <span class="ly-interaction-layer">${i.layer}</span>
+        <span class="ly-interaction-text">${i.plainText}</span>
+      </div>
+    `).join('')
+    : '<div class="placeholder">本卦無明顯生剋鏈，局勢偏向靜態。</div>';
 
   // 變卦資訊
   const changedBlock = result.changedHexagram ? `
@@ -538,6 +631,7 @@ function renderResult(options = {}) {
       <span class="label">動爻</span>
       <span class="value">${result.movingLines.join('、')} 爻動</span>
     </div>
+    ${changeRelationRows ? `<div class="ly-change-rels">${changeRelationRows}</div>` : ''}
   ` : `
     <div class="detail-row">
       <span class="label">動爻</span>
@@ -553,14 +647,19 @@ function renderResult(options = {}) {
     </div>
   `).join('');
 
-  // 用神卡
+  // 用神卡｜v5.0：伏神用神時額外標示
+  const useGodHiddenNote = result.useGod?.isHidden
+    ? `<div class="ly-usegod-hidden">伏神・藏於第 ${result.useGod.hiddenHost} 爻下　${result.useGod.emergeReason || ''}</div>`
+    : '';
   const useGodHTML = result.useGod ? `
     <div class="ly-usegod">
-      <div class="ly-usegod-label">用神 · ${result.scenarioConfig.relative}</div>
+      <div class="ly-usegod-label">用神 · ${result.scenarioConfig.relative}${result.useGod.isHidden ? '（伏神）' : ''}</div>
       <div class="ly-usegod-main">${result.useGod.stem}${result.useGod.branch}
         <span class="ly-usegod-strength strength-${result.useGod.strength.level}">${result.useGod.strength.level}</span>
       </div>
-      <div class="ly-usegod-meta">${result.useGod.position}爻 · ${result.useGod.element} · ${result.useGod.beast}${result.useGod.states.length ? ' · ' + result.useGod.states.join('、') : ''}</div>
+      <div class="ly-usegod-meta">${result.useGod.position}爻 · ${result.useGod.element} · ${result.useGod.beast}${result.useGod.states?.length ? ' · ' + result.useGod.states.join('、') : ''}</div>
+      ${result.useGod.strength?.desc ? `<div class="ly-usegod-meta ly-usegod-desc">${result.useGod.strength.desc}</div>` : ''}
+      ${useGodHiddenNote}
     </div>
   ` : '';
 
@@ -608,10 +707,26 @@ function renderResult(options = {}) {
       </div>
 
       <details class="ly-pro-details">
-        <summary>展開專業納甲卦盤（六親・六獸・世應・旬空）</summary>
+        <summary>展開專業納甲卦盤（六親・六獸・世應・伏神・變爻・旬空）</summary>
         <div class="ly-pro-details-content">
-          <div class="ly-table">
+          <div class="ly-table ly-table-v5">
+            <div class="ly-table-header">
+              <span class="ly-row-yao">卦象</span>
+              <span class="ly-row-pos">爻位</span>
+              <span class="ly-row-gz">干支</span>
+              <span class="ly-row-el">五行</span>
+              <span class="ly-row-rel">六親</span>
+              <span class="ly-row-beast">六獸</span>
+              <span class="ly-row-strength-cell">旺衰</span>
+              <span class="ly-row-changed-cell">變爻</span>
+              <span class="ly-row-marks">角色・伏神・狀態</span>
+            </div>
             ${yaoRows}
+          </div>
+
+          <div class="ly-causal-flow">
+            <div class="ly-causal-flow-title">五層因果流（日辰 → 暗動 → 動爻 → 變爻 → 伏神）</div>
+            <div class="ly-causal-flow-list">${interactionRows}</div>
           </div>
 
           <div class="hexagram-detail" style="margin-top:16px">
@@ -622,6 +737,10 @@ function renderResult(options = {}) {
             <div class="detail-row">
               <span class="label">旬空</span>
               <span class="value">${result.kong.join('、')}爻</span>
+            </div>
+            <div class="detail-row">
+              <span class="label">月建 / 日辰</span>
+              <span class="value">${result.monthGanZhi || '—'}（${result.monthBranch || '—'}）／${result.dayGanZhi || '—'}（${result.dayBranch || '—'}）${result.isLateZiHour ? '・晚子時已換日' : ''}</span>
             </div>
             ${changedBlock}
           </div>
@@ -961,7 +1080,7 @@ async function doLiuYaoShare(result) {
       ${result.summary[result.summary.length - 1]?.text || ''}
     </div>
     <div style="font-size:26px;color:#c9a84c80;letter-spacing:6px">玄機決策所 · 周易六爻</div>
-    <div style="font-size:22px;color:#736d64;margin-top:10px">suanming-rho.vercel.app</div>
+    <div style="font-size:22px;color:#736d64;margin-top:10px">${getDisplayHost()}</div>
   `;
   document.body.appendChild(card);
 

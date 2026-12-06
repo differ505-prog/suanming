@@ -176,6 +176,106 @@ function exportJSON() {
   URL.revokeObjectURL(url);
 }
 
+// 匯入 JSON 備份（v4.8 完整匯入還原閉環）
+// 驗證格式後安全合併 records（依 id 去重）、profiles、userBirthData、streak 與 reflections。
+// 格式錯誤時回傳 { ok: false, error }，絕不毀損現有資料。
+// @param {string} jsonText JSON 字串
+// @returns {{ ok: boolean, error?: string, imported?: { records: number, profiles: number, reflections: number } }}
+function importJSON(jsonText) {
+  if (typeof jsonText !== 'string' || !jsonText.trim()) {
+    return { ok: false, error: '檔案內容為空，請選擇有效的備份檔' };
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(jsonText);
+  } catch (e) {
+    return { ok: false, error: '檔案格式錯誤：不是有效的 JSON，請選擇由本系統匯出的備份檔' };
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { ok: false, error: '檔案格式錯誤：備份內容不是有效的資料物件' };
+  }
+
+  const data = loadData();
+  const imported = { records: 0, profiles: 0, reflections: 0 };
+
+  // ===== records：依 id 去重合併 =====
+  if (Array.isArray(parsed.records)) {
+    const existingIds = new Set((data.records || []).map(r => r.id));
+    const incoming = parsed.records
+      .filter(r => r && typeof r === 'object')
+      .map(r => ({ ...r, id: r.id ?? Date.now() + Math.floor(Math.random() * 1000) }));
+    for (const r of incoming) {
+      if (!existingIds.has(r.id)) {
+        data.records.push(r);
+        existingIds.add(r.id);
+        imported.records += 1;
+      }
+    }
+    // 依日期時間新舊排序，並保留最近 50 筆
+    data.records.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    if (data.records.length > 50) data.records = data.records.slice(0, 50);
+  }
+
+  // ===== profiles：依 id 去重合併（本地優先） =====
+  if (Array.isArray(parsed.profiles)) {
+    if (!Array.isArray(data.profiles)) data.profiles = [];
+    const existingIds = new Set(data.profiles.map(p => p.id));
+    for (const p of parsed.profiles) {
+      if (!p || typeof p !== 'object' || !p.id) continue;
+      if (existingIds.has(p.id)) continue;
+      data.profiles.push({
+        id: p.id,
+        isDefault: false,
+        nickname: typeof p.nickname === 'string' ? p.nickname : '新人物',
+        avatar: typeof p.avatar === 'string' ? p.avatar : null,
+        birthData: p.birthData && typeof p.birthData === 'object' ? p.birthData : { year: null, month: null, day: null, hour: null, gender: null },
+        mingStar: typeof p.mingStar === 'string' ? p.mingStar : null,
+        mingStars: Array.isArray(p.mingStars) ? p.mingStars : [],
+        relationship: typeof p.relationship === 'string' ? p.relationship : 'friend',
+        colorDNA: p.colorDNA && typeof p.colorDNA === 'object' ? p.colorDNA : getDefaultColorDNA(p.mingStar),
+        usageStats: p.usageStats && typeof p.usageStats === 'object' ? p.usageStats : { lastUsed: Date.now(), usageCount: 0, lastContext: null },
+        contextHistory: Array.isArray(p.contextHistory) ? p.contextHistory : []
+      });
+      existingIds.add(p.id);
+      imported.profiles += 1;
+    }
+  }
+
+  // ===== reflections：依 id 去重合併 =====
+  if (Array.isArray(parsed.reflections)) {
+    if (!Array.isArray(data.reflections)) data.reflections = [];
+    const existingIds = new Set(data.reflections.map(r => r.id));
+    for (const r of parsed.reflections) {
+      if (!r || typeof r !== 'object') continue;
+      const id = r.id ?? Date.now() + Math.floor(Math.random() * 1000);
+      if (existingIds.has(id)) continue;
+      data.reflections.push({ ...r, id });
+      existingIds.add(id);
+      imported.reflections += 1;
+    }
+  }
+
+  // ===== userBirthData：本地無主星時才採用匯入值 =====
+  if (parsed.userBirthData && typeof parsed.userBirthData === 'object') {
+    const localHas = Boolean(data.userBirthData?.mingStar);
+    if (!localHas && parsed.userBirthData.mingStar) {
+      data.userBirthData = parsed.userBirthData;
+      imported.userBirthData = true;
+    }
+  }
+
+  // ===== streak：取較大值（不倒退） =====
+  if (typeof parsed.streak === 'number' && Number.isFinite(parsed.streak)) {
+    data.streak = Math.max(data.streak || 0, parsed.streak);
+    data.streakHistory = Math.max(data.streakHistory || 0, parsed.streakHistory || 0);
+  }
+
+  saveData(data);
+  return { ok: true, imported };
+}
+
 // 儲存今日能量卡
 function saveTodayCard(card) {
   const data = loadData();
@@ -431,11 +531,17 @@ function predictCurrentProfile() {
 }
 
 // 遷移：若沒有 profiles，自動從現有資料建立預設人物
+// v4.8 根因修復：舊版本只要 profiles.length > 0 就直接 return，
+// 導致「電腦已排武曲坐命、手機顯示尚未排盤」的跨裝置斷層。
+// 現在即使已有 profiles，只要預設人物 p_self 缺少命盤，
+// 且 userBirthData 有主星，就自動靜默回補（自癒）。
 function migrateLegacyData() {
   const data = loadData();
-  if (data.profiles && data.profiles.length > 0) return;
+  const hasProfiles = Array.isArray(data.profiles) && data.profiles.length > 0;
 
-  if (data.userBirthData) {
+  // ===== 情況一：完全沒有 profiles → 建立預設人物 =====
+  if (!hasProfiles) {
+    if (data.userBirthData) {
     const { mingStar, mingStars } = data.userBirthData;
     data.profiles = [{
       id: 'p_self',
@@ -479,6 +585,70 @@ function migrateLegacyData() {
     data.currentPersonaId = 'p_self';
     saveData(data);
   }
+  return;
+  }
+
+  // ===== 情況二：已有 profiles → 檢查預設人物是否需要自癒回補 =====
+  selfHealDefaultProfile(data);
 }
 
-export { loadData, saveData, updateStreak, addRecord, getStats, getRecords, deleteRecord, clearAll, exportJSON, saveTodayCard, getTodayCard, addWeeklyReview, getWeekNumber, addReflection, getReflections, today, saveUserBirthData, getUserBirthData, scheduleReflectionReminder, getPendingReminders, clearReminder, getProfiles, getCurrentProfile, setCurrentProfile, addProfile, updateProfile, deleteProfile, recordProfileUsage, getDefaultColorDNA, predictCurrentProfile, migrateLegacyData };
+/**
+ * v4.8 自癒：當預設人物 p_self（或任一 isDefault 人物）缺少命盤資料，
+ * 但 userBirthData 已有主星時，自動回補 birthData / mingStar / mingStars / colorDNA。
+ * 完全靜默，不覆蓋使用者已自行設定的資料。
+ * @param {object} data 當前資料（將被就地修改）
+ * @returns {boolean} 是否實際進行了回補
+ */
+function selfHealDefaultProfile(data) {
+  if (!data || !Array.isArray(data.profiles)) return false;
+
+  const ubd = data.userBirthData;
+  if (!ubd) return false;
+  if (!ubd.mingStar) return false;
+
+  const target =
+    data.profiles.find(p => p.id === 'p_self') ||
+    data.profiles.find(p => p.isDefault) ||
+    null;
+  if (!target) return false;
+
+  // 已有主星者不動（避免覆蓋使用者自行選擇的命宮）
+  if (target.mingStar) return false;
+
+  let changed = false;
+
+  if (ubd.year || ubd.month || ubd.day) {
+    const before = JSON.stringify(target.birthData || {});
+    target.birthData = {
+      ...(target.birthData || {}),
+      year: ubd.year ?? target.birthData?.year ?? null,
+      month: ubd.month ?? target.birthData?.month ?? null,
+      day: ubd.day ?? target.birthData?.day ?? null,
+      hour: ubd.hour ?? target.birthData?.hour ?? null,
+      gender: ubd.gender ?? target.birthData?.gender ?? null
+    };
+    if (JSON.stringify(target.birthData) !== before) changed = true;
+  }
+
+  target.mingStar = ubd.mingStar;
+  changed = true;
+
+  if (Array.isArray(ubd.mingStars) && ubd.mingStars.length > 0) {
+    target.mingStars = ubd.mingStars;
+    changed = true;
+  }
+
+  if (!target.colorDNA || !target.colorDNA.primary) {
+    target.colorDNA = getDefaultColorDNA(ubd.mingStar);
+    changed = true;
+  }
+
+  if (changed) {
+    if (!data.currentPersonaId) data.currentPersonaId = target.id;
+    saveData(data);
+  }
+
+  return changed;
+}
+
+export { loadData, saveData, updateStreak, addRecord, getStats, getRecords, deleteRecord, clearAll, exportJSON, importJSON, saveTodayCard, getTodayCard, addWeeklyReview, getWeekNumber, addReflection, getReflections, today, saveUserBirthData, getUserBirthData, scheduleReflectionReminder, getPendingReminders, clearReminder, getProfiles, getCurrentProfile, setCurrentProfile, addProfile, updateProfile, deleteProfile, recordProfileUsage, getDefaultColorDNA, predictCurrentProfile, migrateLegacyData, selfHealDefaultProfile };

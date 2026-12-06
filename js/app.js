@@ -9,13 +9,14 @@ import { getSaying } from './sayings.js';
 import { getCurrentCard, drawRandomCard, saveTodayCard, getTodayCard } from './card.js';
 import { ARCHETYPES } from './archetypes.js';
 import {
-  addRecord, getStats, getRecords, clearAll, exportJSON,
+  addRecord, getStats, getRecords, clearAll, exportJSON, importJSON,
   addWeeklyReview, addReflection,
   saveUserBirthData, getUserBirthData,
   scheduleReflectionReminder, getPendingReminders,
   getCurrentProfile, recordProfileUsage,
   loadData, saveData
 } from './storage.js';
+import { openSyncModal, handleSyncLinkOnStartup, closeSyncModal } from './sync-ui.js';
 import { getDailyVibe, hasCheckedIn, getCheckInStreak, checkIn } from './card.js';
 import { initPersonaSystem } from './persona.js';
 import { toast, confirmDialog, promptDialog, showShareCardModal, copyToClipboard } from './ui.js';
@@ -117,7 +118,7 @@ document.addEventListener('DOMContentLoaded', () => {
     saveTodayCard(firstCard);
   }
 
-  // 支援網址 #hash 直達分頁（例：https://suanming-rho.vercel.app/#liuyao 適合 IG 限動連結）
+  // 支援網址 #hash 直達分頁（例：https://<你的網域>/#liuyao 適合 IG 限動連結）
   // HASH_ALIASES：對外友善別名 → 內部 panel mode
   //   meihua → decision（梅花易數面板，同時保留 #decision 相容）
   const VALID_MODES = ['today', 'decision', 'liuyao', 'chart', 'dashboard'];
@@ -145,7 +146,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const contextMap = { today: 'daily', decision: 'divination', chart: 'chart', liuyao: 'divination' };
     const mode = document.querySelector('.nav-btn.active')?.dataset.mode;
     if (profile) recordProfileUsage(profile.id, contextMap[mode] || 'general');
-
     // 重新渲染今日卡片（人物改變，卡片 seed 跟變）
     const todayPanel = document.querySelector('[data-panel="today"]');
     if (todayPanel && !todayPanel.classList.contains('hidden')) {
@@ -160,6 +160,25 @@ document.addEventListener('DOMContentLoaded', () => {
     // 刷新儀表板
     loadDashboard();
   });
+
+  // ===== v4.8 跨裝置同步 =====
+  // 人物抽屜與人物面板的「同步到手機」按鈕皆透過此事件開啟同步 Modal
+  window.addEventListener('openSyncModal', () => {
+    openSyncModal();
+  });
+
+  // 同步完成後刷新命盤欄位（命盤面板預填）
+  window.addEventListener('syncApplied', () => {
+    autoFillChartForm(true);
+    loadDashboard();
+  });
+
+  // 啟動時偵測網址中的 #sync= 連結並自動套用（3 秒跨裝置同步）
+  try {
+    handleSyncLinkOnStartup();
+  } catch (e) {
+    console.error('Sync startup failed:', e);
+  }
 
   // 記憶慣用 AI：三引擎共用同一份偏好，任一處變更即時同步所有已開啟區塊
   window.addEventListener('preferredAiChanged', () => {
@@ -2039,6 +2058,9 @@ function loadDashboard() {
   const exportBtn = document.getElementById('export-btn');
   const clearBtn = document.getElementById('clear-btn');
   const reviewBtn = document.getElementById('add-review-btn');
+  const importBtn = document.getElementById('import-btn');
+  const importFileInput = document.getElementById('import-file-input');
+  const syncBtn = document.getElementById('sync-btn');
 
   // 修正：loadDashboard 會被重複呼叫（切換人物、快捷鍵等），
   // 若每次都 addEventListener 會造成監聽器累積、點一下觸發多次。
@@ -2053,6 +2075,62 @@ function loadDashboard() {
         console.error(e);
         toast('匯出失敗，請稍後再試', 'error');
       }
+    });
+  }
+
+  // ===== v4.8 匯入備份（JSON 完整還原）=====
+  if (importBtn && !importBtn.dataset.bound) {
+    importBtn.dataset.bound = '1';
+    importBtn.addEventListener('click', () => {
+      importFileInput?.click();
+    });
+  }
+
+  if (importFileInput && !importFileInput.dataset.bound) {
+    importFileInput.dataset.bound = '1';
+    importFileInput.addEventListener('change', async () => {
+      const file = importFileInput.files?.[0];
+      importFileInput.value = ''; // 允許重複選同一檔案
+      if (!file) return;
+
+      try {
+        const text = await file.text();
+        const result = importJSON(text);
+
+        if (!result.ok) {
+          toast(result.error || '匯入失敗：檔案格式不正確', 'error', 4200);
+          return;
+        }
+
+        const { records = 0, profiles = 0, reflections = 0 } = result.imported || {};
+        const parts = [];
+        if (records) parts.push(`${records} 筆問事紀錄`);
+        if (profiles) parts.push(`${profiles} 位人物`);
+        if (reflections) parts.push(`${reflections} 則回看`);
+
+        toast(
+          parts.length ? `已匯入：${parts.join('・')}` : '已匯入備份，本機資料已是最新',
+          'success',
+          4200
+        );
+
+        // 刷新全站 UI
+        loadDashboard();
+        showCard(getCurrentCard());
+        saveTodayCard(getCurrentCard());
+        window.dispatchEvent(new CustomEvent('personaChanged', { detail: { profileId: null } }));
+      } catch (e) {
+        console.error(e);
+        toast('匯入失敗：無法讀取檔案，請確認是有效的 JSON 備份', 'error', 4200);
+      }
+    });
+  }
+
+  // ===== v4.8 跨裝置同步入口 =====
+  if (syncBtn && !syncBtn.dataset.bound) {
+    syncBtn.dataset.bound = '1';
+    syncBtn.addEventListener('click', () => {
+      openSyncModal();
     });
   }
 

@@ -83,7 +83,7 @@ ${personaName ? `【求卦者】${personaName}` : ''}
 }
 
 /**
- * 建構「六爻」AI 解讀 Prompt
+ * 建構「六爻」AI 解讀 Prompt（v5.0：爻序由上而下、含飛伏神／四神角色／變爻作用／五層因果流）
  * @param {object} ctx
  * @param {object} ctx.result castLiuYao() 的結果
  * @param {string} ctx.scenario
@@ -95,14 +95,29 @@ function buildLiuYaoPrompt(ctx) {
   const { result, scenario, question = '', personaName = '' } = ctx;
   if (!result) return '';
 
-  const yaoText = result.yaoList.map(l => {
+  // B4：爻序由上而下（6 爻 → 1 爻），與標籤一致
+  const yaoText = result.yaoList.slice().reverse().map(l => {
     const marks = [
       l.isShi ? '【世】' : '',
       l.isYing ? '【應】' : '',
       l.moving ? '【動】' : '',
       ...(l.states || [])
     ].filter(Boolean).join('');
-    return `  ${l.position}爻 ${l.stem}${l.branch}（${l.element}）${l.relative} ${l.beast} ${l.yang ? '陽爻' : '陰爻'} ${marks}`;
+
+    // v5.0：伏神
+    const hidden = l.hiddenLine
+      ? `　伏神：${l.hiddenLine.stem}${l.hiddenLine.branch}（${l.hiddenLine.element}）${l.hiddenLine.relative}`
+      : '';
+
+    // v5.0：變爻
+    const changed = l.changedLine
+      ? `　→ 變：${l.changedLine.stem}${l.changedLine.branch}（${l.changedLine.element}）${l.changedLine.relative}`
+      : '';
+
+    // v5.0：四神角色
+    const role = l.role && l.role !== '閒神' ? `【${l.role}】` : '';
+
+    return `  ${l.position}爻 ${l.stem}${l.branch}（${l.element}）${l.relative} ${l.beast} ${l.yang ? '陽爻' : '陰爻'} ${role}${marks}${hidden}${changed}`;
   }).join('\n');
 
   const changedText = result.changedHexagram
@@ -110,19 +125,40 @@ function buildLiuYaoPrompt(ctx) {
     : '無（六爻皆靜）';
 
   const useGodText = result.useGod
-    ? `${result.useGod.relative}，落${result.useGod.position}爻${result.useGod.branch}（${result.useGod.element}），旺衰：${result.useGod.strength.level}（${result.useGod.strength.desc || '無明顯生剋'}）${result.useGod.states?.length ? '，狀態：' + result.useGod.states.join('、') : ''}`
+    ? `${result.useGod.relative}，落${result.useGod.position}爻${result.useGod.branch}（${result.useGod.element}），旺衰：${result.useGod.strength.level}（${result.useGod.strength.desc || '無明顯生剋'}）${result.useGod.states?.length ? '，狀態：' + result.useGod.states.join('、') : ''}${result.useGod.isHidden ? '，**本卦不見用神，此為伏神**（藏於第 ' + result.useGod.hiddenHost + ' 爻下）' : ''}`
     : '本卦不見明顯用神，以世爻為主';
+
+  // v5.0：變爻作用
+  const changeRelationText = (result.changeRelations || []).length
+    ? result.changeRelations.map(r => `  ・第${r.position}爻 ${r.type}：${r.plainText}`).join('\n')
+    : '  （無動爻，無變爻作用）';
+
+  // v5.0：五層因果流（取關鍵三條）
+  const interactionText = (result.keyInteractions || []).length
+    ? result.keyInteractions.map(i => `  ・【${i.layer}】${i.plainText}`).join('\n')
+    : '  （無明顯生剋鏈）';
+
+  // v5.0：四神角色分佈
+  const roleCounts = {};
+  for (const l of (result.yaoList || [])) {
+    if (!l.role) continue;
+    roleCounts[l.role] = (roleCounts[l.role] || 0) + 1;
+  }
+  const roleText = Object.keys(roleCounts).length
+    ? Object.entries(roleCounts).map(([k, v]) => `${k}${v}爻`).join('、')
+    : '（無）';
 
   return `你是一位精通京房六爻的命理師，正在為使用者解讀一則剛起出的六爻卦。
 
 # 規則（務必遵守）
-1. 只能引用下方「卦象資料」中出現的卦名、六親、地支、六獸、旬空。**絕不可杜撰**任何卦名、經文、六親、六獸或旺衰判斷。
+1. 只能引用下方「卦象資料」中出現的卦名、六親、地支、六獸、旬空、伏神、變爻與作用。**絕不可杜撰**任何卦名、經文、六親、六獸或旺衰判斷。
 2. 卦象資料是唯一事實來源。你要做的是「解讀」，不是「補完資料」。
 3. 若資料不足以支持某個判斷，就明說「卦象未直接給出這個資訊」，**不可推測或編造**。
-4. 必須引用至少兩處「卦象資料」中的原文（用神、六親、六獸、旬空或動爻位置），並標明出處。
+4. 必須引用至少兩處「卦象資料」中的原文（用神、六親、六獸、旬空、伏神或動爻位置），並標明出處。
 5. 禁止雞湯、禁止巴納姆式描述。寫具體的、有畫面感的、可執行的內容。
 6. 嚴格遵守輸出格式，不要輸出格式以外的內容。
-7. 說話對象是完全沒學過六爻的現代人：凡出現術語（如用神、官鬼、妻財、世應、旬空、六獸、旺衰），必須立刻翻成日常白話，禁止術語堆砌。
+7. 說話對象是完全沒學過六爻的現代人：凡出現術語（如用神、官鬼、妻財、世應、旬空、六獸、旺衰、伏神、原神、忌神），必須立刻翻成日常白話，禁止術語堆砌。
+8. **優先依據「五層因果流」與「變爻作用」推演因果鏈**，那是本卦真正的推演主線；其餘資料用於佐證。
 
 # 卦象資料（唯一事實來源）
 【本卦】${result.hexagram.name}（${result.hexagram.palace}宮${result.hexagram.element}·${result.hexagram.type}卦）
@@ -133,6 +169,12 @@ function buildLiuYaoPrompt(ctx) {
 【六爻】由上而下
 ${yaoText}
 【用神】${useGodText}
+【四神角色分佈】${roleText}
+　用神＝事情核心對象｜原神＝幫助用神的力量｜忌神＝阻礙用神的力量｜仇神＝削弱原神的力量｜閒神＝不直接相關
+【變爻作用】
+${changeRelationText}
+【五層因果流（日辰 → 暗動 → 動爻 → 變爻 → 伏神）】
+${interactionText}
 【六親意涵】
   父母＝文件、證照、權限、長輩與上司
   兄弟＝同輩、夥伴、競爭者
@@ -153,7 +195,7 @@ ${personaName ? `【求卦者】${personaName}` : ''}
 （2-3 句，引用用神或世應的卦象資料原文，並用白話翻譯這些線索在這件事裡代表什麼。）
 
 ## 關鍵提醒
-（2-4 條，以「・」開頭，每條一行。聚焦用神旺衰、動爻、旬空、應爻生剋等實際線索，術語後方請附白話解釋。）
+（2-4 條，以「・」開頭，每條一行。聚焦用神旺衰、動爻、旬空、伏神、應爻生剋等實際線索，術語後方請附白話解釋。）
 
 ## 具體行動
 （2-3 條，以「・」開頭，每條一行，格式為「做什麼 → 為什麼」。必須對應上面的提醒。）
@@ -273,7 +315,7 @@ function buildZiweiPrompt(ctx) {
   // === 最近一卦（雙引擎合參）===
   let divinationBlock = '';
   if (divination && divinationEngine === 'liuyao') {
-    const yaoText = (divination.yaoList || []).map(l => {
+    const yaoText = (divination.yaoList || []).slice().reverse().map(l => {
       const marks = [l.isShi ? '【世】' : '', l.isYing ? '【應】' : '', l.moving ? '【動】' : '']
         .filter(Boolean).join('');
       return `  ${l.position}爻 ${l.stem}${l.branch}（${l.element}）${l.relative} ${l.beast} ${marks}`;
