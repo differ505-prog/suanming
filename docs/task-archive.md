@@ -48,3 +48,11 @@
 - [x] **MH1｜梅花易數全站正名**：導覽列 `決策 → 梅花`（保留 `data-mode="decision"` 相容）、朱砂方印 `占 → 梅`（曆/梅/爻/命一眼對應）、面板標題 `梅花易數 · 快速起卦`、結果標題 `梅花卦象結果`、佔位引導與快捷鍵 `D 梅花` 全數對齊。
 - [x] **MH2｜雙卜法一句話差異引導＋`/#meihua` 直達路由**：首屏快占條與 `.mh-intro` / `.ly-intro` 清晰對照「梅花＝3 秒快看直覺方向」與「六爻＝銅錢深看局勢與用神旺衰」；`js/app.js` 新增 `HASH_ALIASES = { meihua: 'decision' }`，同時相容 `/#meihua` 與 `/#decision`。
 - [x] **MH3｜樣式一致化與回歸測試**：`.mh-intro` 與 `.ly-intro` 共用設計系統樣式，順帶將 `.ai-prompt-fallback-text` 與 `.ai-prompt-preview-text` 升至 `0.75rem`（12px）；新增 `tests/smoke-meihua-naming.test.js`（20 項，含 JSDOM `#meihua` 直達實測），全專案 **9 files / 348 tests 全數通過**。
+
+
+## v4.5 手機友善與 iOS 實機極致優化驗收（Round 2 達標：9.5 / 10.0）
+
+- [x] **MB1｜根治 iOS Safari 16px 自動縮放＋純數字鍵盤＋全面屏安全區**：手機斷點表單輸入與 `js/ui.js` Modal 輸入全數提升至 `1rem`（16px）；`index.html` 所有 `<input type="number">` 補上 `inputmode="numeric"`；全域按鈕／連結／折疊頭加 `touch-action: manipulation`；`.app`、`.nav`、`.share-preview-sheet` 完整適配 `env(safe-area-inset-top / bottom)`。
+- [x] **MB2｜單手拇指底部固定 Tab Bar＋切頁自動回頂**：手機斷點將現有 `.nav` 無痛轉為毛玻璃底部固定列（零重複 DOM、`.nav-btn` 縱排 `48px` 高），並收緊 `.app-header` 釋放首屏高度；`js/app.js` `switchMode` 於 `<= 640px` 自動平滑回捲頂部（桌機不受影響）。
+- [x] **MB3｜紫微十二宮 375px 窄屏防擠壓與水平零溢位**：手機斷點設 `overflow-x: hidden`、收緊 `.input-section` 與 `.palace-card` 內距，隱藏 `.palace-extra-hint` 釋放 4×4 格空間（點擊宮位仍於 Modal 完整呈現三層星曜）。
+- [x] **MB4｜行動端回歸測試與 Build Gate**：新增 `tests/smoke-mobile-ux.test.js`（26 項，含 JSDOM 390px vs 1280px 切頁回頂實測），全專案 **10 files / 374 tests 全數通過**。

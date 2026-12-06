@@ -130,14 +130,14 @@
             <div class="form-group">
               <label class="form-label">出生日期</label>
               <div class="row">
-                <input type="number" id="new-persona-year" placeholder="年（例 1990）" min="1900" max="2026">
-                <input type="number" id="new-persona-month" placeholder="月" min="1" max="12">
-                <input type="number" id="new-persona-day" placeholder="日" min="1" max="31">
+                <input type="number" inputmode="numeric" id="new-persona-year" placeholder="年（例 1990）" min="1900" max="2026">
+                <input type="number" inputmode="numeric" id="new-persona-month" placeholder="月" min="1" max="12">
+                <input type="number" inputmode="numeric" id="new-persona-day" placeholder="日" min="1" max="31">
               </div>
             </div>
             <div class="form-group">
               <label class="form-label">出生時辰（24小時制）</label>
-              <input type="number" id="new-persona-hour" placeholder="時（0-23），例：14" min="0" max="23">
+              <input type="number" inputmode="numeric" id="new-persona-hour" placeholder="時（0-23），例：14" min="0" max="23">
             </div>
             <div class="form-group">
               <label class="form-label">性別</label>
@@ -229,10 +229,10 @@
               <div class="form-group">
                 <label class="form-label">請提供起卦的日期與時辰</label>
                 <div class="row">
-                  <input type="number" id="input-year" placeholder="年（如 2026）" min="1900" max="2100">
-                  <input type="number" id="input-month" placeholder="月（1-12）" min="1" max="12">
-                  <input type="number" id="input-day" placeholder="日（1-31）" min="1" max="31">
-                  <input type="number" id="input-hour" placeholder="時（0-23）" min="0" max="23">
+                  <input type="number" inputmode="numeric" id="input-year" placeholder="年（如 2026）" min="1900" max="2100">
+                  <input type="number" inputmode="numeric" id="input-month" placeholder="月（1-12）" min="1" max="12">
+                  <input type="number" inputmode="numeric" id="input-day" placeholder="日（1-31）" min="1" max="31">
+                  <input type="number" inputmode="numeric" id="input-hour" placeholder="時（0-23）" min="0" max="23">
                 </div>
                 <div class="form-label" style="margin-top:6px;font-size:0.75rem;color:var(--text-dim)">時辰用24小時制，例如：上午9點=9，下午6點=18</div>
                 <button type="button" id="mh-use-now" class="btn-ghost"><svg class="ui-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg> 帶入當下時辰</button>
@@ -245,8 +245,8 @@
             <div class="form-group">
               <label class="form-label">心中想著問題，隨機報出兩個數字</label>
               <div class="row">
-                <input type="number" id="input-num-a" placeholder="第一個數字">
-                <input type="number" id="input-num-b" placeholder="第二個數字">
+                <input type="number" inputmode="numeric" id="input-num-a" placeholder="第一個數字">
+                <input type="number" inputmode="numeric" id="input-num-b" placeholder="第二個數字">
               </div>
             </div>
           </div>
@@ -473,10 +473,10 @@
           <div class="ly-time-row">
             <label class="form-label" for="ly-year">起卦時間（決定旺衰與旬空）</label>
             <div class="row">
-              <input type="number" id="ly-year" placeholder="年" min="1900" max="2100">
-              <input type="number" id="ly-month" placeholder="月" min="1" max="12">
-              <input type="number" id="ly-day" placeholder="日" min="1" max="31">
-              <input type="number" id="ly-hour" placeholder="時" min="0" max="23">
+              <input type="number" inputmode="numeric" id="ly-year" placeholder="年" min="1900" max="2100">
+              <input type="number" inputmode="numeric" id="ly-month" placeholder="月" min="1" max="12">
+              <input type="number" inputmode="numeric" id="ly-day" placeholder="日" min="1" max="31">
+              <input type="number" inputmode="numeric" id="ly-hour" placeholder="時" min="0" max="23">
             </div>
             <button type="button" id="ly-use-now" class="btn-ghost">用現在的時間</button>
           </div>
@@ -501,10 +501,10 @@
           <div class="form-group">
             <label class="form-label">出生日期</label>
             <div class="row">
-              <input type="number" id="birth-year" placeholder="年（如 1990）" min="1900" max="2026">
-              <input type="number" id="birth-month" placeholder="月（1-12）" min="1" max="12">
-              <input type="number" id="birth-day" placeholder="日（1-31）" min="1" max="31">
-              <input type="number" id="birth-hour" placeholder="時（0-23）" min="0" max="23">
+              <input type="number" inputmode="numeric" id="birth-year" placeholder="年（如 1990）" min="1900" max="2026">
+              <input type="number" inputmode="numeric" id="birth-month" placeholder="月（1-12）" min="1" max="12">
+              <input type="number" inputmode="numeric" id="birth-day" placeholder="日（1-31）" min="1" max="31">
+              <input type="number" inputmode="numeric" id="birth-hour" placeholder="時（0-23）" min="0" max="23">
             </div>
           </div>
           

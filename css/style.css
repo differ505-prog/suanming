@@ -82,6 +82,15 @@ body::after {
   padding: 40px 24px 80px;
 }
 
+/* ===== 點擊零延遲（iOS / Android 行動端） =====
+   touch-action: manipulation 會移除 Safari 舊有的 300ms 點擊延遲，
+   同時保留 pinch-zoom 等必要手勢（不會犧牲使用者放大頁面的需求）。 */
+button,
+a,
+summary {
+  touch-action: manipulation;
+}
+
 /* === 頂部 === */
 .app-header {
   text-align: center;
@@ -988,29 +997,113 @@ select {
 /* === 響應式 === */
 @media (max-width: 640px) {
   .app {
-    padding: 24px 16px 60px;
+    /* 全面屏安全區：頂部避開瀏海，底部留白避免被固定 Tab Bar 遮擋 */
+    padding: max(20px, env(safe-area-inset-top)) 14px calc(96px + env(safe-area-inset-bottom));
   }
   
   .app-title {
     font-size: 1.5rem;
   }
+
+  /* iOS Safari 防強制縮放：輸入框字級 < 16px 時 Safari 會自動放大整頁，
+     造成版面位移與使用者迷航。全面提升至 1rem（16px）根治此問題。 */
+  input[type="text"],
+  input[type="number"],
+  input[type="email"],
+  select,
+  textarea,
+  .modal-body input {
+    font-size: 1rem;
+  }
   
+  /* ===== 手機端底部固定 Tab Bar（單手拇指可及，零重複 DOM） =====
+     由上方導覽列「無痛升級」為底部固定列：同一組 .nav-btn 節點，
+     不新增任何重複元素，語意與鍵盤導覽皆不受影響。 */
+  .app-header {
+    margin-bottom: 20px;
+  }
+
   .nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 900;
     width: 100%;
+    margin: 0;
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    border-top: 1px solid var(--border);
+    background: rgba(17, 17, 16, 0.94);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
     justify-content: space-around;
-    border-radius: var(--radius);
+    gap: 2px;
   }
-  
+
   .nav-btn {
-    padding: 8px 10px;
-    gap: 4px;
-    font-size: 0.78rem;
+    flex: 1;
+    flex-direction: column;
+    gap: 3px;
+    padding: 6px 4px;
+    min-height: 48px;
+    border-radius: var(--radius-sm);
+    font-size: 0.75rem;
   }
-  
+
   .row {
     flex-direction: column;
   }
-  
+
+  /* ===== 375px 窄螢幕防擠壓與水平零溢位 =====
+     紫微 4×4 宮格在窄屏易被輔星副字撐擠，此處收斂內距與行高，
+     釋放閱讀呼吸感；宮位卡的完整三層資訊仍於 Modal 呈現。 */
+  html, body {
+    overflow-x: hidden;
+  }
+
+  .input-section {
+    padding: 18px 14px;
+  }
+
+  .palace-card {
+    padding: 6px 3px;
+    min-height: 76px;
+    overflow: hidden;
+  }
+
+  .palace-di {
+    font-size: 1rem;
+    margin-bottom: 2px;
+  }
+
+  .palace-stars {
+    line-height: 1.35;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+
+  .palace-extra-hint {
+    display: none;
+  }
+
+  .chart-center {
+    padding: 10px 6px;
+    gap: 2px;
+  }
+
+  .center-name {
+    font-size: 0.95rem;
+  }
+
+  .brightness-badge,
+  .mutagen-inline {
+    padding: 0 3px;
+  }
+
   .palace-grid {
     grid-template-columns: repeat(4, 1fr);
     grid-template-rows: repeat(4, 1fr);
@@ -3493,5 +3586,9 @@ button {
   }
   .today-quick-section .today-quick-actions > * {
     flex: 1 1 100%;
+  }
+  /* 全面屏安全區：分享圖卡底部按鈕避開 iPhone  home indicator */
+  .share-preview-sheet {
+    padding-bottom: max(18px, env(safe-area-inset-bottom));
   }
 }

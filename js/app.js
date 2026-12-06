@@ -207,6 +207,25 @@ function switchMode(mode) {
   if (mode === 'chart' && currentResult?.type === 'ziwei') {
     renderZiweiResult(currentResult.data, currentResult.readings);
   }
+
+  // 手機端切頁自動平滑回捲頂部：
+  // 底部 Tab Bar 讓拇指輕鬆切頁，但切頁後若停在上一頁的深處，
+  // 使用者會誤以為沒有換頁。此處在窄螢幕自動回到頂端，
+  // 桌機版維持原本的捲動位置不變（不干擾桌面閱讀）。
+  if (typeof window !== 'undefined' && window.innerWidth <= 640) {
+    try {
+      if (typeof window.scrollTo === 'function') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    } catch {
+      // 降級：不支援物件式 scrollTo 的舊環境
+      try {
+        window.scrollTo(0, 0);
+      } catch {
+        // 無法捲動時靜默忽略（不影響切頁功能）
+      }
+    }
+  }
 }
 
 // ===== 今日模式 =====

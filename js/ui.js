@@ -118,7 +118,8 @@ const UI_STYLES = `
   border-radius: 8px;
   color: #f0ede6;
   font-family: 'PingFang TC', 'Noto Sans TC', system-ui, sans-serif;
-  font-size: 0.9375rem;
+  /* 16px：iOS Safari 對 < 16px 的輸入框會在聚焦時強制放大整頁 */
+  font-size: 1rem;
   line-height: 1.65;
   padding: 10px 14px;
   resize: vertical;
