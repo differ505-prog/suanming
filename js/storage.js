@@ -262,10 +262,19 @@ function getReflections() {
   return (loadData().reflections || []).slice(-10).reverse();
 }
 
-// 保存用戶命宮主星資料
+// 保存用戶命宮主星資料（並同步至預設人物檔案，打通能量卡個人化斷層）
 function saveUserBirthData(birthData, mingStar, mingStars) {
   const data = loadData();
   data.userBirthData = { ...birthData, mingStar, mingStars, savedAt: today() };
+  if (Array.isArray(data.profiles)) {
+    const defaultProfile = data.profiles.find(p => p.id === 'p_self' || p.isDefault);
+    if (defaultProfile) {
+      defaultProfile.birthData = { ...(defaultProfile.birthData || {}), ...birthData };
+      defaultProfile.mingStar = mingStar || null;
+      defaultProfile.mingStars = Array.isArray(mingStars) ? mingStars : [];
+      defaultProfile.colorDNA = getDefaultColorDNA(mingStar);
+    }
+  }
   saveData(data);
 }
 
@@ -378,6 +387,8 @@ function getDefaultColorDNA(mingStar) {
     '太陰': { primary: '#6b5b8a', secondary: '#1a1525', font: 'serif-soft', iconStyle: 'round', accentPattern: 'cloud' },
     '貪狼': { primary: '#ef4444', secondary: '#2a0a0a', font: 'serif', iconStyle: 'sharp', accentPattern: 'none' },
     '巨門': { primary: '#6b6b6b', secondary: '#1a1a1a', font: 'serif', iconStyle: 'flow', accentPattern: 'none' },
+    '天相': { primary: '#4b87a8', secondary: '#10222d', font: 'serif-soft', iconStyle: 'seal', accentPattern: 'wave' },
+    '天梁': { primary: '#b89352', secondary: '#261e10', font: 'serif', iconStyle: 'round', accentPattern: 'cloud' },
     '破軍': { primary: '#8b4513', secondary: '#2a1505', font: 'serif', iconStyle: 'sharp', accentPattern: 'geometric' },
     '七殺': { primary: '#dc2626', secondary: '#2a0a0a', font: 'serif', iconStyle: 'sharp', accentPattern: 'geometric' }
   };

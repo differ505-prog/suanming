@@ -286,6 +286,7 @@ function showCard(card) {
       <div class="vibe-info">
         <div class="vibe-color">今日幸運色：${vibe.color.name} <span style="font-size:0.75rem;color:var(--text-muted)">${vibe.color.desc}</span></div>
         <div class="vibe-energy">今日能量關鍵字：<strong style="color:var(--accent)">${vibe.energy}</strong></div>
+        ${vibe.personalized && vibe.dailyTip ? `<div class="vibe-tip">${icon('sparkles', 13)} ${escapeHtml(vibe.dailyTip)}</div>` : ''}
       </div>
       ${!checkedIn ? `<button class="vibe-checkin-btn" id="vibe-checkin-btn" onclick="handleVibeCheckIn()">簽到 ✓</button>` : '<div class="vibe-checked-in">✓ 已簽到</div>'}
     </div>
@@ -439,9 +440,11 @@ function ensureClaimModal() {
   document.getElementById('claim-submit')?.addEventListener('click', handleClaimSubmit);
   document.getElementById('claim-close')?.addEventListener('click', () => {
     closeClaimModal();
-    // 刷新今日面板
-    const savedCard = getTodayCard() || getCurrentCard();
-    showCard(savedCard);
+    // 認領主星完成後立刻重抽並覆寫今日專屬卡片，同時移除認領入口鈕
+    const freshCard = getCurrentCard();
+    showCard(freshCard);
+    saveTodayCard(freshCard);
+    document.querySelector('.claim-entry-btn')?.remove();
   });
 }
 
@@ -528,7 +531,7 @@ function showClaimButtonIfNeeded() {
 
   const btn = document.createElement('button');
   btn.className = 'claim-entry-btn btn-secondary';
-  btn.innerHTML = `${icon('sparkles', 15)} 認領你的命宮主星，解鎖雙引擎解讀`;
+  btn.innerHTML = `${icon('sparkles', 15)} 認領你的命宮主星，解鎖專屬每日能量卡`;
   btn.style.cssText = 'margin-top:12px; width:100%; font-size:0.85rem; border: 1px solid var(--accent); color: var(--accent);';
   btn.addEventListener('click', openClaimModal);
   cardArea.appendChild(btn);

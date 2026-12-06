@@ -65,3 +65,11 @@
 - [x] **AI3｜紫微命盤同步補齊**：`js/app.js` 為紫微補齊 `data-target="ziwei"`、`handleZiweiAiQuickLink()`、`syncZiweiPreferredAi()` 與 `latestZiweiPrompt` 快取，與梅花／六爻共用同一份慣用 AI 記憶與剪貼簿／彈窗雙降級。
 - [x] **AI4｜樣式與回歸測試**：`css/style.css` 新增 `.ai-preferred-wrap` / `.ai-preferred-cta` / `.ai-pref-switch-row` / `.ai-pref-switch-btn` / `.ai-other-options.is-collapsed` / `.ai-copy-only-btn`；新增 `tests/smoke-ai-preference.test.js`。
 - [x] **AI-R2｜修復 Round 2 攔截之 2 項紅線死按鈕與按鈕順序**：移除對 `.ai-quick-links` 加 `hidden` 確保「切換其他 AI ▾」展開後雙按鈕可見可切；`syncLiuYaoPreferredAi` 與 `syncZiweiPreferredAi` 支援無參數跨事件重綁（自動退回 `state.lastResult`＋即時 `#ly-question` 與 `latestZiweiPrompt`）；統一三引擎雙主鈕在上、純複製鈕在下；全專案 **11 files / 422 tests 全數通過**。
+
+
+## v4.7 每日能量卡真個人化閉環驗收（Round 2 達標：9.6 / 10.0）
+
+- [x] **EC1｜打通「認領主星／排紫微盤 → 人物檔案 → 能量卡」資料同步斷層**：`js/storage.js` `saveUserBirthData()` 同步更新預設人物檔案 `p_self`；`js/card.js` 新增 `getActiveMingStar()`（`profiles` 優先、`userBirthData` 兜底）並統一驅動 `getDailyVibe()` 與 `getPersonaSeed()`；`js/app.js` `#claim-close` 認領完畢立刻重抽專屬卡片並移除認領入口鈕。
+- [x] **EC2｜補齊完整紫微 14 主星（「天相」「天梁」）＋「主星五行 × 今日流日」動態幸運色**：`js/card.js` 補齊標準 14 主星 `STAR_ORDER`、`STAR_COLOR_MAP` 與五行歸屬，`js/storage.js` 補齊 `'天相'`（`#4b87a8`）與 `'天梁'`（`#b89352`）DNA；依主星五行與流日五行（`比和 / 相生 / 洩秀 / 受壓 / 求財`）動態選出調和幸運色與專屬白話 `dailyTip`，不再 365 天鎖死同色。
+- [x] **EC3｜能量卡前端呈現專屬流日提示與更新認領文案**：`js/app.js` 於 `.vibe-info` 下方渲染 `.vibe-tip` 專屬流日提示，並更新認領按鈕文案為「認領你的命宮主星，解鎖專屬每日能量卡」；`css/style.css` 新增 `.vibe-tip` 樣式（`0.75rem`、`var(--accent)`）。
+- [x] **EC4｜新增回歸測試與 Build Gate 驗證**：新增 `tests/smoke-energy-card.test.js`（8 項實測，涵蓋 14 主星全覆蓋、跨 5 天動態變色、斷層同步與 `.vibe-tip` DOM 渲染），全專案 **12 files / 431 tests 全數通過**。

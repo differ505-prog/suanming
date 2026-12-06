@@ -1510,6 +1510,12 @@ select {
   color: var(--text-muted);
   line-height: 1.5;
 }
+.vibe-tip {
+  font-size: 0.75rem;
+  color: var(--accent);
+  margin-top: 4px;
+  line-height: 1.55;
+}
 .vibe-checkin-btn {
   font-size: 0.78rem;
   color: var(--accent);

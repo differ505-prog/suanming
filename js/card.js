@@ -19,52 +19,150 @@ const ENERGY_WORDS = [
   '沉澱', '釋放', '播種', '收割', '聚焦', '放鬆'
 ];
 
-function getDailyVibe() {
-  const d = new Date();
-  const dayOfYear = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 86400000);
+// 標準紫微十四主星順序（移除輔星文昌／文曲，補齊天相／天梁）
+const STAR_ORDER = [
+  '紫微', '天機', '太陽', '武曲', '天同', '廉貞', '天府',
+  '太陰', '貪狼', '巨門', '天相', '天梁', '七殺', '破軍'
+];
 
-  // 嘗試從當前人物取得個人化設定
+// 十四主星本命底色
+const STAR_COLOR_MAP = {
+  '紫微': { name: '鎏金', hex: '#c9a84c', desc: '本命氣場同頻，適合掌舵定調、做關鍵決定' },
+  '天機': { name: '霽藍', hex: '#5b8dd9', desc: '思考與策略敏銳，適合拆解複雜難題' },
+  '太陽': { name: '琥珀', hex: '#e8b84a', desc: '光熱外放，主動伸手與表達會帶來好回應' },
+  '武曲': { name: '玄銀', hex: '#a0a0a0', desc: '紀律與執行力強，適合清理待辦與財務決策' },
+  '天同': { name: '翠綠', hex: '#4a9465', desc: '節奏舒緩平和，順著心意推進反而更順' },
+  '廉貞': { name: '朱砂', hex: '#b83b3b', desc: '突破動能強，今天適合把卡關的事推過門檻' },
+  '天府': { name: '暖金', hex: '#c9a84c', desc: '穩健守成為上，把資源收攏在可控範圍' },
+  '太陰': { name: '暮紫', hex: '#8471ad', desc: '直覺與感受力深，先聽自己第一念的聲音' },
+  '貪狼': { name: '絳紫', hex: '#9333ea', desc: '探索慾望旺盛，跨出舒適圈會有意外收穫' },
+  '巨門': { name: '墨灰', hex: '#8c857b', desc: '沉靜觀察為佳，少說多聽更能看穿關鍵' },
+  '天相': { name: '靛青', hex: '#4b87a8', desc: '協調與溝通順暢，適合折衝、簽約與合作' },
+  '天梁': { name: '古銅金', hex: '#b89352', desc: '判斷沉穩老練，適合定紛止爭與照顧身邊人' },
+  '七殺': { name: '赤紅', hex: '#c95454', desc: '決斷力果敢，看準方向就乾淨俐落推進' },
+  '破軍': { name: '赭棕', hex: '#b5763a', desc: '破舊立新之象，適合果斷割捨過時的負擔' }
+};
+
+// 十四主星五行歸屬
+const STAR_ELEMENT = {
+  '天機': '木', '貪狼': '木',
+  '太陽': '火', '廉貞': '火',
+  '紫微': '土', '天府': '土', '天梁': '土',
+  '武曲': '金', '七殺': '金',
+  '天同': '水', '太陰': '水', '巨門': '水', '天相': '水', '破軍': '水'
+};
+
+const FIVE_ELEMENTS = ['木', '火', '土', '金', '水'];
+
+// 主星五行 × 流日五行調和色（非比和時動態切換，避免 365 天鎖死同色）
+const RELATION_COLORS = {
+  '相生': { name: '松煙綠', hex: '#4a9465', desc: '流日生助本命，貴人與外緣推動力偏強' },
+  '洩秀': { name: '天青藍', hex: '#5b8dd9', desc: '才思與行動輸出日，適合主動表達與產出' },
+  '受壓': { name: '靜夜紫', hex: '#8471ad', desc: '外在考驗較多，以紫韻收斂情緒、穩住步調' },
+  '求財': { name: '赤金紅', hex: '#c95454', desc: '掌握主動權的一天，宜聚焦實質回報與突破' }
+};
+
+const RELATION_TIPS = {
+  '比和': '氣場與今日節奏同頻，按既有規劃推進最省力',
+  '相生': '貴人助力偏強，適合溝通協調與推進關鍵決策',
+  '洩秀': '靈感與輸出活躍，適合寫作、提案或把想法落地',
+  '受壓': '容易遇到額外阻力，先守住底線、放慢半拍反而穩',
+  '求財': '行動回報比高，適合談條件、處理財務或果斷收尾'
+};
+
+/**
+ * 統一解析當前生效命宮主星（profiles 優先，userBirthData 兜底）
+ * @returns {string|null}
+ */
+function getActiveMingStar() {
   try {
-    const data = JSON.parse(localStorage.getItem('suanming_v1') || '{}');
+    const data = loadData();
     const profile = data.profiles?.find(p => p.id === data.currentPersonaId);
+    return profile?.mingStar || data.userBirthData?.mingStar || null;
+  } catch {
+    return null;
+  }
+}
 
-    if (profile?.mingStar) {
-      const starColorMap = {
-        '紫微': { name: '金色', hex: '#c9a84c', desc: '今天的行動色，帝王之光引領方向' },
-        '天機': { name: '藍色', hex: '#5b8dd9', desc: '今天的思考色，策略是你的超能力' },
-        '太陽': { name: '橙色', hex: '#e8b84a', desc: '今天的照耀色，善意會回到你身上' },
-        '武曲': { name: '銀色', hex: '#a0a0a0', desc: '今天的紀律色，執行力是你最好的朋友' },
-        '天同': { name: '綠色', hex: '#3a6b4a', desc: '今天的平和色，允許自己慢下來' },
-        '廉貞': { name: '紅色', hex: '#8b3a3a', desc: '今天的突破色，熱情是你最大的武器' },
-        '天府': { name: '金色', hex: '#c9a84c', desc: '今天的保守色，穩健是你今天的功課' },
-        '太陰': { name: '紫色', hex: '#6b5b8a', desc: '今天的直覺色，相信你的第六感' },
-        '貪狼': { name: '紫紅', hex: '#9333ea', desc: '今天的冒險色，機會在你不熟悉的地方' },
-        '巨門': { name: '灰色', hex: '#6b6b6b', desc: '今天的沉默色，有時候不說話更有力量' },
-        '破軍': { name: '棕色', hex: '#8b4513', desc: '今天的破局色，改變是今天的主題' },
-        '七殺': { name: '深紅', hex: '#dc2626', desc: '今天的決斷色，果斷是你今天最好的策略' }
-      };
+/**
+ * 計算指定日期的流日五行
+ * @param {Date} date
+ * @returns {'木'|'火'|'土'|'金'|'水'}
+ */
+function getDayElement(date) {
+  const dayIdx = ((Math.floor(date.getTime() / 86400000) % 5) + 5) % 5;
+  return FIVE_ELEMENTS[dayIdx];
+}
 
-      const personalized = starColorMap[profile.mingStar];
-      if (personalized) {
-        const energyIdx = (dayOfYear * 7 + d.getMonth() + getPersonaSeed()) % ENERGY_WORDS.length;
-        return {
-          color: personalized,
-          energy: ENERGY_WORDS[energyIdx],
-          dayOfYear,
-          personalized: true
+/**
+ * 計算主星五行與流日五行的生剋關係標籤
+ * @param {string} myElement
+ * @param {string} dayElement
+ * @returns {'比和'|'相生'|'洩秀'|'受壓'|'求財'}
+ */
+function getElementRelation(myElement, dayElement) {
+  const myIdx = FIVE_ELEMENTS.indexOf(myElement);
+  const dayIdx = FIVE_ELEMENTS.indexOf(dayElement);
+  if (myIdx < 0 || dayIdx < 0) return '比和';
+  const diff = (dayIdx - myIdx + 5) % 5;
+  if (diff === 0) return '比和';
+  if (diff === 4) return '相生';   // 流日生我
+  if (diff === 1) return '洩秀';   // 我生流日
+  if (diff === 3) return '受壓';   // 流日剋我
+  return '求財';                   // 我剋流日 (diff === 2)
+}
+
+/**
+ * 取得今日幸運色 + 能量關鍵字（確定性 seed，支援傳入日期方便測試）
+ * @param {Date} [date] 基準日期（預設今天）
+ * @returns {{color: object, energy: string, dayOfYear: number, personalized: boolean, mingStar: string|null, dailyTip: string}}
+ */
+function getDailyVibe(date = new Date()) {
+  const d = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date();
+  const dayOfYear = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 86400000);
+  const mingStar = getActiveMingStar();
+
+  if (mingStar && STAR_COLOR_MAP[mingStar]) {
+    const myElement = STAR_ELEMENT[mingStar];
+    const dayElement = getDayElement(d);
+    const relation = getElementRelation(myElement, dayElement);
+    const baseColor = STAR_COLOR_MAP[mingStar];
+    const relationColor = RELATION_COLORS[relation];
+
+    // 比和用本命底色，其餘四象使用流日調和色，確保跨日不鎖死同色
+    const color = relation === '比和'
+      ? { ...baseColor, starName: mingStar }
+      : {
+          name: relationColor.name !== baseColor.name ? relationColor.name : `${relation}${relationColor.name}`,
+          hex: relationColor.hex !== baseColor.hex ? relationColor.hex : baseColor.hex,
+          desc: relationColor.desc,
+          starName: mingStar
         };
-      }
-    }
-  } catch {}
 
-  // Fallback: 通用幸運色
+    const energyIdx = (dayOfYear * 7 + d.getMonth() + getPersonaSeed()) % ENERGY_WORDS.length;
+    const tipBody = RELATION_TIPS[relation] || RELATION_TIPS['比和'];
+    const dailyTip = `【${mingStar}坐命 · 今日${relation}】${tipBody}`;
+
+    return {
+      color,
+      energy: ENERGY_WORDS[energyIdx],
+      dayOfYear,
+      personalized: true,
+      mingStar,
+      dailyTip
+    };
+  }
+
+  // Fallback: 通用幸運色（未認領主星）
   const colorIdx = dayOfYear % LUCKY_COLORS.length;
   const energyIdx = (dayOfYear * 7 + d.getMonth()) % ENERGY_WORDS.length;
   return {
     color: LUCKY_COLORS[colorIdx],
     energy: ENERGY_WORDS[energyIdx],
     dayOfYear,
-    personalized: false
+    personalized: false,
+    mingStar: null,
+    dailyTip: ''
   };
 }
 
@@ -158,16 +256,12 @@ const ENERGY_CARDS = [
 
 // ===== 命盤驅動的 seed 生成 =====
 
-// 取得當前人物的命宮主星 hash
+// 取得當前人物的命宮主星 hash（支援 profiles 與 userBirthData 兜底）
 function getPersonaSeed() {
-  try {
-    const data = JSON.parse(localStorage.getItem('suanming_v1') || '{}');
-    const profile = data.profiles?.find(p => p.id === data.currentPersonaId);
-    if (!profile?.mingStar) return 0;
-    const starOrder = ['紫微','天機','太陽','武曲','天同','廉貞','天府','太陰','貪狼','巨門','破軍','七殺','文昌','文曲'];
-    const idx = starOrder.indexOf(profile.mingStar);
-    return idx >= 0 ? idx : 0;
-  } catch { return 0; }
+  const mingStar = getActiveMingStar();
+  if (!mingStar) return 0;
+  const idx = STAR_ORDER.indexOf(mingStar);
+  return idx >= 0 ? idx : 0;
 }
 
 // 根據時段取得當日卡片（確定性 seed，含人物因素）
