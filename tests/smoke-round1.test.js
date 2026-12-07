@@ -332,7 +332,7 @@ describe('L6｜manifest / sw.js / prompt', () => {
 
   it('sw.js 快取版本升級並補齊 favicon / og-image.png', () => {
     const sw = readFileSync(`${ROOT}sw.js`, 'utf8');
-    expect(sw).toContain("CACHE_NAME = 'suanming-v7'");
+    expect(sw).toContain("CACHE_NAME = 'suanming-v8'");
     expect(sw).toContain("'/favicon.svg'");
     expect(sw).toContain("'/og-image.png'");
   });

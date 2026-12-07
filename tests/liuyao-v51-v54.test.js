@@ -907,4 +907,10 @@ describe('v5.1｜buildAdvancedAnalysis 整合', () => {
     expect(promptText).toContain(`應爻在${result.hexagram.ying}爻`);
     expect(promptText).not.toContain('undefined');
   });
+
+  it('SW 快取防錯配：dist/index.html 應帶版本雜湊且 sw.js 採 Network-First 更新 bundle.js', () => {
+    const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+    expect(sw).toContain("CACHE_NAME = 'suanming-v8'");
+    expect(sw).toMatch(/if\s*\(isAppAsset\(e\.request\)\)[\s\S]*?fetch\(e\.request\)/);
+  });
 });

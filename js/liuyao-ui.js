@@ -481,18 +481,26 @@ function castBySelectedMethod(method) {
   }
 
   if (method === 'threeNumbers') {
-    const n1 = parseInt(document.getElementById('ly-n1')?.value, 10);
-    const n2 = parseInt(document.getElementById('ly-n2')?.value, 10);
-    const n3 = parseInt(document.getElementById('ly-n3')?.value, 10);
+    const n1El = document.getElementById('ly-n1');
+    const n2El = document.getElementById('ly-n2');
+    const n3El = document.getElementById('ly-n3');
+    const n1 = parseInt(n1El?.value, 10);
+    const n2 = parseInt(n2El?.value, 10);
+    const n3 = parseInt(n3El?.value, 10);
     if (![n1, n2, n3].every(n => Number.isInteger(n) && n >= 1 && n <= 999)) {
-      toast('請輸入 1–999 之間的三個數字', 'warn');
+      toast('請輸入 1–999 之間的三個數字（或點「隨機取三數」）', 'warn');
+      if (!Number.isInteger(n1) || n1 < 1 || n1 > 999) n1El?.focus?.();
+      else if (!Number.isInteger(n2) || n2 < 1 || n2 > 999) n2El?.focus?.();
+      else n3El?.focus?.();
       return;
     }
     state.threeNumbers = [n1, n2, n3];
     state.lines = [];
     state.coinRecords = [];
     state.lastResult = null;
-    renderResult({ record: true });
+    if (renderResult({ record: true })) {
+      resultArea.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    }
     return;
   }
 
@@ -513,7 +521,9 @@ function castBySelectedMethod(method) {
     state.lines = [];
     state.coinRecords = [];
     state.lastResult = null;
-    renderResult({ record: true });
+    if (renderResult({ record: true })) {
+      resultArea.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    }
     return;
   }
 
@@ -527,7 +537,9 @@ function castBySelectedMethod(method) {
     state.lines = [];
     state.coinRecords = [];
     state.lastResult = null;
-    renderResult({ record: true });
+    if (renderResult({ record: true })) {
+      resultArea.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    }
   }
 }
 

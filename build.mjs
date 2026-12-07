@@ -1,5 +1,6 @@
 // build.mjs — esbuild 建構腳本
 import * as esbuild from 'esbuild';
+import { createHash } from 'crypto';
 import { mkdirSync, existsSync, copyFileSync, readFileSync, writeFileSync, statSync } from 'fs';
 
 const isWatch = process.argv.includes('--watch');
@@ -118,11 +119,35 @@ if (!existsSync('dist')) {
   mkdirSync('dist');
 }
 
-// 複製並修正 index.html 路徑
+// === Bundle 1: 主應用程式 ===
+const mainBuild = await esbuild.build({
+  entryPoints: ['js/app.js'],
+  bundle: true,
+  format: 'esm',
+  splitting: false,
+  minify: !isDev,
+  sourcemap: isDev,
+  outfile: 'dist/bundle.js',
+  target: ['es2020'],
+  define: {
+    'process.env.NODE_ENV': isDev ? '"development"' : '"production"'
+  },
+  plugins: [stripUnusedLocalesPlugin],
+  logLevel: 'info',
+});
+
+// 依 bundle.js 與 style.css 內容雜湊產生快取破壞版本參數，防止新 HTML 搭舊 SW 快取
+const shortHash = (buf) => createHash('sha256').update(buf).digest('hex').slice(0, 8);
+const jsVer = shortHash(readFileSync('dist/bundle.js'));
+const cssVer = shortHash(readFileSync('css/style.css'));
+
+// 複製並修正 index.html 路徑（含 ?v=hash 防舊版 SW 快取錯配）
 mkdirSync('dist/css', { recursive: true });
 const html = readFileSync('index.html', 'utf8');
 const fixed = html
+  .replace(/src="dist\/bundle\.js"/g, `src="bundle.js?v=${jsVer}"`)
   .replace(/src="dist\//g, 'src="')
+  .replace(/href="css\/style\.css"/g, `href="css/style.css?v=${cssVer}"`)
   .replace(/href="css\//g, 'href="css/')
   .replace(/\/dist\/sw-bundle\.js/g, '/sw-bundle.js');
 writeFileSync('dist/index.html', fixed);
@@ -152,23 +177,6 @@ if (existsSync('public/favicon.svg')) {
 if (existsSync('dashboard.html')) {
   writeFileSync('dist/dashboard.html', readFileSync('dashboard.html', 'utf8'));
 }
-
-// === Bundle 1: 主應用程式 ===
-const mainBuild = await esbuild.build({
-  entryPoints: ['js/app.js'],
-  bundle: true,
-  format: 'esm',
-  splitting: false,
-  minify: !isDev,
-  sourcemap: isDev,
-  outfile: 'dist/bundle.js',
-  target: ['es2020'],
-  define: {
-    'process.env.NODE_ENV': isDev ? '"development"' : '"production"'
-  },
-  plugins: [stripUnusedLocalesPlugin],
-  logLevel: 'info',
-});
 
 // === Bundle 2: SW（Service Worker 需要獨立 bundle）===
 const swBuild = await esbuild.build({

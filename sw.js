@@ -7,7 +7,7 @@
  *  - 移除 js/*.js 原始檔條目（建置後已 bundle 成單一 bundle.js，不存在獨立檔案）
  */
 
-const CACHE_NAME = 'suanming-v7';
+const CACHE_NAME = 'suanming-v8';
 
 /** 需要預先快取的靜態資源（路徑相對於部署根目錄） */
 const ASSETS = [
@@ -72,26 +72,21 @@ self.addEventListener('fetch', e => {
     return;
   }
 
-  // 應用程式程式碼（bundle.js / sw-bundle.js / css）：Stale-While-Revalidate
-  // 先回傳快取內容讓使用者立即看到畫面，同時背景更新快取，
-  // 下一次載入即可拿到新版 —— 避免 Cache-First 讓部署後的更新永遠送不到使用者。
+  // 應用程式程式碼（bundle.js / sw-bundle.js / css）：Network-First（離線時回退快取）
+  // 確保線上使用者取得新 index.html 時同步取得最新版 bundle.js 與 style.css，
+  // 絕不發生「新版 HTML 按鈕搭配舊版無監聽器 JS」的死按鈕事故。
   if (isAppAsset(e.request)) {
     e.respondWith(
-      caches.open(CACHE_NAME).then(cache =>
-        cache.match(e.request).then(cached => {
-          const networkFetch = fetch(e.request)
-            .then(response => {
-              if (response && response.status === 200 && response.type === 'basic') {
-                cache.put(e.request, response.clone());
-              }
-              return response;
-            })
-            .catch(() => cached || new Response('', { status: 503 }));
-
-          // 有快取就立刻回傳，並在背景更新；無快取則等網路
-          return cached || networkFetch;
+      fetch(e.request)
+        .then(response => {
+          if (response && response.status === 200 && response.type === 'basic') {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then(cache => cache.put(e.request, clone));
+          }
+          return response;
         })
-      )
+        .catch(() => caches.open(CACHE_NAME).then(cache => cache.match(e.request))
+          .then(cached => cached || new Response('', { status: 503 })))
     );
     return;
   }
