@@ -572,7 +572,8 @@ html, body {
   letter-spacing: 0.06em;
 }
 
-.field input {
+.field input,
+.field select {
   min-height: 44px;
   padding: 10px 12px;
   background: var(--bg-input);
@@ -584,13 +585,61 @@ html, body {
   width: 100%;
 }
 
-.field input:focus {
+.field input:focus,
+.field select:focus {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-glow);
 }
 
 .field input::placeholder { color: #5a554e; }
+
+.preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.preset-btn {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition: border-color 0.2s ease, color 0.2s ease;
+}
+
+.preset-btn:hover,
+.preset-btn.is-active {
+  border-color: var(--border-accent);
+  color: var(--accent);
+}
+
+.traffic-banner {
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.traffic-banner.is-ok {
+  border-color: rgba(74, 148, 101, 0.45);
+  color: #8bd3a4;
+}
+
+.traffic-banner.is-warn {
+  border-color: var(--border-accent);
+  color: var(--accent);
+}
 
 /* ==========================================================================
    6. Toast
@@ -722,6 +771,7 @@ html, body {
       <div class="btn-row">
         <button class="btn" id="copy-instruction">📋 一鍵複製執行指令</button>
         <button class="btn ghost" id="copy-shortcut">⚡ 只複製卡住的三件事</button>
+        <button class="btn ghost" id="refresh-traffic">🔄 立即更新流量</button>
       </div>
 
       <details class="cmd-preview">
@@ -749,20 +799,44 @@ html, body {
       <div class="health-grid" id="health-grid"></div>
     </section>
 
-    <!-- 5. 本機營運預覽槽 -->
+    <!-- 5. 階段目標設定與即時流量戰情槽 -->
     <section class="ops-slot" aria-labelledby="ops-title">
-      <h2 class="section-title" id="ops-title">本機營運預覽槽</h2>
+      <h2 class="section-title" id="ops-title">階段目標與即時流量設定</h2>
+      <div class="traffic-banner" id="traffic-banner">正在偵測即時流量來源…</div>
       <p class="ops-note">
-        未接 Umami 前，可在此手動填寫預估數據作為規劃參考。
-        數據僅存於本機 <code>localStorage['suanming_admin_overrides']</code>，<b>絕不與正式用戶資料混用</b>。
+        可隨時切換階段門檻（上方 NOW 進度條與 Gate 3 百分比會即時連動重算）；試算欄位留空即自動套用 Vercel 即時流量，資料僅存於本機 <code>localStorage['suanming_admin_overrides']</code>。
       </p>
+      <div class="preset-row" role="group" aria-label="快速套用階段目標">
+        <button type="button" class="preset-btn" id="preset-v1" data-goal-dau="50" data-goal-conv="25">
+          階段 A｜體驗驗證期（日均 50／轉換 25%）
+        </button>
+        <button type="button" class="preset-btn" id="preset-gate3" data-goal-dau="300" data-goal-conv="30">
+          階段 B｜付費解鎖門檻（日均 300／轉換 30%）
+        </button>
+      </div>
       <div class="form-grid">
         <div class="field">
-          <label for="ov-dau">預估 DAU（近 7 日）</label>
+          <label for="goal-dau">目標日均訪客（DAU）</label>
+          <input type="number" id="goal-dau" min="1" step="1" placeholder="預設：300" inputmode="numeric">
+        </div>
+        <div class="field">
+          <label for="goal-conv">目標 AI 匯出轉換率 %</label>
+          <input type="number" id="goal-conv" min="1" max="100" step="1" placeholder="預設：30" inputmode="numeric">
+        </div>
+        <div class="field">
+          <label for="traffic-days">統計區間</label>
+          <select id="traffic-days">
+            <option value="7">近 7 日</option>
+            <option value="14">近 14 日</option>
+            <option value="30">近 30 日</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="ov-dau">手動試算 DAU（留空用真實流量）</label>
           <input type="number" id="ov-dau" min="0" step="1" placeholder="例：120" inputmode="numeric">
         </div>
         <div class="field">
-          <label for="ov-conv">AI 匯出轉換率 %</label>
+          <label for="ov-conv">手動試算轉換率 %（留空用真實流量）</label>
           <input type="number" id="ov-conv" min="0" max="100" step="1" placeholder="例：18" inputmode="numeric">
         </div>
         <div class="field">
@@ -771,7 +845,7 @@ html, body {
         </div>
       </div>
       <div class="btn-row">
-        <button class="btn" id="save-overrides">儲存覆寫值</button>
+        <button class="btn" id="save-overrides">儲存目標與試算</button>
         <button class="btn ghost" id="reset-overrides">重設</button>
       </div>
     </section>
@@ -790,12 +864,18 @@ html, body {
    ========================================================================== */
 
 const STATUS_CANDIDATES = ['./project-status.json', 'dist/project-status.json'];
+const TRAFFIC_API = '/api/traffic';
 const OVERRIDES_KEY = 'suanming_admin_overrides';
 const LOCAL_EVENTS_KEY = 'suanming_events';
+const DEFAULT_GOAL_DAU = 300;
+const DEFAULT_GOAL_CONV = 30;
+const DEFAULT_DAYS = 7;
 
 const $ = (id) => document.getElementById(id);
 
+let rawStatusData = null;
 let statusData = null;
+let liveTraffic = null;
 let overrides = loadOverrides();
 
 /** 讀取本機覆寫值 */
@@ -1014,11 +1094,130 @@ function renderGateMap(gates) {
   holder.appendChild(svg);
 }
 
+function computeEffectiveStatus(baseData, traffic, ov) {
+  const goalDau = (ov.goalDau != null && ov.goalDau > 0) ? ov.goalDau : DEFAULT_GOAL_DAU;
+  const goalConv = (ov.goalConv != null && ov.goalConv > 0) ? ov.goalConv : DEFAULT_GOAL_CONV;
+  const days = [7, 14, 30].includes(Number(ov.days)) ? Number(ov.days) : DEFAULT_DAYS;
+
+  const vercelConnected = Boolean(traffic && traffic.connected);
+  const umamiConnected = Boolean(baseData.umami && baseData.umami.connected);
+  const analyticsConnected = vercelConnected || umamiConnected;
+
+  const realDau = vercelConnected ? traffic.avgDau : (umamiConnected ? baseData.umami.dau : null);
+  const realConv = vercelConnected ? traffic.aiExportConversionRate : (umamiConnected ? baseData.umami.aiExportConversionRate : null);
+
+  const effectiveDau = (ov.dau != null) ? ov.dau : realDau;
+  const effectiveConv = (ov.conv != null) ? ov.conv : realConv;
+
+  const pctRatio = (val, target) => {
+    if (val == null || target <= 0) return 0;
+    return Math.min(100, Math.round((val / target) * 100));
+  };
+
+  const gates = (baseData.gates || []).map((g) => {
+    if (g.id !== 'gate-3') return g;
+
+    const dauPct = pctRatio(effectiveDau, goalDau);
+    const convPct = pctRatio(effectiveConv, goalConv);
+    const connPct = analyticsConnected ? 100 : (effectiveDau != null && effectiveConv != null ? 100 : 0);
+
+    const connLabel = vercelConnected
+      ? 'Vercel Analytics 即時流量已串接'
+      : (umamiConnected ? 'Umami 流量已串接' : '即時流量 API 已連線（或手動試算）');
+
+    const criteria = [
+      {
+        label: connLabel,
+        met: connPct >= 100,
+        percent: connPct,
+        detail: vercelConnected ? `近 ${days} 日自動同步` : (ov.dau != null ? '本機試算模擬中' : '未設定 API Token')
+      },
+      {
+        label: `日均訪客 >= ${goalDau}`,
+        met: effectiveDau != null && effectiveDau >= goalDau,
+        percent: dauPct,
+        detail: effectiveDau != null ? `${effectiveDau} / ${goalDau}（${dauPct}%）` : `0 / ${goalDau}（待接數）`
+      },
+      {
+        label: `AI 匯出轉換率 >= ${goalConv}%`,
+        met: effectiveConv != null && effectiveConv >= goalConv,
+        percent: convPct,
+        detail: effectiveConv != null ? `${effectiveConv}% / ${goalConv}%（${convPct}%）` : `0% / ${goalConv}%（待接數）`
+      }
+    ];
+
+    const progress = Math.round(criteria.reduce((sum, c) => sum + c.percent, 0) / criteria.length);
+    const metCount = criteria.filter(c => c.met).length;
+    const unlocked = criteria.every(c => c.met);
+    const blocking = criteria.filter(c => !c.met);
+
+    return {
+      ...g,
+      scope: `日均訪客 >= ${goalDau}、AI 匯出轉換率 >= ${goalConv}%`,
+      criteria,
+      progress,
+      metCount,
+      totalCount: criteria.length,
+      unlocked,
+      blocking
+    };
+  });
+
+  const currentGate = gates.find(g => !g.unlocked) || gates[gates.length - 1];
+  const now = currentGate.id === 'gate-3'
+    ? {
+        gateId: currentGate.id,
+        gateTitle: currentGate.title,
+        gateScope: currentGate.scope,
+        progress: currentGate.progress,
+        unlockLabel: currentGate.unlockLabel,
+        blockers: currentGate.blocking.slice(0, 3).map(c => ({
+          label: c.label,
+          percent: c.percent,
+          detail: c.detail || '待完成'
+        })),
+        instruction: baseData.now?.instruction || ''
+      }
+    : (currentGate.id === baseData.now?.gateId
+        ? baseData.now
+        : {
+            gateId: currentGate.id,
+            gateTitle: currentGate.title,
+            gateScope: currentGate.scope,
+            progress: currentGate.progress,
+            unlockLabel: currentGate.unlockLabel,
+            blockers: currentGate.blocking.slice(0, 3).map(c => ({
+              label: c.label,
+              percent: c.percent || 0,
+              detail: '待完成'
+            })),
+            instruction: baseData.now?.instruction || ''
+          });
+
+  return {
+    ...baseData,
+    gates,
+    now,
+    _meta: {
+      goalDau,
+      goalConv,
+      days,
+      vercelConnected,
+      umamiConnected,
+      effectiveDau,
+      effectiveConv
+    }
+  };
+}
+
 /* ==========================================================================
    渲染主體
    ========================================================================== */
-function render(data) {
+function render(rawData) {
+  rawStatusData = rawData;
+  const data = computeEffectiveStatus(rawData, liveTraffic, overrides);
   statusData = data;
+  const meta = data._meta;
 
   // 生成時間
   try {
@@ -1212,41 +1411,93 @@ function render(data) {
     ''
   );
 
-  // Umami 流量（真實值優先，否則用本機覆寫）
-  const dau = u.connected ? u.dau : (overrides.dau != null ? overrides.dau : null);
-  const conv = u.connected ? u.aiExportConversionRate : (overrides.conv != null ? overrides.conv : null);
-  const umamiCard = addCard(
-    '近 7 日 DAU',
+  // 流量與轉換率（真實 Vercel / Umami 優先，本機輸入試算可覆寫）
+  const days = meta.days;
+  const dau = meta.effectiveDau;
+  const conv = meta.effectiveConv;
+  const isManualDau = overrides.dau != null;
+  const isManualConv = overrides.conv != null;
+  const castDone = liveTraffic?.castDone;
+  const aiExport = liveTraffic?.aiExport;
+
+  const banner = $('traffic-banner');
+  if (banner) {
+    if (meta.vercelConnected) {
+      banner.className = 'traffic-banner is-ok';
+      banner.textContent = `🟢 已連線 Vercel Web Analytics（近 ${days} 日：${liveTraffic.visitors} 位訪客、${liveTraffic.pageviews} 次瀏覽、起卦 ${castDone?.count ?? 0} 次、AI 匯出 ${aiExport?.count ?? 0} 次）`;
+    } else if (meta.umamiConnected) {
+      banner.className = 'traffic-banner is-ok';
+      banner.textContent = '🟢 已連線 Umami 即時流量統計';
+    } else {
+      banner.className = 'traffic-banner is-warn';
+      banner.textContent = `🟡 ${liveTraffic?.message || '尚未偵測到遠端流量 API（可先用下方欄位輸入試算目標進度）'}`;
+    }
+  }
+
+  addCard(
+    `近 ${days} 日 DAU`,
     dau != null ? String(dau) : '未串接',
-    u.connected ? 'Umami 正式數據' : (overrides.dau != null ? '本機手動覆寫值' : '未設定 Umami 環境變數'),
-    u.connected ? 'ok' : (dau != null ? 'warn' : '')
+    isManualDau
+      ? `本機試算模擬｜目標 ${meta.goalDau}`
+      : (meta.vercelConnected ? `真實訪客 ${liveTraffic.visitors} 人｜目標 ${meta.goalDau}` : (meta.umamiConnected ? 'Umami 正式數據' : '未設定遠端 Token')),
+    (dau != null && dau >= meta.goalDau) ? 'ok' : (dau != null ? 'warn' : '')
   );
 
-  const convCard = addCard(
+  addCard(
     'AI 匯出轉換率',
     conv != null ? `${conv}%` : '未串接',
-    `Gate 3 門檻：DAU >= 300、轉換率 >= 30%`,
-    (conv != null && conv >= 30) ? 'ok' : (conv != null ? 'warn' : '')
+    isManualConv
+      ? `本機試算模擬｜目標 ${meta.goalConv}%`
+      : (meta.vercelConnected ? `匯出 ${aiExport?.visitors ?? 0} / 訪客 ${liveTraffic.visitors}｜目標 ${meta.goalConv}%` : `目標：DAU >= ${meta.goalDau}、轉換率 >= ${meta.goalConv}%`),
+    (conv != null && conv >= meta.goalConv) ? 'ok' : (conv != null ? 'warn' : '')
   );
+
+  if (meta.vercelConnected) {
+    addCard(
+      `近 ${days} 日起卦／匯出`,
+      `${castDone?.count ?? 0} / ${aiExport?.count ?? 0}`,
+      `起卦覆蓋率 ${castDone?.rate ?? 0}%（cast_done / ai_export）`,
+      (castDone?.count ?? 0) > 0 ? 'ok' : ''
+    );
+  }
 
   // 本機事件數
   const localEvents = getLocalEventCount();
   addCard(
     '本機事件數',
-    String(localEvents),
+    String(overrides.events != null ? overrides.events : localEvents),
     `localStorage['${LOCAL_EVENTS_KEY}']`,
     ''
   );
 
-  // 佔位：convCard / umamiCard 已使用，避免 lint 警告
-  void umamiCard; void convCard;
-
-  // ---- 本機覆寫欄位回填 ----
-  if (overrides.dau != null) $('ov-dau').value = overrides.dau;
-  if (overrides.conv != null) $('ov-conv').value = overrides.conv;
+  // ---- 目標與試算欄位回填 ----
+  $('goal-dau').value = meta.goalDau;
+  $('goal-conv').value = meta.goalConv;
+  $('traffic-days').value = String(days);
+  $('ov-dau').value = overrides.dau != null ? overrides.dau : '';
+  $('ov-conv').value = overrides.conv != null ? overrides.conv : '';
   const evInput = $('ov-events');
   if (overrides.events != null) evInput.value = overrides.events;
   else if (localEvents > 0) evInput.value = localEvents;
+
+  document.querySelectorAll('.preset-btn').forEach((btn) => {
+    const pDau = Number(btn.dataset.goalDau);
+    const pConv = Number(btn.dataset.goalConv);
+    btn.classList.toggle('is-active', pDau === meta.goalDau && pConv === meta.goalConv);
+  });
+}
+
+/** 讀取 Vercel Web Analytics Serverless API（本地預覽無此端點時靜默降級） */
+async function fetchLiveTraffic(days) {
+  try {
+    const res = await fetch(`${TRAFFIC_API}?days=${encodeURIComponent(days)}&t=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) return null;
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
 }
 
 /* ==========================================================================
@@ -1256,6 +1507,9 @@ async function loadStatus() {
   $('loading').classList.remove('hidden');
   $('error-box').classList.add('hidden');
   $('main').classList.add('hidden');
+
+  const days = [7, 14, 30].includes(Number(overrides.days)) ? Number(overrides.days) : DEFAULT_DAYS;
+  const trafficPromise = fetchLiveTraffic(days);
 
   let lastError = null;
   for (const url of STATUS_CANDIDATES) {
@@ -1270,6 +1524,7 @@ async function loadStatus() {
         lastError = new Error(`${url} → 狀態檔格式不正確`);
         continue;
       }
+      liveTraffic = await trafficPromise;
       render(data);
       $('loading').classList.add('hidden');
       $('main').classList.remove('hidden');
@@ -1313,12 +1568,48 @@ function bindEvents() {
     toast(ok ? '⚡ 三件事已複製，現在就動手' : '⚠️ 複製失敗');
   });
 
+  $('refresh-traffic').addEventListener('click', async () => {
+    const days = [7, 14, 30].includes(Number($('traffic-days').value)) ? Number($('traffic-days').value) : DEFAULT_DAYS;
+    toast('🔄 正在更新最新流量…');
+    liveTraffic = await fetchLiveTraffic(days);
+    if (rawStatusData) render(rawStatusData);
+    toast(liveTraffic?.connected ? `✅ 已更新：近 ${days} 日 ${liveTraffic.visitors} 位訪客` : `ℹ️ ${liveTraffic?.message || '無法連線遠端流量 API'}`);
+  });
+
+  document.querySelectorAll('.preset-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const goalDau = Number(btn.dataset.goalDau);
+      const goalConv = Number(btn.dataset.goalConv);
+      const next = { ...overrides, goalDau, goalConv };
+      saveOverrides(next);
+      if (rawStatusData) render(rawStatusData);
+      toast(`🎯 已切換階段目標：DAU >= ${goalDau}、轉換率 >= ${goalConv}%`);
+    });
+  });
+
+  $('traffic-days').addEventListener('change', async () => {
+    const days = [7, 14, 30].includes(Number($('traffic-days').value)) ? Number($('traffic-days').value) : DEFAULT_DAYS;
+    saveOverrides({ ...overrides, days });
+    liveTraffic = await fetchLiveTraffic(days);
+    if (rawStatusData) render(rawStatusData);
+    toast(`📅 已切換統計區間為近 ${days} 日`);
+  });
+
   $('save-overrides').addEventListener('click', () => {
+    const goalDauRaw = $('goal-dau').value.trim();
+    const goalConvRaw = $('goal-conv').value.trim();
+    const daysRaw = $('traffic-days').value;
     const dauRaw = $('ov-dau').value.trim();
     const convRaw = $('ov-conv').value.trim();
     const evRaw = $('ov-events').value.trim();
 
     const next = { ...overrides };
+    if (goalDauRaw !== '') next.goalDau = Math.max(1, Math.round(Number(goalDauRaw) || DEFAULT_GOAL_DAU));
+    else delete next.goalDau;
+    if (goalConvRaw !== '') next.goalConv = Math.min(100, Math.max(1, Math.round(Number(goalConvRaw) || DEFAULT_GOAL_CONV)));
+    else delete next.goalConv;
+    if ([7, 14, 30].includes(Number(daysRaw))) next.days = Number(daysRaw);
+
     if (dauRaw !== '') next.dau = Math.max(0, Number(dauRaw) || 0);
     else delete next.dau;
     if (convRaw !== '') next.conv = Math.min(100, Math.max(0, Number(convRaw) || 0));
@@ -1327,17 +1618,20 @@ function bindEvents() {
     else delete next.events;
 
     const ok = saveOverrides(next);
-    toast(ok ? '✅ 已儲存至本機覆寫槽' : '⚠️ 儲存失敗（瀏覽器不允許寫入 localStorage）');
-    if (ok && statusData) render(statusData);
+    toast(ok ? '✅ 已儲存階段目標與試算設定' : '⚠️ 儲存失敗（瀏覽器不允許寫入 localStorage）');
+    if (ok && rawStatusData) render(rawStatusData);
   });
 
   $('reset-overrides').addEventListener('click', () => {
     const ok = saveOverrides({});
+    $('goal-dau').value = String(DEFAULT_GOAL_DAU);
+    $('goal-conv').value = String(DEFAULT_GOAL_CONV);
+    $('traffic-days').value = String(DEFAULT_DAYS);
     $('ov-dau').value = '';
     $('ov-conv').value = '';
     $('ov-events').value = '';
-    toast(ok ? '↺ 已重設本機覆寫值' : '⚠️ 重設失敗');
-    if (ok && statusData) render(statusData);
+    toast(ok ? '↺ 已重設目標與本機試算' : '⚠️ 重設失敗');
+    if (ok && rawStatusData) render(rawStatusData);
   });
 }
 
