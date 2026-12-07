@@ -913,4 +913,17 @@ describe('v5.1｜buildAdvancedAnalysis 整合', () => {
     expect(sw).toContain("CACHE_NAME = 'suanming-v8'");
     expect(sw).toMatch(/if\s*\(isAppAsset\(e\.request\)\)[\s\S]*?fetch\(e\.request\)/);
   });
+
+  it('方案 A｜主從儀式階層：正統古法銅錢橫幅在主舞台上方、次要切換列退居銅錢按鈕下方', () => {
+    const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+    const bannerIdx = html.indexOf('id="ly-ritual-banner"');
+    const coinsIdx = html.indexOf('id="ly-coins"');
+    const tossIdx = html.indexOf('id="ly-toss-btn"');
+    const altIdx = html.indexOf('id="ly-alt-methods"');
+    expect(bannerIdx).toBeGreaterThan(-1);
+    expect(bannerIdx).toBeLessThan(coinsIdx);
+    expect(tossIdx).toBeLessThan(altIdx);
+    expect(html).toContain('正統古法 · 算命師首選');
+    expect(html).toContain('class="method-rec-badge"');
+  });
 });

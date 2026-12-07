@@ -4270,13 +4270,88 @@ button {
 }
 
 /* ==========================================================================
+   方案 A｜正統古法銅錢主儀式舞台 ＋ 次要替代起卦列
+   ========================================================================== */
+
+.method-rec-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  padding: 2px 7px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--border-accent);
+  border-radius: 999px;
+}
+
+.ly-ritual-banner {
+  margin: 14px 0 6px;
+  padding: 12px 14px;
+  background: linear-gradient(135deg, rgba(201, 168, 76, 0.08), rgba(20, 18, 15, 0.9));
+  border: 1px solid var(--border-accent);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+}
+
+.ly-ritual-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ly-ritual-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  font-family: var(--font-serif);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+  background: rgba(201, 168, 76, 0.12);
+  border: 1px solid var(--border-accent);
+  border-radius: 999px;
+}
+
+.ly-back-coin-btn {
+  min-height: 44px;
+  padding: 6px 12px;
+  font-size: 0.75rem;
+  color: var(--accent);
+}
+
+.ly-ritual-sub {
+  margin-top: 8px;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  line-height: 1.6;
+}
+
+.ly-alt-methods {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px dashed var(--border);
+}
+
+.ly-alt-methods-label {
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  text-align: center;
+  letter-spacing: 0.04em;
+  margin-bottom: 8px;
+}
+
+/* ==========================================================================
    v5.2 V52-1｜4 合 1 起卦分頁 UI
    ========================================================================== */
 
 .ly-cast-tabs {
   display: flex;
-  gap: 8px;
-  margin: 16px 0 12px;
+  gap: 6px;
+  margin: 0 0 12px;
   padding: 4px;
   background: var(--bg-input);
   border: 1px solid var(--border);

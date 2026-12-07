@@ -407,9 +407,36 @@ function switchCastMethod(method) {
   if (tossBtn) tossBtn.style.display = isCoin ? '' : 'none';
   if (autoBtn) autoBtn.style.display = isCoin ? '' : 'none';
 
-  // 進度指示：非銅錢分頁不顯示（因為不逐爻搖）
+  // 進度指示與已搖出六爻：非銅錢分頁不顯示（避免干擾其他起卦方式）
   const progressEl = document.querySelector('.ly-progress');
+  const linesEl = document.getElementById('ly-lines');
+  const resetRow = document.querySelector('.ly-reset-row');
   if (progressEl) progressEl.style.display = isCoin ? '' : 'none';
+  if (linesEl) linesEl.style.display = isCoin ? '' : 'none';
+  if (resetRow) resetRow.style.display = isCoin ? '' : 'none';
+
+  // 方案 A：更新頂部儀式橫幅狀態（「正統古法」vs「切換替代起卦＋返回鈕」）
+  const badgeEl = document.querySelector('#ly-ritual-banner .ly-ritual-badge');
+  const subEl = document.getElementById('ly-ritual-sub');
+  const backBtn = document.getElementById('ly-back-coin-btn');
+  const methodMeta = {
+    coin: { badge: '正統古法 · 算命師首選', sub: '心中默念所問之事，三枚古銅錢六擲感應最深・不知怎麼選直接按下方搖卦即可。' },
+    threeNumbers: { badge: '快捷替代 · 三數起卦', sub: '無銅錢時可用直覺報三個數 3 秒成卦；完整感應仍推薦古法銅錢搖卦。' },
+    time: { badge: '快捷替代 · 時間起卦', sub: '依當下問事時辰瞬間成卦；完整感應仍推薦古法銅錢搖卦。' },
+    manual: { badge: '實體銅錢 · 手動錄入', sub: '依你線下剛擲出的六次真實銅錢正反面，還原完整專業納甲盤。' }
+  }[method] || { badge: '正統古法 · 算命師首選', sub: '' };
+  if (badgeEl) badgeEl.textContent = methodMeta.badge;
+  if (subEl) subEl.textContent = methodMeta.sub;
+  if (backBtn) backBtn.classList.toggle('hidden', isCoin);
+
+  // 切回非時間法時清除時間起卦暫存，確保銅錢／三數改用主時間欄
+  if (method !== 'time') state.castTime = null;
+
+  // 非銅錢切換後平滑捲到展開面板，讓用戶一眼看到輸入區
+  if (!isCoin) {
+    const activePanel = document.getElementById(panels[method]);
+    activePanel?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+  }
 
   // v5.1 V52-1：切至「時間起卦」分頁時，確保四個欄位已有預設當下時間（零阻礙一鍵起卦）
   if (method === 'time') {
@@ -552,6 +579,15 @@ function bindCastMethodTabs() {
   document.querySelectorAll('.ly-cast-tab').forEach(tab => {
     tab.addEventListener('click', () => switchCastMethod(tab.dataset.castMethod));
   });
+
+  // 方案 A：回到正統古法銅錢搖卦按鈕
+  const backCoinBtn = document.getElementById('ly-back-coin-btn');
+  if (backCoinBtn) {
+    backCoinBtn.addEventListener('click', () => {
+      switchCastMethod('coin');
+      document.getElementById('ly-ritual-banner')?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    });
+  }
 
   // 三數起卦：隨機取數
   const randomBtn = document.getElementById('ly-three-random');

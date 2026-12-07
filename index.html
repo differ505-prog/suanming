@@ -214,7 +214,7 @@
           <div class="radio-group">
             <div class="radio-item">
               <input type="radio" name="div-type" id="type-time" value="time" checked>
-              <label for="type-time">時間起卦</label>
+              <label for="type-time">時間起卦 <span class="method-rec-badge">3秒首選</span></label>
             </div>
             <div class="radio-item">
               <input type="radio" name="div-type" id="type-number" value="number">
@@ -386,80 +386,14 @@
           </div>
         </div>
 
-        <!-- v5.2 V52-1：4 合 1 起卦切換分頁（銅錢搖卦〔預設〕／三數起卦／時間起卦／手動真銅錢）-->
-        <div class="ly-cast-tabs" role="tablist" aria-label="起卦方式">
-          <button type="button" class="ly-cast-tab is-active" role="tab" aria-selected="true"
-                  id="ly-cast-tab-coin" data-cast-method="coin" aria-controls="ly-cast-panel-coin">銅錢搖卦</button>
-          <button type="button" class="ly-cast-tab" role="tab" aria-selected="false"
-                  id="ly-cast-tab-three" data-cast-method="threeNumbers" aria-controls="ly-cast-panel-three">三數起卦</button>
-          <button type="button" class="ly-cast-tab" role="tab" aria-selected="false"
-                  id="ly-cast-tab-time" data-cast-method="time" aria-controls="ly-cast-panel-time">時間起卦</button>
-          <button type="button" class="ly-cast-tab" role="tab" aria-selected="false"
-                  id="ly-cast-tab-manual" data-cast-method="manual" aria-controls="ly-cast-panel-manual">手動真銅錢</button>
+        <!-- 方案 A：正統古法銅錢主儀式舞台橫幅（明確指出最經典、最推薦的起卦法） -->
+        <div class="ly-ritual-banner" id="ly-ritual-banner">
+          <div class="ly-ritual-head">
+            <span class="ly-ritual-badge">正統古法 · 算命師首選</span>
+            <button type="button" class="btn-ghost ly-back-coin-btn hidden" id="ly-back-coin-btn">← 回到銅錢搖卦</button>
+          </div>
+          <div class="ly-ritual-sub" id="ly-ritual-sub">心中默念所問之事，三枚古銅錢六擲感應最深・不知怎麼選直接按下方搖卦即可。</div>
         </div>
-
-        <!-- 分頁：三數起卦 -->
-        <div class="ly-cast-panel" id="ly-cast-panel-three" role="tabpanel" aria-labelledby="ly-cast-tab-three" hidden>
-          <p class="ly-cast-panel-desc">心中默念所問之事，取三個數字（1–999）起卦：</p>
-          <div class="ly-three-inputs">
-            <label class="ly-three-field">
-              <span class="ly-three-label">第一數</span>
-              <input type="number" id="ly-n1" min="1" max="999" inputmode="numeric" placeholder="例：17">
-            </label>
-            <label class="ly-three-field">
-              <span class="ly-three-label">第二數</span>
-              <input type="number" id="ly-n2" min="1" max="999" inputmode="numeric" placeholder="例：33">
-            </label>
-            <label class="ly-three-field">
-              <span class="ly-three-label">第三數</span>
-              <input type="number" id="ly-n3" min="1" max="999" inputmode="numeric" placeholder="例：45">
-            </label>
-          </div>
-          <div class="ly-three-actions">
-            <button type="button" class="btn-ghost" id="ly-three-random">隨機取三數</button>
-            <button type="button" class="btn-primary" id="ly-three-cast">以此三數起卦</button>
-          </div>
-          <p class="ly-cast-note">規則：第一數 ÷ 8 取餘得下卦；第二數 ÷ 8 取餘得上卦；第三數 ÷ 6 取餘得動爻（餘 0 為上爻）。</p>
-        </div>
-
-        <!-- 分頁：時間起卦 -->
-        <div class="ly-cast-panel" id="ly-cast-panel-time" role="tabpanel" aria-labelledby="ly-cast-tab-time" hidden>
-          <p class="ly-cast-panel-desc">以問事當下的時間起卦（自動處理 23:00 晚子時換日）：</p>
-          <div class="ly-time-inputs">
-            <label class="ly-time-field">
-              <span class="ly-time-label">年</span>
-              <input type="number" id="ly-t-year" inputmode="numeric" placeholder="2026">
-            </label>
-            <label class="ly-time-field">
-              <span class="ly-time-label">月</span>
-              <input type="number" id="ly-t-month" min="1" max="12" inputmode="numeric" placeholder="12">
-            </label>
-            <label class="ly-time-field">
-              <span class="ly-time-label">日</span>
-              <input type="number" id="ly-t-day" min="1" max="31" inputmode="numeric" placeholder="6">
-            </label>
-            <label class="ly-time-field">
-              <span class="ly-time-label">時</span>
-              <input type="number" id="ly-t-hour" min="0" max="23" inputmode="numeric" placeholder="14">
-            </label>
-          </div>
-          <div class="ly-three-actions">
-            <button type="button" class="btn-primary" id="ly-time-now">填入現在時間</button>
-            <button type="button" class="btn-primary" id="ly-time-cast">以此時間起卦</button>
-          </div>
-          <p class="ly-cast-note">規則：（年支數＋月＋日）÷ 8 得上卦；（年支數＋月＋日＋時支數）÷ 8 得下卦；同數 ÷ 6 得動爻。</p>
-        </div>
-
-        <!-- 分頁：手動真銅錢 -->
-        <div class="ly-cast-panel" id="ly-cast-panel-manual" role="tabpanel" aria-labelledby="ly-cast-tab-manual" hidden>
-          <p class="ly-cast-panel-desc">若你手上有真銅錢，依實際結果輸入六爻（由初爻至上爻）：</p>
-          <div class="ly-manual-rows" id="ly-manual-rows"></div>
-          <div class="ly-three-actions">
-            <button type="button" class="btn-primary" id="ly-manual-cast">依此結果起卦</button>
-          </div>
-          <p class="ly-cast-note">銅錢值：6 = 老陰 ×（陰・動）／7 = 少陽 —（陽・靜）／8 = 少陰 --（陰・靜）／9 = 老陽 ○（陽・動）。</p>
-        </div>
-
 
         <!-- 進度指示 -->
         <div class="ly-progress">
@@ -584,6 +518,83 @@
         <!-- 重新起卦：低干擾文字型，獨立輕量行 -->
         <div class="ly-reset-row">
           <button type="button" id="ly-reset-btn" class="btn-ghost ly-reset-btn">重新起卦</button>
+        </div>
+
+        <!-- 方案 A：次要替代起卦法退居主舞台下方，降低新用戶選擇癱瘓 -->
+        <div class="ly-alt-methods" id="ly-alt-methods">
+          <div class="ly-alt-methods-label">或切換其他起卦方式（進階／無銅錢情境）</div>
+          <div class="ly-cast-tabs" role="tablist" aria-label="其他起卦方式">
+            <button type="button" class="ly-cast-tab is-active" role="tab" aria-selected="true"
+                    id="ly-cast-tab-coin" data-cast-method="coin" aria-controls="ly-cast-panel-coin">銅錢搖卦・首選</button>
+            <button type="button" class="ly-cast-tab" role="tab" aria-selected="false"
+                    id="ly-cast-tab-three" data-cast-method="threeNumbers" aria-controls="ly-cast-panel-three">三數起卦・3秒</button>
+            <button type="button" class="ly-cast-tab" role="tab" aria-selected="false"
+                    id="ly-cast-tab-time" data-cast-method="time" aria-controls="ly-cast-panel-time">時間起卦</button>
+            <button type="button" class="ly-cast-tab" role="tab" aria-selected="false"
+                    id="ly-cast-tab-manual" data-cast-method="manual" aria-controls="ly-cast-panel-manual">手錄真銅錢</button>
+          </div>
+
+          <!-- 分頁：三數起卦 -->
+          <div class="ly-cast-panel" id="ly-cast-panel-three" role="tabpanel" aria-labelledby="ly-cast-tab-three" hidden>
+            <p class="ly-cast-panel-desc">心中默念所問之事，取三個數字（1–999）起卦：</p>
+            <div class="ly-three-inputs">
+              <label class="ly-three-field">
+                <span class="ly-three-label">第一數</span>
+                <input type="number" id="ly-n1" min="1" max="999" inputmode="numeric" placeholder="例：17">
+              </label>
+              <label class="ly-three-field">
+                <span class="ly-three-label">第二數</span>
+                <input type="number" id="ly-n2" min="1" max="999" inputmode="numeric" placeholder="例：33">
+              </label>
+              <label class="ly-three-field">
+                <span class="ly-three-label">第三數</span>
+                <input type="number" id="ly-n3" min="1" max="999" inputmode="numeric" placeholder="例：45">
+              </label>
+            </div>
+            <div class="ly-three-actions">
+              <button type="button" class="btn-ghost" id="ly-three-random">隨機取三數</button>
+              <button type="button" class="btn-primary" id="ly-three-cast">以此三數起卦</button>
+            </div>
+            <p class="ly-cast-note">規則：第一數 ÷ 8 取餘得下卦；第二數 ÷ 8 取餘得上卦；第三數 ÷ 6 取餘得動爻（餘 0 為上爻）。</p>
+          </div>
+
+          <!-- 分頁：時間起卦 -->
+          <div class="ly-cast-panel" id="ly-cast-panel-time" role="tabpanel" aria-labelledby="ly-cast-tab-time" hidden>
+            <p class="ly-cast-panel-desc">以問事當下的時間起卦（自動處理 23:00 晚子時換日）：</p>
+            <div class="ly-time-inputs">
+              <label class="ly-time-field">
+                <span class="ly-time-label">年</span>
+                <input type="number" id="ly-t-year" inputmode="numeric" placeholder="2026">
+              </label>
+              <label class="ly-time-field">
+                <span class="ly-time-label">月</span>
+                <input type="number" id="ly-t-month" min="1" max="12" inputmode="numeric" placeholder="12">
+              </label>
+              <label class="ly-time-field">
+                <span class="ly-time-label">日</span>
+                <input type="number" id="ly-t-day" min="1" max="31" inputmode="numeric" placeholder="6">
+              </label>
+              <label class="ly-time-field">
+                <span class="ly-time-label">時</span>
+                <input type="number" id="ly-t-hour" min="0" max="23" inputmode="numeric" placeholder="14">
+              </label>
+            </div>
+            <div class="ly-three-actions">
+              <button type="button" class="btn-primary" id="ly-time-now">填入現在時間</button>
+              <button type="button" class="btn-primary" id="ly-time-cast">以此時間起卦</button>
+            </div>
+            <p class="ly-cast-note">規則：（年支數＋月＋日）÷ 8 得上卦；（年支數＋月＋日＋時支數）÷ 8 得下卦；同數 ÷ 6 得動爻。</p>
+          </div>
+
+          <!-- 分頁：手動真銅錢 -->
+          <div class="ly-cast-panel" id="ly-cast-panel-manual" role="tabpanel" aria-labelledby="ly-cast-tab-manual" hidden>
+            <p class="ly-cast-panel-desc">若你手上有真銅錢，依實際結果輸入六爻（由初爻至上爻）：</p>
+            <div class="ly-manual-rows" id="ly-manual-rows"></div>
+            <div class="ly-three-actions">
+              <button type="button" class="btn-primary" id="ly-manual-cast">依此結果起卦</button>
+            </div>
+            <p class="ly-cast-note">銅錢值：6 = 老陰 ×（陰・動）／7 = 少陽 —（陽・靜）／8 = 少陰 --（陰・靜）／9 = 老陽 ○（陽・動）。</p>
+          </div>
         </div>
 
         <!-- 起卦時間：預設收合（低摩擦：多數情境直接用當下時辰即可起卦） -->
