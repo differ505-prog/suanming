@@ -10,7 +10,22 @@
  */
 
 const LOCAL_EVENTS_KEY = 'suanming_events';
+const IGNORE_SELF_KEY = 'suanming_ignore_self';
 const MAX_LOCAL_EVENTS = 1000;
+
+/**
+ * 檢查目前裝置是否開啟「排除自己測試流量」
+ * @param {Storage|null} storage
+ * @returns {boolean}
+ */
+export function isSelfIgnored(storage) {
+  if (!storage) return false;
+  try {
+    return storage.getItem(IGNORE_SELF_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 
 /**
  * 寫入事件至本機並轉送核心轉換事件至 Vercel Web Analytics
@@ -41,6 +56,9 @@ export function trackEvent(event, properties = {}, runtime = {}) {
       // 本機埋點寫入失敗不影響主流程
     }
   }
+
+  // 若已於戰情室勾選「排除這台測試裝置」，則僅留本機紀錄，不上傳 Vercel
+  if (isSelfIgnored(storage)) return;
 
   forwardToVercelAnalytics(vaFn, event, properties);
 }

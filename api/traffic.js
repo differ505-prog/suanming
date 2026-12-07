@@ -169,6 +169,10 @@ export async function fetchVercelTraffic(options = {}) {
     const castRate = visitors > 0
       ? Math.min(100, Math.round((castDoneVisitors / visitors) * 1000) / 10)
       : 0;
+    // 人均起卦深度：優先以「有起卦的訪客」當分母，反映回訪黏著度（>= 2.0 代表重複使用）
+    const castPerVisitor = castDoneVisitors > 0
+      ? Math.round((castDoneCount / castDoneVisitors) * 10) / 10
+      : (visitors > 0 ? Math.round((castDoneCount / visitors) * 10) / 10 : 0);
 
     return {
       connected: true,
@@ -180,10 +184,12 @@ export async function fetchVercelTraffic(options = {}) {
       pageviews,
       avgDau,
       dau: avgDau,
+      castPerVisitor,
       castDone: {
         count: castDoneCount,
         visitors: castDoneVisitors,
-        rate: castRate
+        rate: castRate,
+        avgPerCaster: castPerVisitor
       },
       aiExport: {
         count: aiExportCount,

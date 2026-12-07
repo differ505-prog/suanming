@@ -91,4 +91,20 @@ describe('Vercel Web Analytics 橋接與隱私防線', () => {
       });
     }).not.toThrow();
   });
+
+  it('開啟 suanming_ignore_self=1 時僅存本機、不轉送 window.va（防止站長測試污染流量）', () => {
+    const storage = createMockStorage({ suanming_ignore_self: '1' });
+    const va = vi.fn();
+
+    trackEvent('divination', { engine: 'meihua', method: 'time' }, { localStorage: storage, va });
+    trackEvent('copy_ai_prompt', { engine: 'meihua', target: 'gemini' }, { localStorage: storage, va });
+
+    const saved = JSON.parse(storage.getItem('suanming_events'));
+    expect(saved).toHaveLength(2);
+    expect(va).not.toHaveBeenCalled();
+
+    const html = readFileSync(`${ROOT}index.html`, 'utf8');
+    expect(html).toContain("window.va('beforeSend'");
+    expect(html).toContain('suanming_ignore_self');
+  });
 });

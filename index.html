@@ -57,6 +57,12 @@
   <!-- Vercel Web Analytics（無 Cookie、隱私友善流量與轉換事件統計） -->
   <script>
     window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+    window.va('beforeSend', function (ev) {
+      try {
+        if (localStorage.getItem('suanming_ignore_self') === '1') return null;
+      } catch {}
+      return ev;
+    });
   </script>
   <script defer src="/_vercel/insights/script.js"></script>
 </head>

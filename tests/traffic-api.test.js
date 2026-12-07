@@ -72,7 +72,8 @@ describe('Vercel Analytics /api/traffic 與戰情室連動', () => {
     expect(out.visitors).toBe(700);
     expect(out.pageviews).toBe(1520);
     expect(out.avgDau).toBe(100);
-    expect(out.castDone).toEqual({ count: 490, visitors: 420, rate: 60 });
+    expect(out.castDone).toEqual({ count: 490, visitors: 420, rate: 60, avgPerCaster: 1.2 });
+    expect(out.castPerVisitor).toBe(1.2);
     expect(out.aiExport).toEqual({ count: 260, visitors: 210 });
     expect(out.aiExportConversionRate).toBe(30);
 
@@ -152,5 +153,9 @@ describe('Vercel Analytics /api/traffic 與戰情室連動', () => {
     expect(html).toContain('id="preset-gate3"');
     expect(html).toContain('id="refresh-traffic"');
     expect(html).toContain('<link rel="icon"');
+    expect(html).toContain('id="kpi-grid"');
+    expect(html).toContain('id="ignore-self-toggle"');
+    expect(html).toContain('id="goal-mode"');
+    expect(html).toContain('tech-details');
   });
 });
