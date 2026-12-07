@@ -38,6 +38,7 @@ import { renderYaoSvg, renderHexagramSvg, getHexagramUnicode } from './hexagram-
 import { renderAndShowStoryCard, escapeCardHtml } from './share-card.js';
 import { icon } from './icons.js';
 import { animatePanelEnter } from './animations.js';
+import { trackEvent } from './analytics.js';
 
 // ===== 全域狀態 =====
 let currentMode = 'today';
@@ -51,22 +52,11 @@ let birthData = null; // 當前命盤輸入資料
 //   否則點擊主按鈕會因缺少 zwPrompt 而變成「命盤文字產生失敗」的死按鈕）
 let latestZiweiPrompt = '';
 
-// ===== 埋點輔助（localStorage bridge）=====
-// 用法：track('divination', { method: 'time', hexagram: '乾', feedback: 'up' })
+// ===== 埋點輔助（本機 + Vercel Web Analytics 橋接）=====
+// 用法：track('divination', { engine: 'meihua', method: 'time', hexagram: '乾' })
 
 function track(event, properties = {}) {
-  try {
-    const data = JSON.parse(localStorage.getItem('suanming_events') || '[]');
-    data.push({
-      event,
-      properties,
-      ts: Date.now(),
-      date: new Date().toISOString().slice(0, 10)
-    });
-    // 最多保留 1000 條
-    if (data.length > 1000) data.splice(0, data.length - 1000);
-    localStorage.setItem('suanming_events', JSON.stringify(data));
-  } catch {}
+  trackEvent(event, properties);
 }
 
 // 讀取埋點數據（供儀表板顯示）
@@ -775,6 +765,7 @@ function handleDivination() {
   const saying = getSaying(scenario, isGood);
 
   track('divination', {
+    engine: 'meihua',
     method: result.method,
     hexagram: result.hexagram.name,
     auspicious: isGood ? 'good' : 'bad',
@@ -1287,7 +1278,7 @@ window.copyAiPrompt = async function() {
   const ok = await copyToClipboard(text);
   if (ok) {
     toast('已複製完整卦盤，貼進 ChatGPT / Gemini 即可續聊', 'success');
-    track('copy_ai_prompt', { hexagram: currentResult.hexagram.name, method: currentResult?.method });
+    track('copy_ai_prompt', { engine: 'meihua', target: 'clipboard', hexagram: currentResult.hexagram.name, method: currentResult?.method });
   } else {
     console.warn('剪貼簿複製失敗，改用備援方案');
     showPromptFallback(text);
@@ -1358,7 +1349,7 @@ async function handleMeihuaAiQuickLink(target) {
   } else {
     toast(`已複製卦盤，若未自動跳轉請手動開啟 ${label} 貼上`, 'info');
   }
-  track('copy_ai_prompt', { hexagram: currentResult.hexagram.name, method: currentResult?.method, target });
+  track('copy_ai_prompt', { engine: 'meihua', hexagram: currentResult.hexagram.name, method: currentResult?.method, target });
 }
 
 /**
@@ -1415,7 +1406,7 @@ async function copyTextToClipboard(text, successMsg) {
   const ok = await copyToClipboard(text);
   if (ok) {
     toast(successMsg, 'success');
-    track('copy_ai_prompt', { engine: 'ziwei' });
+    track('copy_ai_prompt', { engine: 'ziwei', target: 'clipboard' });
   } else {
     console.warn('剪貼簿複製失敗，改用備援方案');
     showPromptFallback(text);
@@ -1612,6 +1603,7 @@ function handleChartCast() {
       gender,
       yearGZ: `${result.yearGZ.gan}${result.yearGZ.zhi}`
     });
+    track('divination', { engine: 'ziwei', method: 'chart' });
     Sound.play('stamp');
   } catch (e) {
     console.error(e);
@@ -1943,6 +1935,7 @@ async function handleZiweiAiQuickLink(zwPrompt, target) {
   } else {
     toast(`已複製命盤，若未自動跳轉請手動開啟 ${label} 貼上`, 'info');
   }
+  track('copy_ai_prompt', { engine: 'ziwei', target });
 }
 
 /**

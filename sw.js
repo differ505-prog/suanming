@@ -53,6 +53,9 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   if (!e.request.url.startsWith(self.location.origin)) return;
 
+  // Vercel Web Analytics（/_vercel/insights/*）一律直連網路，絕不快取
+  if (new URL(e.request.url).pathname.startsWith('/_vercel/')) return;
+
   // 導航請求：優先網路（取得新版），離線時回退 index.html
   if (e.request.mode === 'navigate') {
     e.respondWith(

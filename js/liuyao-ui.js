@@ -21,6 +21,7 @@ import {
   syncPreferredAiSection
 } from './ai-quick-link.js';
 import { addRecord, getCurrentProfile, addReflection, getUserBirthData } from './storage.js';
+import { trackEvent } from './analytics.js';
 import * as Sound from './sound.js';
 import { animateCoinToss, animateYaoSequence, animateResultCard } from './animations.js';
 import {
@@ -1754,6 +1755,12 @@ async function handleLiuYaoAiPrompt(result, question) {
   const ok = await copyToClipboard(text);
   if (ok) {
     toast('已複製完整卦盤，貼進 ChatGPT / Gemini 即可續聊', 'success');
+    trackEvent('copy_ai_prompt', {
+      engine: 'liuyao',
+      target: 'clipboard',
+      hexagram: result.hexagram.name,
+      method: result.method
+    });
   } else {
     console.warn('剪貼簿複製失敗，改用備援方案');
     showPromptFallback(text);
@@ -1864,6 +1871,12 @@ async function handleLiuYaoAiQuickLink(result, question, target) {
   } else {
     toast(`已複製卦盤，若未自動跳轉請手動開啟 ${label} 貼上`, 'info');
   }
+  trackEvent('copy_ai_prompt', {
+    engine: 'liuyao',
+    target,
+    hexagram: result.hexagram.name,
+    method: result.method
+  });
 }
 
 /**
@@ -1983,24 +1996,12 @@ async function doLiuYaoShare(result) {
  * 埋點（與 app.js 的 track 共用 localStorage key）
  */
 function trackLiuYao(result, scenario) {
-  try {
-    const data = JSON.parse(localStorage.getItem('suanming_events') || '[]');
-    data.push({
-      event: 'divination',
-      properties: {
-        engine: 'liuyao',
-        method: result.method,
-        hexagram: result.hexagram.name,
-        scenario
-      },
-      ts: Date.now(),
-      date: new Date().toISOString().slice(0, 10)
-    });
-    if (data.length > 1000) data.splice(0, data.length - 1000);
-    localStorage.setItem('suanming_events', JSON.stringify(data));
-  } catch {
-    // 埋點失敗不影響主流程
-  }
+  trackEvent('divination', {
+    engine: 'liuyao',
+    method: result.method,
+    hexagram: result.hexagram.name,
+    scenario
+  });
 }
 
 export { state as liuyaoState };
