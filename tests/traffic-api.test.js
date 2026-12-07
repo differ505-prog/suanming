@@ -151,5 +151,6 @@ describe('Vercel Analytics /api/traffic 與戰情室連動', () => {
     expect(html).toContain('id="preset-v1"');
     expect(html).toContain('id="preset-gate3"');
     expect(html).toContain('id="refresh-traffic"');
+    expect(html).toContain('<link rel="icon"');
   });
 });
