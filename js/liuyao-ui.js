@@ -426,18 +426,23 @@ function switchCastMethod(method) {
   if (linesEl) linesEl.style.display = isCoin ? '' : 'none';
   if (resetRow) resetRow.style.display = isCoin ? '' : 'none';
 
-  // 方案 A：更新頂部儀式橫幅狀態（「正統古法」vs「切換替代起卦＋返回鈕」）
+  // 方案 A：更新頂部儀式橫幅狀態（銅錢模式極簡一行；替代模式才顯示提示＋返回鈕）
   const badgeEl = document.querySelector('#ly-ritual-banner .ly-ritual-badge');
+  const captionEl = document.getElementById('ly-ritual-caption');
   const subEl = document.getElementById('ly-ritual-sub');
   const backBtn = document.getElementById('ly-back-coin-btn');
   const methodMeta = {
-    coin: { badge: '正統古法 · 算命師首選', sub: '心中默念所問之事，三枚古銅錢六擲感應最深・不知怎麼選直接按下方搖卦即可。' },
-    threeNumbers: { badge: '快捷替代 · 三數起卦', sub: '無銅錢時可用直覺報三個數 3 秒成卦；完整感應仍推薦古法銅錢搖卦。' },
-    time: { badge: '快捷替代 · 時間起卦', sub: '依當下問事時辰瞬間成卦；完整感應仍推薦古法銅錢搖卦。' },
-    manual: { badge: '實體銅錢 · 手動錄入', sub: '依你線下剛擲出的六次真實銅錢正反面，還原完整專業納甲盤。' }
-  }[method] || { badge: '正統古法 · 算命師首選', sub: '' };
+    coin: { badge: '正統古法 · 算命師首選', caption: '默念一事，三錢六擲成卦', sub: '' },
+    threeNumbers: { badge: '快捷替代 · 三數起卦', caption: '直覺報三數，3 秒成卦', sub: '無銅錢時可用直覺報三個數 3 秒成卦；完整感應仍推薦古法銅錢搖卦。' },
+    time: { badge: '快捷替代 · 時間起卦', caption: '依當下時辰瞬間成卦', sub: '依當下問事時辰瞬間成卦；完整感應仍推薦古法銅錢搖卦。' },
+    manual: { badge: '實體銅錢 · 手動錄入', caption: '錄入線下六爻結果', sub: '依你線下剛擲出的六次真實銅錢正反面，還原完整專業納甲盤。' }
+  }[method] || { badge: '正統古法 · 算命師首選', caption: '默念一事，三錢六擲成卦', sub: '' };
   if (badgeEl) badgeEl.textContent = methodMeta.badge;
-  if (subEl) subEl.textContent = methodMeta.sub;
+  if (captionEl) captionEl.textContent = methodMeta.caption;
+  if (subEl) {
+    subEl.textContent = methodMeta.sub;
+    subEl.hidden = !methodMeta.sub;
+  }
   if (backBtn) backBtn.classList.toggle('hidden', isCoin);
 
   // 切回非時間法時清除時間起卦暫存，確保銅錢／三數改用主時間欄
@@ -1519,16 +1524,17 @@ function renderResult(options = {}) {
 
       ${useGodHTML}
 
-      <div class="ly-summary">
-        ${summaryHTML}
-      </div>
-
-      ${yingQiCard}
       ${sixDimensionBlock}
 
       <details class="ly-pro-details">
-        <summary>展開專業納甲卦盤（六親・六獸・世應・伏神・變爻・旬空）</summary>
+        <summary>展開完整解析與專業納甲盤（詳細逐段・應期・神煞・原典）</summary>
         <div class="ly-pro-details-content">
+          ${yingQiCard}
+
+          <div class="ly-summary">
+            ${summaryHTML}
+          </div>
+
           ${viewSwitcher}
 
           <div class="ly-table ly-table-v5">

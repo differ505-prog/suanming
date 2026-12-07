@@ -944,4 +944,17 @@ describe('v5.1｜buildAdvancedAnalysis 整合', () => {
     expect(proxyDetailsIdx).toBeLessThan(castTargetIdx);
     expect(html).toContain('<details class="ly-proxy-details" id="ly-proxy-details">');
   });
+
+  it('極簡瘦身護欄：桌機欄寬收斂、頁尾折疊、結果頁不重覆展開摘要與應期', () => {
+    const css = readFileSync(new URL('../css/style.css', import.meta.url), 'utf8');
+    const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+    const uiSrc = readFileSync(new URL('../js/liuyao-ui.js', import.meta.url), 'utf8');
+    expect(css).toMatch(/\.app\s*\{[^}]*max-width:\s*680px/);
+    expect(html).toContain('<details class="disclaimer-details">');
+    // 7 段重覆摘要已整併進 .ly-pro-details 折疊中
+    const proStart = uiSrc.indexOf('<details class="ly-pro-details">');
+    const summaryStart = uiSrc.indexOf('<div class="ly-summary">');
+    expect(proStart).toBeGreaterThan(-1);
+    expect(summaryStart).toBeGreaterThan(proStart);
+  });
 });

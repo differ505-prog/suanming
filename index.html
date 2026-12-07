@@ -279,11 +279,10 @@
           <!-- 問題（選填） -->
           <div class="form-group" style="margin-top:12px">
             <label class="form-label" for="div-question">你想問什麼？（選填）</label>
-            <input type="text" id="div-question" placeholder="例如：這份 offer 我該接嗎？" maxlength="60">
+            <input type="text" id="div-question" placeholder="輸入問題，或點下方範例直接問…" maxlength="60">
           </div>
 
           <!-- 快選提問晶片：1 點選題 → 1 點起卦，零填表 -->
-          <div class="quick-chips-caption">沒頭緒怎麼問？點一個範例直接問：</div>
           <div class="quick-question-chips" data-target="meihua" role="group" aria-label="快選提問">
             <button type="button" class="quick-chip" data-scenario="career" data-question="這份 offer 該接嗎？">這份 offer 該接嗎？</button>
             <button type="button" class="quick-chip" data-scenario="love" data-question="他對我的真實心意？">他對我的真實心意？</button>
@@ -345,7 +344,7 @@
 
           <div class="form-group" style="margin-top:12px">
             <label class="form-label" for="ly-question">你想問什麼？（選填）</label>
-            <input type="text" id="ly-question" placeholder="例如：這份 offer 我該接嗎？" maxlength="60">
+            <input type="text" id="ly-question" placeholder="輸入問題，或點下方範例直接問…" maxlength="60">
             <!-- v5.2 V52-2：問句關鍵字智慧推薦（輸入問句時即時分析，一鍵切換對應場景）-->
             <div class="ly-recommend-row" id="ly-recommend-row" hidden>
               <span class="ly-recommend-icon" aria-hidden="true">✦</span>
@@ -355,7 +354,6 @@
           </div>
 
           <!-- 快選提問晶片：緊貼輸入框正下方，1 點即完成「選場景 + 寫問題」 -->
-          <div class="quick-chips-caption">沒頭緒怎麼問？點一個範例直接問：</div>
           <div class="quick-question-chips" data-target="liuyao" role="group" aria-label="快選提問">
             <button type="button" class="quick-chip" data-scenario="career" data-question="這份 offer 該接嗎？">這份 offer 該接嗎？</button>
             <button type="button" class="quick-chip" data-scenario="love" data-question="他對我的真實心意？">他對我的真實心意？</button>
@@ -391,13 +389,14 @@
           </details>
         </div>
 
-        <!-- 方案 A：正統古法銅錢主儀式舞台橫幅（明確指出最經典、最推薦的起卦法） -->
+        <!-- 方案 A：正統古法銅錢主儀式舞台橫幅（極簡一行定位） -->
         <div class="ly-ritual-banner" id="ly-ritual-banner">
           <div class="ly-ritual-head">
             <span class="ly-ritual-badge">正統古法 · 算命師首選</span>
+            <span class="ly-ritual-caption" id="ly-ritual-caption">默念一事，三錢六擲成卦</span>
             <button type="button" class="btn-ghost ly-back-coin-btn hidden" id="ly-back-coin-btn">← 回到銅錢搖卦</button>
           </div>
-          <div class="ly-ritual-sub" id="ly-ritual-sub">心中默念所問之事，三枚古銅錢六擲感應最深・不知怎麼選直接按下方搖卦即可。</div>
+          <div class="ly-ritual-sub" id="ly-ritual-sub" hidden></div>
         </div>
 
         <!-- 進度指示 -->
@@ -723,15 +722,23 @@
       <kbd>S</kbd> 紀錄
     </div>
 
-    <!-- ===== 免責聲明 ===== -->
+    <!-- ===== 免責聲明（極簡單行折疊） ===== -->
     <footer class="disclaimer">
-      <div class="disclaimer-title">使用須知</div>
-      <ul class="disclaimer-list">
-        <li>本工具採用《周易》與京房納甲的公開傳統算法，屬於傳統文化與自我反思工具，<strong>不構成醫療、法律、投資或其他專業建議</strong>。</li>
-        <li>卦象與命盤僅供娛樂與參考，重大決策請務必諮詢合格專業人士並自行判斷。</li>
-        <li>所有資料（含出生資料、問事記錄、統計）<strong>僅儲存於你的瀏覽器本機</strong>，不會上傳至任何伺服器；清除瀏覽器資料將一併刪除。</li>
-        <li>本站不需要註冊、不追蹤、不蒐集個資，可安心使用。</li>
-      </ul>
+      <details class="disclaimer-details">
+        <summary>
+          <span>本服務融合傳統易理演算法，僅供決策思考參考；生辰與紀錄純存於本機。</span>
+          <span class="disclaimer-more">使用須知 ▾</span>
+        </summary>
+        <div class="disclaimer-body">
+          <div class="disclaimer-title">使用須知</div>
+          <ul class="disclaimer-list">
+            <li>本工具採用《周易》與京房納甲的公開傳統算法，屬於傳統文化與自我反思工具，<strong>不構成醫療、法律、投資或其他專業建議</strong>。</li>
+            <li>卦象與命盤僅供娛樂與參考，重大決策請務必諮詢合格專業人士並自行判斷。</li>
+            <li>所有資料（含出生資料、問事記錄、統計）<strong>僅儲存於你的瀏覽器本機</strong>，不會上傳至任何伺服器；清除瀏覽器資料將一併刪除。</li>
+            <li>本站不需要註冊、不追蹤、不蒐集個資，可安心使用。</li>
+          </ul>
+        </div>
+      </details>
     </footer>
 
   </div>
