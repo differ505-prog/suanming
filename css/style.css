@@ -3467,11 +3467,17 @@ button {
 }
 
 /* ===== 快選提問晶片 ===== */
+.quick-chips-caption {
+  margin-top: 10px;
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  line-height: 1.5;
+}
 .quick-question-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 12px;
+  margin-top: 6px;
 }
 .quick-chip {
   background: var(--bg-input);
@@ -3502,6 +3508,41 @@ button {
   color: var(--accent);
   border-color: var(--border-accent);
   background: var(--accent-glow);
+}
+
+/* ===== 收合式代占對象（預設為自己占，降低首屏干擾）===== */
+.ly-proxy-details {
+  margin-top: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  overflow: hidden;
+}
+.ly-proxy-details > summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 10px 14px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+.ly-proxy-details > summary::-webkit-details-marker {
+  display: none;
+}
+.ly-proxy-details > summary::after {
+  content: '▾';
+  color: var(--text-dim);
+  transition: transform 0.2s;
+}
+.ly-proxy-details[open] > summary::after {
+  transform: rotate(180deg);
+}
+.ly-proxy-inner {
+  padding: 0 14px 14px;
 }
 
 /* ===== 收合式起卦時間（六爻 / 梅花） ===== */
@@ -3688,9 +3729,18 @@ button {
   .quick-chip {
     min-height: 44px;
     padding: 8px 14px;
+    flex: 0 0 auto;
+    white-space: nowrap;
   }
   .quick-question-chips {
     gap: 8px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+  .quick-question-chips::-webkit-scrollbar {
+    display: none;
   }
   .ai-quick-links {
     flex-wrap: wrap;

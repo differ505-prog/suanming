@@ -283,6 +283,7 @@
           </div>
 
           <!-- 快選提問晶片：1 點選題 → 1 點起卦，零填表 -->
+          <div class="quick-chips-caption">沒頭緒怎麼問？點一個範例直接問：</div>
           <div class="quick-question-chips" data-target="meihua" role="group" aria-label="快選提問">
             <button type="button" class="quick-chip" data-scenario="career" data-question="這份 offer 該接嗎？">這份 offer 該接嗎？</button>
             <button type="button" class="quick-chip" data-scenario="love" data-question="他對我的真實心意？">他對我的真實心意？</button>
@@ -353,6 +354,15 @@
             </div>
           </div>
 
+          <!-- 快選提問晶片：緊貼輸入框正下方，1 點即完成「選場景 + 寫問題」 -->
+          <div class="quick-chips-caption">沒頭緒怎麼問？點一個範例直接問：</div>
+          <div class="quick-question-chips" data-target="liuyao" role="group" aria-label="快選提問">
+            <button type="button" class="quick-chip" data-scenario="career" data-question="這份 offer 該接嗎？">這份 offer 該接嗎？</button>
+            <button type="button" class="quick-chip" data-scenario="love" data-question="他對我的真實心意？">他對我的真實心意？</button>
+            <button type="button" class="quick-chip" data-scenario="consumption" data-question="這筆花費值得買嗎？">這筆花費值得買嗎？</button>
+            <button type="button" class="quick-chip" data-scenario="general" data-question="近期卡關怎麼解？">近期卡關怎麼解？</button>
+          </div>
+
           <!-- v5.0 LY2：求卦者性別（感情場景取用神用：女看官鬼、男看妻財）-->
           <div class="form-group" style="margin-top:12px" id="ly-gender-group">
             <label class="form-label" for="ly-gender">你的性別（影響感情用神）</label>
@@ -364,26 +374,21 @@
             <p class="ly-gender-hint">傳統六爻中，女問感情以官鬼為伴侶，男問感情以妻財為伴侶。選對了，用神判斷才準。</p>
           </div>
 
-          <!-- v5.2 V52-2：代占對象（自占／父母／子女／兄弟／朋友）-->
-          <div class="form-group" style="margin-top:12px" id="ly-cast-target-group">
-            <label class="form-label" for="ly-cast-target">代占對象</label>
-            <select id="ly-cast-target">
-              <option value="self">自占（事情與你直接相關）</option>
-              <option value="parent">代占父母</option>
-              <option value="child">代占子女</option>
-              <option value="sibling">代占兄弟</option>
-              <option value="friend">代占朋友</option>
-            </select>
-            <p class="ly-cast-target-hint" id="ly-cast-target-hint">為自己占：直接看用神與世爻代表你本人的處境。</p>
-          </div>
-
-          <!-- 快選提問晶片：1 點即完成「選場景 + 寫問題」 -->
-          <div class="quick-question-chips" data-target="liuyao" role="group" aria-label="快選提問">
-            <button type="button" class="quick-chip" data-scenario="career" data-question="這份 offer 該接嗎？">這份 offer 該接嗎？</button>
-            <button type="button" class="quick-chip" data-scenario="love" data-question="他對我的真實心意？">他對我的真實心意？</button>
-            <button type="button" class="quick-chip" data-scenario="consumption" data-question="這筆花費值得買嗎？">這筆花費值得買嗎？</button>
-            <button type="button" class="quick-chip" data-scenario="general" data-question="近期卡關怎麼解？">近期卡關怎麼解？</button>
-          </div>
+          <!-- v5.2 V52-2 + 方案 A：代占對象收斂進折疊微調列（預設自占）-->
+          <details class="ly-proxy-details" id="ly-proxy-details">
+            <summary id="ly-proxy-summary">占卜對象：為自己占（幫親友代占點此切換）</summary>
+            <div class="form-group ly-proxy-inner" id="ly-cast-target-group">
+              <label class="form-label" for="ly-cast-target">代占對象</label>
+              <select id="ly-cast-target">
+                <option value="self">自占（事情與你直接相關）</option>
+                <option value="parent">代占父母</option>
+                <option value="child">代占子女</option>
+                <option value="sibling">代占兄弟</option>
+                <option value="friend">代占朋友</option>
+              </select>
+              <p class="ly-cast-target-hint" id="ly-cast-target-hint">為自己占：直接看用神與世爻代表你本人的處境。</p>
+            </div>
+          </details>
         </div>
 
         <!-- 方案 A：正統古法銅錢主儀式舞台橫幅（明確指出最經典、最推薦的起卦法） -->

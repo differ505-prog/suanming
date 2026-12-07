@@ -270,10 +270,16 @@ function refreshScenarioItems() {
  */
 function refreshCastTargetHint() {
   const hintEl = document.getElementById('ly-cast-target-hint');
+  const summaryEl = document.getElementById('ly-proxy-summary');
   const targetEl = document.getElementById('ly-cast-target');
   const target = getCastTarget(targetEl?.value || state.castTargetId || 'self');
   if (hintEl && target) {
     hintEl.textContent = target.perspective;
+  }
+  if (summaryEl && target) {
+    summaryEl.textContent = target.id === 'self'
+      ? '占卜對象：為自己占（幫親友代占點此切換）'
+      : `占卜對象：${target.label}（已切換代占）`;
   }
 }
 

@@ -931,4 +931,17 @@ describe('v5.1｜buildAdvancedAnalysis 整合', () => {
     const css = readFileSync(new URL('../css/style.css', import.meta.url), 'utf8');
     expect(css).toContain('[hidden] { display: none !important; }');
   });
+
+  it('快選提問晶片緊貼 #ly-question 正下方，代占對象收斂於 #ly-proxy-details', () => {
+    const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+    const qIdx = html.indexOf('id="ly-question"');
+    const chipsIdx = html.indexOf('data-target="liuyao"');
+    const proxyDetailsIdx = html.indexOf('id="ly-proxy-details"');
+    const castTargetIdx = html.indexOf('id="ly-cast-target"');
+    expect(qIdx).toBeGreaterThan(-1);
+    expect(qIdx).toBeLessThan(chipsIdx);
+    expect(chipsIdx).toBeLessThan(proxyDetailsIdx);
+    expect(proxyDetailsIdx).toBeLessThan(castTargetIdx);
+    expect(html).toContain('<details class="ly-proxy-details" id="ly-proxy-details">');
+  });
 });
