@@ -926,4 +926,9 @@ describe('v5.1｜buildAdvancedAnalysis 整合', () => {
     expect(html).toContain('正統古法 · 算命師首選');
     expect(html).toContain('class="method-rec-badge"');
   });
+
+  it('[hidden] CSS 護欄：.ly-recommend-row 預設隱藏且全站不得被 display:flex 覆寫', () => {
+    const css = readFileSync(new URL('../css/style.css', import.meta.url), 'utf8');
+    expect(css).toContain('[hidden] { display: none !important; }');
+  });
 });

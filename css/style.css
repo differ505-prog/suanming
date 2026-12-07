@@ -37,6 +37,7 @@
 
 /* === 全域 Reset === */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
 
 html {
   font-size: 16px;
@@ -4577,6 +4578,10 @@ button {
   background: linear-gradient(135deg, rgba(201, 168, 76, 0.08), rgba(201, 168, 76, 0.02));
   border: 1px solid var(--border-accent);
   border-radius: var(--radius-sm);
+}
+
+.ly-recommend-row[hidden] {
+  display: none;
 }
 
 .ly-recommend-icon {

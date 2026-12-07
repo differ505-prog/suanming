@@ -294,14 +294,17 @@ function refreshScenarioRecommendation() {
   }
 
   const rec = recommendScenario(question);
-  if (!rec) {
+  const curScenarioEl = document.getElementById('ly-scenario');
+  const curItemEl = document.getElementById('ly-scenario-item');
+  const alreadySelected = rec && curScenarioEl?.value === rec.scenarioId && (curItemEl?.value || '') === (rec.itemId || '');
+  if (!rec || alreadySelected) {
     rowEl.hidden = true;
     state.pendingRecommendation = null;
     return;
   }
 
   state.pendingRecommendation = rec;
-  textEl.textContent = rec.reason;
+  textEl.textContent = `偵測到「${rec.matched.join('、')}」，建議切換至【${rec.groupLabel}・${rec.label}】以精準取用神`;
   rowEl.hidden = false;
 
   if (applyBtn && !applyBtn.dataset.bound) {
@@ -322,7 +325,9 @@ function refreshScenarioRecommendation() {
         state.scenarioItemId = itemEl.value;
         itemEl.dispatchEvent(new Event('change', { bubbles: true }));
       }
-      toast(`已套用「${pending.groupLabel}・${pending.label}」`, 'success');
+      rowEl.hidden = true;
+      state.pendingRecommendation = null;
+      toast(`已切換至「${pending.groupLabel}・${pending.label}」`, 'success');
     });
   }
 }
