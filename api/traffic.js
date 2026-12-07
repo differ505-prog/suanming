@@ -61,6 +61,24 @@ async function requestVercelMetric(fetchImpl, url, token) {
 }
 
 /**
+ * 計算 Vercel Web Analytics API 的起迄 ISO 時間區間
+ * 注意：Vercel /v1/query/web-analytics 會把 `since` / `until` 無條件向下捨入到 UTC 00:00:00，
+ * 若直接傳「現在時間」，會截斷今天整天的新數據；因此 `until` 必須取「明日 UTC 00:00:00」。
+ * @param {number} now
+ * @param {number} days
+ * @returns {{ sinceIso: string, untilIso: string }}
+ */
+export function buildUtcDayWindow(now, days) {
+  const d = new Date(now);
+  const untilMs = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
+  const sinceMs = untilMs - days * DAY_MS;
+  return {
+    sinceIso: new Date(sinceMs).toISOString(),
+    untilIso: new Date(untilMs).toISOString()
+  };
+}
+
+/**
  * 抓取並整理專案的即時流量與轉換指標（純函式，便於單元測試注入）
  * @param {object} [options]
  * @returns {Promise<object>}
@@ -101,8 +119,7 @@ export async function fetchVercelTraffic(options = {}) {
     };
   }
 
-  const until = now;
-  const since = now - days * DAY_MS;
+  const { sinceIso: since, untilIso: until } = buildUtcDayWindow(now, days);
 
   try {
     const [visitsJson, castSettled, exportSettled] = await Promise.all([

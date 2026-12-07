@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { describe, it, expect, vi } from 'vitest';
-import handler, { clampDays, fetchVercelTraffic } from '../api/traffic.js';
+import handler, { clampDays, buildUtcDayWindow, fetchVercelTraffic } from '../api/traffic.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
@@ -11,6 +11,13 @@ describe('Vercel Analytics /api/traffic 與戰情室連動', () => {
     expect(clampDays(0)).toBe(1);
     expect(clampDays(999)).toBe(90);
     expect(clampDays('abc')).toBe(7);
+  });
+
+  it('buildUtcDayWindow 將 until 對齊明日 UTC 00:00 以涵蓋今日即時數據', () => {
+    const midDay = Date.parse('2026-12-07T08:48:00.000Z');
+    const win = buildUtcDayWindow(midDay, 7);
+    expect(win.untilIso).toBe('2026-12-08T00:00:00.000Z');
+    expect(win.sinceIso).toBe('2026-12-01T00:00:00.000Z');
   });
 
   it('缺少 VERCEL_TOKEN 時安全降級且不發送外部請求', async () => {
