@@ -379,6 +379,203 @@ export function rollCoins() {
   return [1, 2, 3].map(() => (Math.random() < 0.5 ? 1 : 2));
 }
 
+// ==========================================================================
+// v5.2 V52-1｜4 合 1 起卦（銅錢／三數／時間／手動）
+// ==========================================================================
+
+/**
+ * 三數起卦（梅花易數正統法）
+ *
+ * 規則：
+ *  - 第一數 n1 → 除 8 取餘數得「下卦」（餘 0 為坤）
+ *  - 第二數 n2 → 除 8 取餘數得「上卦」（餘 0 為坤）
+ *  - 第三數 n3 → 除 6 取餘數得「動爻」（餘 0 為第六爻）
+ *
+ * @param {number} n1 第一數（1–999）
+ * @param {number} n2 第二數（1–999）
+ * @param {number} n3 第三數（1–999）
+ * @returns {{ lines: boolean[], movingLines: number[], method: string }|null}
+ */
+export function castByThreeNumbers(n1, n2, n3) {
+  const nums = [n1, n2, n3];
+  for (const n of nums) {
+    if (!Number.isInteger(n) || n < 1 || n > 999) return null;
+  }
+
+  // 三數起卦之上卦下卦對應表（餘數 → 卦）
+  const TRIGRAM_BY_MOD8 = {
+    0: '坤', 1: '震', 2: '坎', 3: '艮', 4: '巽', 5: '離', 6: '兌', 7: '乾'
+  };
+  // 動爻：除 6 取餘，餘 0 為上爻（第六爻）
+  const LINE_BY_MOD6 = { 0: 6, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5 };
+
+  const lowerTrigram = TRIGRAM_BY_MOD8[n1 % 8];
+  const upperTrigram = TRIGRAM_BY_MOD8[n2 % 8];
+  const movingPosition = LINE_BY_MOD6[n3 % 6];
+
+  // 八卦 → 三爻（初爻在下）
+  const TRIGRAM_BITS = {
+    乾: [1, 1, 1], 兌: [1, 1, 0], 離: [1, 0, 1], 震: [1, 0, 0],
+    巽: [0, 1, 1], 坎: [0, 1, 0], 艮: [0, 0, 1], 坤: [0, 0, 0]
+  };
+
+  const lowerBits = TRIGRAM_BITS[lowerTrigram];
+  const upperBits = TRIGRAM_BITS[upperTrigram];
+
+  // lines 索引 0 = 初爻 → 下卦三爻在前
+  const lines = [...lowerBits, ...upperBits];
+
+  return {
+    lines,
+    movingLines: [movingPosition],
+    method: '三數起卦',
+    detail: {
+      numbers: [n1, n2, n3],
+      lowerTrigram,
+      upperTrigram,
+      movingPosition,
+      plainText: `以 ${n1}、${n2}、${n3} 三數起卦：${n1}÷8 餘 ${n1 % 8} 得下卦${lowerTrigram}，${n2}÷8 餘 ${n2 % 8} 得上卦${upperTrigram}，${n3}÷6 餘 ${n3 % 6} 得第${movingPosition}爻動。`
+    }
+  };
+}
+
+/**
+ * 時間起卦（梅花易數正統法）
+ *
+ * 規則（以年支數＋月＋日為準）：
+ *  - 上卦 =（年支數 + 月 + 日）÷ 8 取餘（餘 0 為坤）
+ *  - 下卦 =（年支數 + 月 + 日 + 時支數）÷ 8 取餘（餘 0 為坤）
+ *  - 動爻 =（年支數 + 月 + 日 + 時支數）÷ 6 取餘（餘 0 為第六爻）
+ *
+ * 註：23:00 晚子時之「日」已換為隔日之子日，由 `getFourPillars` 處理。
+ *
+ * @param {object} time
+ * @param {number} time.year
+ * @param {number} time.month
+ * @param {number} time.day
+ * @param {number} time.hour
+ * @returns {{ lines: boolean[], movingLines: number[], method: string }|null}
+ */
+export function castByTime(time = {}) {
+  const { year, month, day, hour } = time;
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day) || !Number.isInteger(hour)) {
+    return null;
+  }
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour < 0 || hour > 23) return null;
+
+  const pillars = getFourPillars(year, month, day, hour);
+  if (!pillars) return null;
+
+  const yearBranch = pillars.yearBranch;
+  const dayBranch = pillars.dayBranch;
+  const hourBranch = pillars.hourBranch;
+
+  // 地支序數（子=1 … 亥=12）
+  const BRANCH_ORDER = { 子: 1, 丑: 2, 寅: 3, 卯: 4, 辰: 5, 巳: 6, 午: 7, 未: 8, 申: 9, 酉: 10, 戌: 11, 亥: 12 };
+  const yearNum = BRANCH_ORDER[yearBranch] || 0;
+  const hourNum = BRANCH_ORDER[hourBranch] || 0;
+
+  const TRIGRAM_BY_MOD8 = {
+    0: '坤', 1: '震', 2: '坎', 3: '艮', 4: '巽', 5: '離', 6: '兌', 7: '乾'
+  };
+  const LINE_BY_MOD6 = { 0: 6, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5 };
+  const TRIGRAM_BITS = {
+    乾: [1, 1, 1], 兌: [1, 1, 0], 離: [1, 0, 1], 震: [1, 0, 0],
+    巽: [0, 1, 1], 坎: [0, 1, 0], 艮: [0, 0, 1], 坤: [0, 0, 0]
+  };
+
+  const upperSum = yearNum + month + day;
+  const lowerSum = yearNum + month + day + hourNum;
+
+  const upperTrigram = TRIGRAM_BY_MOD8[upperSum % 8];
+  const lowerTrigram = TRIGRAM_BY_MOD8[lowerSum % 8];
+  const movingPosition = LINE_BY_MOD6[lowerSum % 6];
+
+  const lines = [...TRIGRAM_BITS[lowerTrigram], ...TRIGRAM_BITS[upperTrigram]];
+
+  return {
+    lines,
+    movingLines: [movingPosition],
+    method: '時間起卦',
+    detail: {
+      yearBranch,
+      dayBranch,
+      hourBranch,
+      upperTrigram,
+      lowerTrigram,
+      movingPosition,
+      isLateZiHour: Boolean(pillars.isLateZiHour),
+      plainText: `以 ${year}年${month}月${day}日${hour}時起卦（${yearGanZhiText(pillars.yearGanZhi)}年 ${pillars.monthGanZhi}月 ${pillars.dayGanZhi}日 ${pillars.hourGanZhi}時）：${upperSum}÷8 餘 ${upperSum % 8} 得上卦${upperTrigram}，${lowerSum}÷8 餘 ${lowerSum % 8} 得下卦${lowerTrigram}，${lowerSum}÷6 餘 ${lowerSum % 6} 得第${movingPosition}爻動。`
+    }
+  };
+}
+
+/**
+ * 手動真銅錢起卦
+ *
+ * 使用者輸入六爻的真實銅錢結果（6/7/8/9）：
+ *  - 6 = 老陰 ×（陰爻・動）
+ *  - 7 = 少陽 —（陽爻・靜）
+ *  - 8 = 少陰 --（陰爻・靜）
+ *  - 9 = 老陽 ○（陽爻・動）
+ *
+ * @param {number[]} values6 六爻的銅錢值（由初爻至上爻）
+ * @returns {{ lines: boolean[], movingLines: number[], method: string }|null}
+ */
+export function castByManualValues(values6) {
+  if (!Array.isArray(values6) || values6.length !== 6) return null;
+
+  const lines = [];
+  const movingLines = [];
+  const coinRecords = [];
+
+  for (let i = 0; i < 6; i += 1) {
+    const v = values6[i];
+    if (![6, 7, 8, 9].includes(v)) return null;
+
+    const yang = v === 7 || v === 9;
+    const isMoving = v === 6 || v === 9;
+
+    lines.push(yang);
+    if (isMoving) movingLines.push(i + 1);
+    coinRecords.push({
+      yang,
+      value: v,
+      sum: v,
+      manual: true,
+      label: v === 6 ? '老陰 ×' : (v === 9 ? '老陽 ○' : (v === 7 ? '少陽 —' : '少陰 --'))
+    });
+  }
+
+  return {
+    lines,
+    movingLines,
+    coinRecords,
+    method: '手動真銅錢',
+    detail: {
+      values: [...values6],
+      plainText: `以手動輸入的真銅錢結果起卦（${values6.map(v => (v === 6 ? '老陰×' : (v === 9 ? '老陽○' : (v === 7 ? '少陽—' : '少陰--')))).join('、')}）。`
+    }
+  };
+}
+
+/**
+ * 產生三個隨機數（1–999）供「隨機三數起卦」使用
+ * @returns {number[]}
+ */
+export function rollThreeNumbers() {
+  return Array.from({ length: 3 }, () => Math.floor(Math.random() * 999) + 1);
+}
+
+/**
+ * 干支字串轉為可讀文字（取干支兩字）
+ * @param {string} ganZhi
+ * @returns {string}
+ */
+function yearGanZhiText(ganZhi) {
+  return typeof ganZhi === 'string' ? ganZhi.slice(0, 2) : '';
+}
+
 /**
  * 由 6 爻建構卦象
  * @param {boolean[]} lines 索引 0 = 初爻
@@ -523,6 +720,8 @@ export function getFourPillars(year, month, day, hour = 0) {
     monthBranch: monthGanZhi[1],
     yearStem: yearGanZhi[0],
     yearBranch: yearGanZhi[1],
+    hourStem: hourGanZhi[0],
+    hourBranch: hourGanZhi[1],
     // 是否為晚子時（23:00 之後，日柱已換日）
     isLateZiHour: hour >= 23
   };

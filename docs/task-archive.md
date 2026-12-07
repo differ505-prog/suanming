@@ -87,3 +87,16 @@
 - [x] **LY4｜六爻結果頁專業排盤與零幻覺 AI Prompt**：`js/liuyao-ui.js` 展開區完整顯示干支五行六親、變爻、伏神、四神角色、375px 橫滑護欄與因果流；`js/prompt.js` 結構化注入完整盤面與因果事實。
 - [x] **LY5｜《增刪卜易》黃金對照測試集**：新增 `tests/liuyao-orthodox.test.js`（90 項實測，含 64 卦全覆蓋、40 組跨宮變爻、飛剋伏出伏/受阻對照與 23:00 換日/立春切月）。
 - [x] **DB1–DB3｜自動數據採集腳本＋Stage-Gate 指揮室**：`scripts/generate-status.mjs` 自動採集 `task.md` / `git` / Bundle / 模組 / 硬編碼網域探針與 Umami 零外洩插槽；`dashboard.html` 純 SVG 呈現 NOW 焦點卡與 Gate 1–4 解鎖流（雙路徑容錯載入 `./project-status.json` 與 `dist/project-status.json`，`package.json` `"build"` 自動產生）；新增 `tests/dashboard-status.test.js`（47 項），全專案 **15 files / 608 tests 全數通過**。
+
+
+## v5.1–v5.4 六爻全面升級 ＋ 旗艦視覺工藝（Round 3 達標：9.55 / 10.0）
+
+- [x] **V51-0｜Bundle 體積優化前置護欄（`build.mjs`）**：透過 esbuild plugin 剔除 `iztro` 未使用的 4 套外語語系，將 `dist/bundle.js` 壓在 `780.4 KB < 800 KB` 且新增建置超限守門。
+- [x] **V51-1｜洋蔥高階斷法核心（`js/liuyao-advanced.js` ＋ `js/liuyao.js`）**：補齊六沖／六合／變局、進階三合局（真三合／借日月／虛一待用）、地支三刑、反伏吟、真空／假空與日／動／化／隨鬼入墓。
+- [x] **V51-2｜應期推算 ＋ 十二長生 ＋ 10 大神煞 ＋ 卦身世身 ＋ 全 64 卦周易卦爻辭**：獨立 `tianyi`（天乙貴人）與 `tianyiMed`（天醫）、修復 56/64 非純卦 `resolveClassicName` 與 `guaci` 原文回傳、清除英文殘留。
+- [x] **V52-1｜4 合 1 起卦入口（`js/liuyao-core.js` ＋ `index.html` ＋ `js/liuyao-ui.js`）**：新增三數起卦（1–999＋隨機）、時間轉六爻（預設預填當下時間＋23:00 換日）與手動真銅錢（6/7/8/9），完整保留既有銅錢流程。
+- [x] **V52-2｜10 大實戰主題矩陣 ＋ 代占 ＋ 智慧推薦 ＋ 30 組垂象庫（`js/liuyao-scenarios.js`）**：實作 10 大主題 36 細項（含健康／官司合規免責）、5 種代占對象、問句關鍵字一鍵推薦與 30 組六獸×六親白話垂象庫，同步解鎖 Gate 2 100%。
+- [x] **V53-1｜雙視圖卦盤 ＋ 互動因果流篩選 ＋ 免費六維全解 ＋ 事後應驗覆盤（`js/liuyao-dimensions.js` ＋ `js/liuyao-ui.js`）**：支援「白話簡盤／傳統全盤」切換、因果流五層過濾、六維免費全解與一鍵應驗覆盤。
+- [x] **V53-2｜深層防幻覺 AI Prompt 與紫微雙引擎合參（`js/prompt.js`）**：新增 10 條防幻覺守則（18 條全編）、格局／應期注入與紫微本命交叉印證。
+- [x] **V54-1｜旗艦視覺工藝與 14 主星 9:16 限動圖卡邊框（`css/style.css` ＋ `js/share-card.js`）**：維持 `1080×1920` 安全區與 `scale: 1`，新增 14 主星五行微光邊框與四角極簡金線回紋 SVG 角飾。
+- [x] **V54-2 & R2-1–R2-2｜回歸測試與紅線收斂**：修復匯出預覽同步與 `buildSummary` 應爻位置（消滅 `undefined`）；新增 `tests/liuyao-v51-v54.test.js`（74 項），全站 **17 files / 689 tests 全綠通過**。

@@ -45,7 +45,11 @@ import {
   getNaJiaLines,
   getPalaceBaseHexagram,
   getFourPillars,
-  resolveScenarioConfig
+  resolveScenarioConfig,
+  castByThreeNumbers,
+  castByTime,
+  castByManualValues,
+  rollThreeNumbers
 } from './liuyao-core.js';
 
 import {
@@ -63,6 +67,9 @@ import {
   detectTripleHarmony
 } from './liuyao-rules.js';
 
+import { buildAdvancedAnalysis } from './liuyao-advanced.js';
+import { buildSixDimensions } from './liuyao-dimensions.js';
+
 /**
  * 六爻起卦主函式
  * @param {Object} options
@@ -79,12 +86,45 @@ function castLiuYao(options = {}) {
   const {
     year, month, day, hour = 0,
     scenario = 'general',
-    querentGender = null
+    querentGender = null,
+    // v5.2 V52-1｜4 合 1 起卦
+    castMethod = 'coin',   // 'coin' | 'threeNumbers' | 'time' | 'manual'
+    threeNumbers = null,    // [n1, n2, n3]
+    manualValues = null     // 六爻真銅錢值 [6|7|8|9 × 6]
   } = options;
 
-  // ===== 1. 起卦 =====
+  // ===== 1. 起卦（4 合 1：銅錢／三數／時間／手動）=====
   let lines = options.lines;
   let coinRecords = options.coinsPerLine || null;
+  let castMethodLabel = '銅錢六爻';
+  let castDetail = null;
+  let movingLinesSeed = null;
+
+  if (castMethod === 'threeNumbers' && Array.isArray(threeNumbers)) {
+    const result = castByThreeNumbers(threeNumbers[0], threeNumbers[1], threeNumbers[2]);
+    if (!result) return null;
+    lines = result.lines;
+    movingLinesSeed = result.movingLines;
+    castMethodLabel = result.method;
+    castDetail = result.detail;
+    coinRecords = null;
+  } else if (castMethod === 'time') {
+    const result = castByTime({ year, month, day, hour });
+    if (!result) return null;
+    lines = result.lines;
+    movingLinesSeed = result.movingLines;
+    castMethodLabel = result.method;
+    castDetail = result.detail;
+    coinRecords = null;
+  } else if (castMethod === 'manual' && Array.isArray(manualValues)) {
+    const result = castByManualValues(manualValues);
+    if (!result) return null;
+    lines = result.lines;
+    movingLinesSeed = result.movingLines;
+    castMethodLabel = result.method;
+    castDetail = result.detail;
+    coinRecords = result.coinRecords;
+  }
 
   if (!lines) {
     lines = [];
@@ -122,6 +162,10 @@ function castLiuYao(options = {}) {
       lineValues.push(rec.value);
       if (rec.value === 9 || rec.value === 6) movingLines.push(i + 1);
     });
+  } else if (movingLinesSeed && movingLinesSeed.length) {
+    // 三數／時間起卦：動爻由起卦法直接決定
+    lineValues.push(...lines.map(l => (l ? 7 : 8)));
+    movingLines.push(...movingLinesSeed);
   } else {
     lines.forEach((l, i) => {
       lineValues.push(l ? 7 : 8);
@@ -207,7 +251,11 @@ function castLiuYao(options = {}) {
   }
 
   // ===== 11. 用神（多現篩選 → 伏神回退）=====
-  const scenarioCfg = resolveScenarioConfig(scenario, querentGender);
+  // v5.2 V52-2：代占對象可覆寫用神六親（代占父母→父母爻、代占子女→子孫爻…）
+  const scenarioCfg = (options.useGodRelative && RELATIVE_MEANING[options.useGodRelative])
+    ? { ...resolveScenarioConfig(scenario, querentGender), relative: options.useGodRelative }
+    : resolveScenarioConfig(scenario, querentGender);
+
   const { useGod: foundUseGod, candidates } = selectUseGod(yaoList, scenarioCfg.relative, {
     kongBranches: kong, monthBranch, dayBranch
   });
@@ -244,15 +292,39 @@ function castLiuYao(options = {}) {
 
   // ===== 14. 白話決策摘要 =====
   const summary = buildSummary({
-    hexagram, yaoList, changed, movingLines, useGod,
+    hexagram: { ...hexagram, ying: yingPos }, yaoList, changed, movingLines, useGod,
     strength: useGod?.strength || { level: '平', desc: '' },
     scenarioCfg, scenario, dayGanZhi, monthGanZhi, hourGanZhi,
     kong, shiYao, yingYao, keyInteractions, changeRelations
   });
 
+  // ===== 15. v5.1 洋蔥高階斷法（V51-1 ＋ V51-2）=====
+  const advanced = buildAdvancedAnalysis({
+    yaoList,
+    hexagram,
+    changedHexagram: changed,
+    lines,
+    changedLines: changed ? changed.lines : [],
+    movingLines,
+    useGod,
+    shiPosition: hexagram.shi,
+    dayBranch,
+    monthBranch,
+    dayStem,
+    yearBranch: pillars.yearBranch,
+    kongBranches: kong
+  });
+
+  // ===== 16. v5.3 免費六維全解 =====
+  const sixDimensions = buildSixDimensions({
+    yaoList, hexagram, changed, useGod, shiYao, advanced,
+    scenarioCfg, dayGanZhi, monthGanZhi
+  });
+
   return {
     engine: 'liuyao',
-    method: '銅錢六爻',
+    method: castMethodLabel,
+    castDetail,
     hexagram: {
       name: hexagram.name,
       palace: hexagram.palace,
@@ -299,6 +371,10 @@ function castLiuYao(options = {}) {
     keyInteractions,
     tripleHarmony: detectTripleHarmony(yaoList.map(l => l.branch)),
     summary,
+    // v5.1 新增欄位（洋蔥高階斷法）
+    advanced,
+    // v5.3 新增欄位（免費六維全解）
+    sixDimensions,
     lunar: {
       lunarFullText: `${lunarDay.getLunarMonth().getName()}${lunarDay.getName()}`,
       term: lunarDay.getSolarDay().getTerm().getName(),
@@ -323,7 +399,7 @@ function buildSummary(ctx) {
   // 1. 卦象定位
   paras.push({
     title: '卦象定位',
-    text: `本卦為「${hexagram.name}」，屬${hexagram.palace}宮${hexagram.element}，${hexagram.type}卦。世爻在${hexagram.shi}爻（代表你），應爻在${hexagram.ying}爻（代表對方或環境）。` +
+    text: `本卦為「${hexagram.name}」，屬${hexagram.palace}宮${hexagram.element}，${hexagram.type}卦。世爻在${hexagram.shi}爻（代表你），應爻在${hexagram.ying ?? yingYao?.position}爻（代表對方或環境）。` +
       (changed ? `動爻${movingLines.join('、')}爻，變為「${changed.name}」，代表事情下一步會往這個方向走。` : '六爻皆靜，代表局勢穩定但尚未明朗，主看世應與用神。')
   });
 
@@ -522,5 +598,12 @@ export {
   detectTripleHarmony,
   getFourPillars,
   getPalaceBaseHexagram,
-  resolveScenarioConfig
+  resolveScenarioConfig,
+  // v5.1–v5.3 新增匯出
+  castByThreeNumbers,
+  castByTime,
+  castByManualValues,
+  rollThreeNumbers,
+  buildAdvancedAnalysis,
+  buildSixDimensions
 };

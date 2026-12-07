@@ -1,9 +1,117 @@
 // build.mjs — esbuild 建構腳本
 import * as esbuild from 'esbuild';
-import { mkdirSync, existsSync, copyFileSync, readFileSync, writeFileSync } from 'fs';
+import { mkdirSync, existsSync, copyFileSync, readFileSync, writeFileSync, statSync } from 'fs';
 
 const isWatch = process.argv.includes('--watch');
 const isDev = process.argv.includes('--dev');
+
+/**
+ * v5.1 V51-0｜移除未使用外語語系與 i18next 的 esbuild plugin
+ *
+ * `iztro` 的 i18n 模組會「靜態載入全部 6 套語系」並掛上 `i18next`（46.9 KB），
+ * 但本專案僅使用預設的 `zh-CN`（`i18next` 預設 lng = 'zh-CN'），從未呼叫
+ * `setLanguage()`，其餘 `en-US / ja-JP / ko-KR / vi-VN` 為純死重（約 25 KB）。
+ *
+ * 本 plugin 讓 `dist/bundle.js` 嚴守手機紅線 `< 800 KB`：
+ *  1. 將四套未使用語系換成空模組（**保留 `zh-CN` 與 `zh-TW`** 繁體台灣備援）
+ *  2. 將 `i18next` 換成極簡 stub（保留 `init` / `changeLanguage` / `t` 介面）
+ *
+ * stub 的 `t()` 直接回傳 key 本身 —— 本專案所有中文文案均為硬編碼於
+ * `js/ziwei.js`、`js/card.js` 等自製模組，iztro 的 `t()` 僅用於內部英文 fallback，
+ * 不影響任何使用者可見文字。
+ */
+const iztroUnusedLocales = ['en-US', 'ja-JP', 'ko-KR', 'vi-VN'];
+const iztroKeptLocales = ['zh-CN', 'zh-TW'];
+
+const stripUnusedLocalesPlugin = {
+  name: 'strip-unused-iztro-locales',
+  setup(build) {
+    // 攔截 node_modules/iztro/lib/i18n/locales/<lang>/** 的載入
+    const localeFilter = /node_modules[\\/]iztro[\\/]lib[\\/]i18n[\\/]locales[\\/]([^\\/]+)[\\/]/;
+
+    build.onLoad({ filter: localeFilter }, (args) => {
+      const match = args.path.match(localeFilter);
+      const lang = match ? match[1] : '';
+
+      // 保留 zh-CN / zh-TW → 正常載入
+      if (iztroKeptLocales.includes(lang)) return null;
+
+      // 其餘語系 → 回傳空模組（default export 為空物件）
+      if (iztroUnusedLocales.includes(lang)) {
+        return {
+          contents: 'export default {};',
+          loader: 'js'
+        };
+      }
+
+      return null;
+    });
+
+    // 攔截 i18next 本體 → 極簡真實翻譯器（釋放約 47 KB）
+    //
+    // 重要：不可用「回傳 key 本身」的假 stub —— iztro 的 `astro` 會以
+    // `t('wuquMaj')` 取得主星名稱，假 stub 會讓「命宮主星」變成 `wuquMaj`，
+    // 直接毀損本專案的核心功能。此處改為直接載入 `zh-TW` 語系字典，
+    // 以巢狀 key 查找回傳真正的繁體中文（與原 i18next 行為一致）。
+    const i18nextFilter = /node_modules[\\/]i18next[\\/]/;
+    build.onLoad({ filter: i18nextFilter }, () => ({
+      contents: `// 極簡 i18next 替代實作（V51-0）
+// 直接以 zh-TW 語系字典做巢狀 key 查找，回傳真正的繁體中文。
+import zhTW from 'iztro/lib/i18n/locales/zh-TW/index.js';
+import zhCN from 'iztro/lib/i18n/locales/zh-CN/index.js';
+
+const resources = { 'zh-CN': zhCN, 'zh-TW': zhTW };
+let current = 'zh-TW';
+
+function lookup(dict, key) {
+  if (!dict) return undefined;
+  if (Object.prototype.hasOwnProperty.call(dict, key)) return dict[key];
+  // 巢狀 key（a.b.c）查找
+  const parts = String(key).split('.');
+  let node = dict;
+  for (const part of parts) {
+    if (node && typeof node === 'object' && part in node) {
+      node = node[part];
+    } else {
+      return undefined;
+    }
+  }
+  return node;
+}
+
+const instance = {
+  init(opts) {
+    if (opts && opts.lng && resources[opts.lng]) current = opts.lng;
+    return Promise.resolve();
+  },
+  changeLanguage(lng) {
+    if (lng && resources[lng]) current = lng;
+    return Promise.resolve();
+  },
+  t(key, opts) {
+    const dict = resources[current] || resources['zh-TW'];
+    const value = lookup(dict, key);
+    if (typeof value === 'string') {
+      if (!opts || !opts.count || opts.count === 1) return value;
+      return value.replace(/{{count}}/g, String(opts.count));
+    }
+    // 找不到 → 回傳 key 本身（與 i18next 預設 fallback 行為相同）
+    return typeof key === 'string' ? key : '';
+  },
+  get language() { return current; },
+  languages: ['zh-CN', 'zh-TW'],
+  on() { return instance; },
+  off() { return instance; },
+  use() { return instance; }
+};
+
+export default instance;
+`,
+      loader: 'js',
+      resolveDir: process.cwd()
+    }));
+  }
+};
 
 // 確保 dist 目錄存在
 if (!existsSync('dist')) {
@@ -58,6 +166,7 @@ const mainBuild = await esbuild.build({
   define: {
     'process.env.NODE_ENV': isDev ? '"development"' : '"production"'
   },
+  plugins: [stripUnusedLocalesPlugin],
   logLevel: 'info',
 });
 
@@ -72,6 +181,26 @@ const swBuild = await esbuild.build({
   logLevel: 'info',
 });
 
+// === v5.1 V51-0｜Bundle 體積紅線守門員（< 800 KB）===
+// 手機端首屏下載紅線：dist/bundle.js 必須嚴格小於 800 KB。
+// 超標即讓建置失敗，讓問題在建置階段爆掉，而非上線後才發現。
+const BUNDLE_SIZE_LIMIT_KB = 800;
+if (!isWatch && !isDev) {
+  const bundleBytes = statSync('dist/bundle.js').size;
+  const bundleKB = bundleBytes / 1024;
+  if (bundleKB >= BUNDLE_SIZE_LIMIT_KB) {
+    console.error('');
+    console.error(`❌ Bundle 體積紅線爆表：dist/bundle.js = ${bundleKB.toFixed(1)} KB（上限 ${BUNDLE_SIZE_LIMIT_KB} KB）`);
+    console.error('   請執行以下其中一項以瘦身：');
+    console.error('   1) 確認 build.mjs 的 stripUnusedLocalesPlugin 仍生效（移除 iztro 未用語系與 i18next）');
+    console.error('   2) 將低頻功能改為動態 import()（例：roughjs、modern-screenshot）');
+    console.error('   3) 精簡大型靜態資料表（例：js/sayings.js、js/line-texts.js）');
+    console.error('');
+    process.exit(1);
+  }
+  console.log(`✅ Bundle 體積守門通過：${bundleKB.toFixed(1)} KB < ${BUNDLE_SIZE_LIMIT_KB} KB`);
+}
+
 if (isWatch) {
   console.log('👀 Watch mode, watching for changes...');
   const ctx = await esbuild.context({
@@ -83,6 +212,7 @@ if (isWatch) {
     sourcemap: isDev,
     outdir: 'dist',
     target: ['es2020'],
+    plugins: [stripUnusedLocalesPlugin],
   });
   await ctx.watch();
 } else {

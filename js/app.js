@@ -393,6 +393,8 @@ async function generateEnergyShareCard() {
     bodyHtml,
     footerLabel: mingStar ? `玄機決策所 · ${mingStar}星專屬` : '玄機決策所 · 今日能量卡',
     filename: `今日能量卡_${Date.now()}.png`,
+    // v5.4：依命宮主星套用五行微光邊框與角飾
+    mingStar,
     onSuccess: () => track('card_download', { mode: 'energy_card', cardId: card.id })
   });
 }
@@ -1527,6 +1529,8 @@ async function doGenerateShareCard() {
     bodyHtml,
     footerLabel: '玄機決策所 · 梅花易數',
     filename,
+    // v5.4：自動讀取當前人物命宮主星，套用五行微光邊框
+    mingStar: getCurrentProfile()?.mingStar || getUserBirthData()?.mingStar || null,
     onSuccess: () => track('card_download', { hexagram: currentResult.hexagram.name, method: currentResult?.method })
   });
 }

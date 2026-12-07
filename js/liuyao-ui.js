@@ -4,7 +4,7 @@
  * 負責：銅錢互動起卦、進度指示、六爻列表、排盤結果渲染
  */
 
-import { castLiuYao, castCoin, rollCoins } from './liuyao.js';
+import { castLiuYao, castCoin, rollCoins, castByThreeNumbers, castByTime, castByManualValues, rollThreeNumbers } from './liuyao.js';
 import { buildLiuYaoPrompt } from './prompt.js';
 import { renderYaoSvg, renderHexagramSvg, getHexagramUnicode } from './hexagram-svg.js';
 import { icon } from './icons.js';
@@ -20,9 +20,20 @@ import {
   buildPreferredAiHtml,
   syncPreferredAiSection
 } from './ai-quick-link.js';
-import { addRecord, getCurrentProfile } from './storage.js';
+import { addRecord, getCurrentProfile, addReflection, getUserBirthData } from './storage.js';
 import * as Sound from './sound.js';
 import { animateCoinToss, animateYaoSequence, animateResultCard } from './animations.js';
+import {
+  SCENARIO_MATRIX,
+  CAST_TARGETS,
+  recommendScenario,
+  getScenario,
+  listItems,
+  getCastTarget,
+  resolveUseGod,
+  buildBeastReadings,
+  getDisclaimer
+} from './liuyao-scenarios.js';
 
 // ===== 狀態 =====
 const state = {
@@ -30,7 +41,20 @@ const state = {
   coinRecords: [],  // 每爻三枚銅錢紀錄
   tossing: false,
   autoRunning: false,  // 一鍵連搖六次進行中
-  lastResult: null    // 最近一次排盤結果（供改場景／問題時即時重算用）
+  lastResult: null,   // 最近一次排盤結果（供改場景／問題時即時重算用）
+  // v5.2 V52-1：4 合 1 起卦
+  castMethod: 'coin',        // 'coin' | 'threeNumbers' | 'time' | 'manual'
+  threeNumbers: null,        // [n1, n2, n3]
+  manualValues: null,        // 六爻真銅錢值
+  // v5.2 V52-2：場景矩陣
+  scenarioItemId: '',        // 細項 id
+  castTargetId: 'self',      // 代占對象
+  pendingRecommendation: null, // 問句智慧推薦（待套用）
+  // v5.3 V53-1：雙視圖與因果流篩選
+  chartView: 'traditional',  // 'traditional' | 'simple'
+  interactionFilter: 'all',  // 'all' | 'day' | 'dark' | 'moving' | 'changed' | 'hidden'
+  // v5.3：問題輸入防抖 timer handle（供 renderResult 取消，避免舊值覆蓋新值）
+  questionDebounceTimer: null
 };
 
 const POSITION_NAMES = ['初爻', '二爻', '三爻', '四爻', '五爻', '上爻'];
@@ -63,6 +87,10 @@ export function initLiuYaoMode() {
   // ===== 低摩擦：搖滿六爻後，改場景／時間／問題即時無感重算 =====
   bindLiuYaoLiveRecalc();
   updateGenderHintVisibility();
+
+  // ===== v5.2：4 合 1 起卦分頁 + 場景矩陣（細項／代占／智慧推薦）=====
+  bindCastMethodTabs();
+  bindScenarioMatrix();
 
   // 鍵盤：Toss = Space（僅在六爻面板且非輸入框時）
   document.addEventListener('keydown', (e) => {
@@ -149,12 +177,15 @@ function bindLiuYaoLiveRecalc() {
     let debounceTimer = null;
     questionEl.addEventListener('input', () => {
       clearTimeout(debounceTimer);
+      // 同步掛到 state，讓 renderResult / 匯出可主動取消（避免舊問題覆蓋新內容）
       debounceTimer = setTimeout(() => {
+        state.questionDebounceTimer = null;
         if (state.lines.length !== 6) return;
         if (!state.lastResult) return;
         const question = questionEl.value?.trim() || '';
         fillLiuYaoPromptPreview(state.lastResult, question);
       }, 250);
+      state.questionDebounceTimer = debounceTimer;
     });
   }
 
@@ -189,6 +220,379 @@ function updateGenderHintVisibility() {
   group.style.display = isLove ? '' : 'none';
 }
 
+// ==========================================================================
+// v5.2 V52-2：10 大主題矩陣 × 細項 × 代占對象 × 智慧推薦
+// ==========================================================================
+
+/**
+ * 依目前主題更新「細項」下拉選單與場景說明
+ */
+function refreshScenarioItems() {
+  const scenarioEl = document.getElementById('ly-scenario');
+  const itemEl = document.getElementById('ly-scenario-item');
+  const itemGroup = document.getElementById('ly-item-group');
+  const hintEl = document.getElementById('ly-scenario-hint');
+
+  const scenarioId = scenarioEl?.value || 'general';
+  const group = getScenario(scenarioId);
+  if (!group) return;
+
+  // 場景說明
+  if (hintEl) {
+    hintEl.textContent = group.hint;
+  }
+
+  if (!itemEl) return;
+
+  // 清空並重建細項
+  itemEl.innerHTML = '<option value="">整個主題一起問</option>';
+  const items = listItems(scenarioId);
+  items.forEach(item => {
+    const opt = document.createElement('option');
+    opt.value = item.id;
+    opt.textContent = item.label;
+    itemEl.appendChild(opt);
+  });
+
+  // 保留仍有效的選取值
+  const stillValid = items.some(i => i.id === state.scenarioItemId);
+  itemEl.value = stillValid ? state.scenarioItemId : '';
+  state.scenarioItemId = itemEl.value;
+
+  // 細項區塊僅在有細項時顯示
+  if (itemGroup) {
+    itemGroup.hidden = items.length === 0;
+  }
+}
+
+/**
+ * 依目前代占對象更新說明文字
+ */
+function refreshCastTargetHint() {
+  const hintEl = document.getElementById('ly-cast-target-hint');
+  const targetEl = document.getElementById('ly-cast-target');
+  const target = getCastTarget(targetEl?.value || state.castTargetId || 'self');
+  if (hintEl && target) {
+    hintEl.textContent = target.perspective;
+  }
+}
+
+/**
+ * v5.2：問句關鍵字智慧推薦（輸入問句時即時分析，一鍵套用）
+ */
+function refreshScenarioRecommendation() {
+  const questionEl = document.getElementById('ly-question');
+  const rowEl = document.getElementById('ly-recommend-row');
+  const textEl = document.getElementById('ly-recommend-text');
+  const applyBtn = document.getElementById('ly-recommend-apply');
+
+  const question = questionEl?.value?.trim() || '';
+  if (!question || !rowEl || !textEl) {
+    if (rowEl) rowEl.hidden = true;
+    state.pendingRecommendation = null;
+    return;
+  }
+
+  const rec = recommendScenario(question);
+  if (!rec) {
+    rowEl.hidden = true;
+    state.pendingRecommendation = null;
+    return;
+  }
+
+  state.pendingRecommendation = rec;
+  textEl.textContent = rec.reason;
+  rowEl.hidden = false;
+
+  if (applyBtn && !applyBtn.dataset.bound) {
+    applyBtn.dataset.bound = '1';
+    applyBtn.addEventListener('click', () => {
+      const pending = state.pendingRecommendation;
+      if (!pending) return;
+
+      const scenarioEl = document.getElementById('ly-scenario');
+      const itemEl = document.getElementById('ly-scenario-item');
+
+      if (scenarioEl) {
+        scenarioEl.value = pending.scenarioId;
+        scenarioEl.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      if (itemEl) {
+        itemEl.value = pending.itemId || '';
+        state.scenarioItemId = itemEl.value;
+        itemEl.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      toast(`已套用「${pending.groupLabel}・${pending.label}」`, 'success');
+    });
+  }
+}
+
+/**
+ * 綁定場景矩陣的互動（細項、代占對象、智慧推薦）
+ */
+function bindScenarioMatrix() {
+  const scenarioEl = document.getElementById('ly-scenario');
+  const itemEl = document.getElementById('ly-scenario-item');
+  const targetEl = document.getElementById('ly-cast-target');
+  const questionEl = document.getElementById('ly-question');
+
+  // 初次建立細項
+  refreshScenarioItems();
+  refreshCastTargetHint();
+
+  if (scenarioEl) {
+    scenarioEl.addEventListener('change', () => {
+      state.scenarioItemId = '';
+      refreshScenarioItems();
+    });
+  }
+
+  if (itemEl) {
+    itemEl.addEventListener('change', () => {
+      state.scenarioItemId = itemEl.value;
+    });
+  }
+
+  if (targetEl) {
+    targetEl.addEventListener('change', () => {
+      state.castTargetId = targetEl.value || 'self';
+      refreshCastTargetHint();
+    });
+  }
+
+  if (questionEl) {
+    let recTimer = null;
+    questionEl.addEventListener('input', () => {
+      clearTimeout(recTimer);
+      recTimer = setTimeout(() => refreshScenarioRecommendation(), 320);
+    });
+  }
+}
+
+// ==========================================================================
+// v5.2 V52-1：4 合 1 起卦（分頁切換 + 三數／時間／手動輸入）
+// ==========================================================================
+
+/**
+ * 切換起卦分頁
+ * @param {string} method 'coin' | 'threeNumbers' | 'time' | 'manual'
+ */
+function switchCastMethod(method) {
+  state.castMethod = method;
+
+  // 分頁按鈕狀態
+  document.querySelectorAll('.ly-cast-tab').forEach(tab => {
+    const isActive = tab.dataset.castMethod === method;
+    tab.classList.toggle('is-active', isActive);
+    tab.setAttribute('aria-selected', String(isActive));
+  });
+
+  // 分頁內容顯示（銅錢分頁無獨立 panel，故只處理其餘三個）
+  const panels = {
+    threeNumbers: 'ly-cast-panel-three',
+    time: 'ly-cast-panel-time',
+    manual: 'ly-cast-panel-manual'
+  };
+  Object.entries(panels).forEach(([key, id]) => {
+    const el = document.getElementById(id);
+    if (el) el.hidden = key !== method;
+  });
+
+  // 銅錢區：僅在銅錢分頁顯示
+  const coinsEl = document.getElementById('ly-coins');
+  const tossBtn = document.getElementById('ly-toss-btn');
+  const autoBtn = document.getElementById('ly-auto-btn');
+  const isCoin = method === 'coin';
+  if (coinsEl) coinsEl.style.display = isCoin ? '' : 'none';
+  if (tossBtn) tossBtn.style.display = isCoin ? '' : 'none';
+  if (autoBtn) autoBtn.style.display = isCoin ? '' : 'none';
+
+  // 進度指示：非銅錢分頁不顯示（因為不逐爻搖）
+  const progressEl = document.querySelector('.ly-progress');
+  if (progressEl) progressEl.style.display = isCoin ? '' : 'none';
+
+  // v5.1 V52-1：切至「時間起卦」分頁時，確保四個欄位已有預設當下時間（零阻礙一鍵起卦）
+  if (method === 'time') {
+    const timePanel = document.getElementById('ly-cast-panel-time');
+    const hasAll = ['ly-t-year', 'ly-t-month', 'ly-t-day', 'ly-t-hour']
+      .every(id => document.getElementById(id)?.value);
+    if (!hasAll) {
+      fillCurrentTime(true);
+    }
+  }
+}
+
+/**
+ * 建立手動真銅錢輸入列（6 爻）
+ */
+function buildManualCoinRows() {
+  const container = document.getElementById('ly-manual-rows');
+  if (!container) return;
+  if (container.dataset.built === '1') return;
+  container.dataset.built = '1';
+
+  const POSITION_NAMES_LOCAL = ['初爻', '二爻', '三爻', '四爻', '五爻', '上爻'];
+  container.innerHTML = POSITION_NAMES_LOCAL.map((name, i) => `
+    <div class="ly-manual-row">
+      <span class="ly-manual-pos">${name}</span>
+      <div class="ly-manual-options" role="radiogroup" aria-label="${name}的銅錢結果">
+        ${[
+          { v: 6, label: '老陰 ×', cls: 'yin-moving' },
+          { v: 7, label: '少陽 —', cls: 'yang-static' },
+          { v: 8, label: '少陰 --', cls: 'yin-static' },
+          { v: 9, label: '老陽 ○', cls: 'yang-moving' }
+        ].map(o => `
+          <label class="ly-manual-opt ${o.cls}">
+            <input type="radio" name="ly-manual-${i + 1}" value="${o.v}" ${o.v === 8 ? 'checked' : ''}>
+            <span>${o.label}</span>
+          </label>
+        `).join('')}
+      </div>
+    </div>
+  `).join('');
+}
+
+/**
+ * 讀取手動真銅錢輸入值
+ * @returns {number[]|null}
+ */
+function readManualValues() {
+  const values = [];
+  for (let i = 1; i <= 6; i += 1) {
+    const checked = document.querySelector(`input[name="ly-manual-${i}"]:checked`);
+    if (!checked) return null;
+    values.push(parseInt(checked.value, 10));
+  }
+  return values;
+}
+
+/**
+ * 依起卦法直接產出卦象（三數／時間／手動），並渲染結果
+ * @param {string} method
+ */
+function castBySelectedMethod(method) {
+  const resultArea = document.getElementById('ly-result-area');
+  if (!resultArea) return;
+
+  const time = getCastTime();
+  if (!time) {
+    toast('請先確認起卦時間', 'warn');
+    return;
+  }
+
+  if (method === 'threeNumbers') {
+    const n1 = parseInt(document.getElementById('ly-n1')?.value, 10);
+    const n2 = parseInt(document.getElementById('ly-n2')?.value, 10);
+    const n3 = parseInt(document.getElementById('ly-n3')?.value, 10);
+    if (![n1, n2, n3].every(n => Number.isInteger(n) && n >= 1 && n <= 999)) {
+      toast('請輸入 1–999 之間的三個數字', 'warn');
+      return;
+    }
+    state.threeNumbers = [n1, n2, n3];
+    state.lines = [];
+    state.coinRecords = [];
+    state.lastResult = null;
+    renderResult({ record: true });
+    return;
+  }
+
+  if (method === 'time') {
+    const year = parseInt(document.getElementById('ly-t-year')?.value, 10);
+    const month = parseInt(document.getElementById('ly-t-month')?.value, 10);
+    const day = parseInt(document.getElementById('ly-t-day')?.value, 10);
+    const hour = parseInt(document.getElementById('ly-t-hour')?.value, 10);
+    if (![year, month, day, hour].every(n => Number.isInteger(n))) {
+      toast('請完整填入年、月、日、時', 'warn');
+      return;
+    }
+    if (month < 1 || month > 12 || day < 1 || day > 31 || hour < 0 || hour > 23) {
+      toast('時間超出合理範圍，請檢查', 'warn');
+      return;
+    }
+    state.castTime = { year, month, day, hour };
+    state.lines = [];
+    state.coinRecords = [];
+    state.lastResult = null;
+    renderResult({ record: true });
+    return;
+  }
+
+  if (method === 'manual') {
+    const values = readManualValues();
+    if (!values) {
+      toast('請為六爻都選擇銅錢結果', 'warn');
+      return;
+    }
+    state.manualValues = values;
+    state.lines = [];
+    state.coinRecords = [];
+    state.lastResult = null;
+    renderResult({ record: true });
+  }
+}
+
+/**
+ * 綁定 4 合 1 起卦的互動
+ */
+function bindCastMethodTabs() {
+  buildManualCoinRows();
+
+  document.querySelectorAll('.ly-cast-tab').forEach(tab => {
+    tab.addEventListener('click', () => switchCastMethod(tab.dataset.castMethod));
+  });
+
+  // 三數起卦：隨機取數
+  const randomBtn = document.getElementById('ly-three-random');
+  if (randomBtn) {
+    randomBtn.addEventListener('click', () => {
+      const [a, b, c] = rollThreeNumbers();
+      const set = (id, v) => {
+        const el = document.getElementById(id);
+        if (el) el.value = v;
+      };
+      set('ly-n1', a);
+      set('ly-n2', b);
+      set('ly-n3', c);
+      toast(`隨機取數：${a}、${b}、${c}`, 'info');
+    });
+  }
+
+  // 三數起卦：起卦
+  const threeBtn = document.getElementById('ly-three-cast');
+  if (threeBtn) {
+    threeBtn.addEventListener('click', () => castBySelectedMethod('threeNumbers'));
+  }
+
+  // 時間起卦：填入現在時間
+  const nowBtn = document.getElementById('ly-time-now');
+  if (nowBtn) {
+    nowBtn.addEventListener('click', () => {
+      const now = new Date();
+      const set = (id, v) => {
+        const el = document.getElementById(id);
+        if (el) el.value = v;
+      };
+      set('ly-t-year', now.getFullYear());
+      set('ly-t-month', now.getMonth() + 1);
+      set('ly-t-day', now.getDate());
+      set('ly-t-hour', now.getHours());
+      toast('已填入現在時間', 'success');
+    });
+  }
+
+  // 時間起卦：起卦
+  const timeBtn = document.getElementById('ly-time-cast');
+  if (timeBtn) {
+    timeBtn.addEventListener('click', () => castBySelectedMethod('time'));
+  }
+
+  // 手動真銅錢：起卦
+  const manualBtn = document.getElementById('ly-manual-cast');
+  if (manualBtn) {
+    manualBtn.addEventListener('click', () => castBySelectedMethod('manual'));
+  }
+}
+
 /**
  * 填入目前時間
  * @param {boolean} [force=false] true=強制覆寫既有值；false=僅在欄位為空時填入
@@ -203,6 +607,15 @@ function fillCurrentTime(force = false) {
   set('ly-month', now.getMonth() + 1);
   set('ly-day', now.getDate());
   set('ly-hour', now.getHours());
+
+  // v5.1 V52-1：同步預填「時間起卦」分頁的 #ly-t-* 欄位
+  // 原本僅填銅錢流程用的 #ly-year/month/day/hour，切至時間起卦分頁時
+  // 年月日時欄位全空，使用者直接點「起卦」會被擋下（零阻礙原則失效）。
+  set('ly-t-year', now.getFullYear());
+  set('ly-t-month', now.getMonth() + 1);
+  set('ly-t-day', now.getDate());
+  set('ly-t-hour', now.getHours());
+
   updateLiuYaoTimeSummary();
 }
 
@@ -486,6 +899,327 @@ function renderLines() {
 }
 
 /**
+ * v5.3 V53-2：取得求卦者的紫微命盤摘要（供雙引擎合參）
+ *
+ * 僅在「使用者已設定生日」時回傳；未設定則回傳 null（Prompt 不含紫微段落）。
+ * @returns {{ mingStar: string, shenStar: string, fiveElementsClass: string }|null}
+ */
+function getZiweiCrossRef() {
+  try {
+    const birth = getUserBirthData();
+    if (!birth || !birth.mingStar) return null;
+
+    const profile = getCurrentProfile();
+    return {
+      mingStar: birth.mingStar,
+      shenStar: birth.shenStar || profile?.shenStar || '',
+      fiveElementsClass: birth.fiveElementsClass || profile?.fiveElementsClass || ''
+    };
+  } catch (e) {
+    console.warn('[liuyao-ui] 讀取紫微命盤資料失敗：', e);
+    return null;
+  }
+}
+
+/**
+ * v5.3 V53-1：快速應驗覆盤（寫入 storage.addReflection）
+ * @param {object} result 排盤結果
+ */
+function handleLiuYaoReflect(result) {
+  const question = document.getElementById('ly-question')?.value?.trim() || '';
+  const pattern = result.advanced?.patternLabel || '無特殊格局';
+  const useGod = result.useGod;
+  const useGodText = useGod
+    ? `${useGod.relative}（${useGod.stem}${useGod.branch}・${useGod.strength?.level || '平'}）`
+    : '六爻皆靜';
+
+  const text = question
+    ? `${question}｜${result.hexagram.name}${result.changedHexagram ? ` 變 ${result.changedHexagram.name}` : ''}｜用神 ${useGodText}｜格局 ${pattern}`
+    : `${result.hexagram.name}${result.changedHexagram ? ` 變 ${result.changedHexagram.name}` : ''}｜用神 ${useGodText}｜格局 ${pattern}`;
+
+  try {
+    addReflection(result.recordId || `ly-${Date.now()}`, text, '待觀察');
+    toast('已加入應驗覆盤清單，到期後回來對照結果', 'success', 3200);
+  } catch (e) {
+    console.warn('[liuyao-ui] 寫入應驗覆盤失敗：', e);
+    toast('覆盤記錄寫入失敗，請稍後再試', 'error');
+  }
+}
+
+/**
+ * v5.3 V53-1｜依目前視圖模式產生「傳統全盤」或「白話簡盤」內容
+ * @param {object} result
+ * @returns {string} HTML 字串
+ */
+function buildChartView(result) {
+  if (state.chartView === 'simple') {
+    return buildSimpleChartView(result);
+  }
+  return buildTraditionalChartView(result);
+}
+
+/**
+ * v5.3：白話簡盤（主角爻 + 六獸垂象，零術語）
+ * @param {object} result
+ * @returns {string}
+ */
+function buildSimpleChartView(result) {
+  const yi = result.yaoList || [];
+  const useGod = result.useGod;
+  const readings = buildBeastReadings(yi, useGod);
+  const shiYao = result.shiYao;
+
+  // 主角爻 = 用神（無則取世爻）
+  const hero = useGod || shiYao;
+  const heroReading = readings.find(r => r.position === hero?.position);
+
+  const heroBlock = hero ? `
+    <div class="ly-simple-hero">
+      <div class="ly-simple-hero-label">主角爻 · 第 ${hero.position} 爻</div>
+      <div class="ly-simple-hero-main">
+        ${hero.stem}${hero.branch}
+        <span class="ly-simple-hero-rel">${hero.relative}</span>
+        <span class="ly-simple-hero-beast">${hero.beast}</span>
+        <span class="ly-simple-hero-strength strength-${hero.strength?.level || '平'}">${hero.strength?.level || '平'}</span>
+      </div>
+      ${heroReading ? `<div class="ly-simple-hero-plain">${heroReading.plain}</div>` : ''}
+      ${hero.states?.length ? `<div class="ly-simple-hero-states">狀態：${hero.states.join('、')}</div>` : ''}
+    </div>
+  ` : '<div class="placeholder">本卦無用神與世爻，請展開傳統全盤查看。</div>';
+
+  // 六獸垂象清單（僅列有實質判讀者）
+  const readingRows = readings.map(r => `
+    <div class="ly-simple-reading ${r.isUseGod ? 'is-usegod' : ''}">
+      <span class="ly-simple-reading-pos">${r.position}爻</span>
+      <span class="ly-simple-reading-tag">${r.beast}・${r.relative}</span>
+      <span class="ly-simple-reading-text">${r.plain}</span>
+      ${r.isUseGod ? '<span class="ly-mark moving">用神</span>' : ''}
+    </div>
+  `).join('');
+
+  return `
+    <div class="ly-simple-view">
+      ${heroBlock}
+      <div class="ly-simple-readings">
+        <div class="ly-simple-section-title">六獸垂象（${readings.length} 組）</div>
+        ${readingRows || '<div class="placeholder">無可解讀之爻象。</div>'}
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * v5.3：傳統全盤（納甲六親六獸 + 十二長生 + 神煞 + 卦身世身 + 周易卦爻辭）
+ * @param {object} result
+ * @returns {string}
+ */
+function buildTraditionalChartView(result) {
+  const advanced = result.advanced || {};
+  const stages = advanced.twelveStages || {};
+  const shenShaLines = advanced.shenShaLines || {};
+  const guaShen = advanced.guaShen || {};
+  const classics = advanced.classics || {};
+
+  // 十二長生（每爻）
+  const stageRows = (stages.lines || []).map(l => `
+    <div class="ly-stage-row ${l.isUseGod ? 'is-usegod' : ''}">
+      <span class="ly-stage-pos">${l.position}爻</span>
+      <span class="ly-stage-branch">${l.branch}</span>
+      <span class="ly-stage-value">${l.stageInElement || '—'}</span>
+      <span class="ly-stage-stem">${l.stageByStem || '—'}</span>
+    </div>
+  `).join('');
+
+  // 神煞總覽
+  const shenShaRows = (shenShaLines.hits || []).map(h => `
+    <div class="ly-shensha-row ${h.isUseGod ? 'is-usegod' : ''}">
+      <span class="ly-shensha-name">${h.name}</span>
+      <span class="ly-shensha-branch">${h.branch.join('／')}</span>
+      <span class="ly-shensha-pos">第 ${h.positions.join('、')} 爻</span>
+      ${h.isUseGod ? '<span class="ly-mark moving">用神</span>' : ''}
+    </div>
+  `).join('');
+
+  // 周易卦辭與爻辭
+  const classicBlock = classics.hexagramText ? `
+    <div class="ly-classic-block">
+      <div class="ly-classic-title">《${classics.hexagramText.fullName}》卦爻辭</div>
+      ${(classics.movingTexts || []).map(m => `
+        <div class="ly-classic-line">
+          <span class="ly-classic-pos">第${m.position}爻</span>
+          <span class="ly-classic-text">${m.text}</span>
+        </div>
+      `).join('')}
+      ${classics.shiText ? `
+        <div class="ly-classic-line is-shi">
+          <span class="ly-classic-pos">世爻</span>
+          <span class="ly-classic-text">${classics.shiText}</span>
+        </div>
+      ` : ''}
+    </div>
+  ` : '';
+
+  return `
+    <div class="ly-traditional-view">
+      <div class="ly-pro-sub">
+        <div class="ly-pro-sub-title">十二長生</div>
+        <div class="ly-stage-list">${stageRows || '<div class="placeholder">無長生資料。</div>'}</div>
+      </div>
+      <div class="ly-pro-sub">
+        <div class="ly-pro-sub-title">十神煞總覽</div>
+        <div class="ly-shensha-list">${shenShaRows || '<div class="placeholder">本卦無明顯神煞臨爻。</div>'}</div>
+      </div>
+      <div class="ly-pro-sub">
+        <div class="ly-pro-sub-title">卦身・世身</div>
+        <div class="ly-detail-row"><span class="label">月卦身</span><span class="value">${guaShen.guaShen || '—'}</span></div>
+        <div class="ly-detail-row"><span class="label">世身</span><span class="value">${guaShen.shiShen || '—'}</span></div>
+        ${guaShen.plainText ? `<div class="ly-pro-sub-note">${guaShen.plainText}</div>` : ''}
+      </div>
+      ${classicBlock}
+    </div>
+  `;
+}
+
+/**
+ * v5.3 V53-1：五層因果流步驟過濾（全部／日辰／暗動／動爻／變爻／伏神）
+ * @param {object} result
+ * @returns {string}
+ */
+function buildInteractionFilter(result) {
+  const filters = [
+    { key: 'all', label: '全部' },
+    { key: '日辰', label: '日辰' },
+    { key: '暗動', label: '暗動' },
+    { key: '動爻', label: '動爻' },
+    { key: '變爻', label: '變爻' },
+    { key: '伏神', label: '伏神' }
+  ];
+
+  const chips = filters.map(f => `
+    <button type="button" class="ly-filter-chip ${state.interactionFilter === f.key ? 'is-active' : ''}"
+            data-interaction-filter="${f.key}" aria-pressed="${state.interactionFilter === f.key}">${f.label}</button>
+  `).join('');
+
+  const all = result.interactions || [];
+  const filtered = state.interactionFilter === 'all'
+    ? all
+    : all.filter(i => i.layer === state.interactionFilter);
+
+  const rows = filtered.length
+    ? filtered.map(i => `
+      <div class="ly-interaction effect-${i.effect}">
+        <span class="ly-interaction-step">${i.step}.</span>
+        <span class="ly-interaction-layer">${i.layer}</span>
+        <span class="ly-interaction-text">${i.plainText}</span>
+      </div>
+    `).join('')
+    : '<div class="placeholder">此層無因果鏈，請切換其他層次查看。</div>';
+
+  return `
+    <div class="ly-causal-flow">
+      <div class="ly-causal-flow-title">五層因果流（日辰 → 暗動 → 動爻 → 變爻 → 伏神）</div>
+      <div class="ly-filter-row" role="group" aria-label="因果流層次篩選">${chips}</div>
+      <div class="ly-causal-flow-list">${rows}</div>
+    </div>
+  `;
+}
+
+/**
+ * v5.3 V53-1：免費六維全解
+ * @param {object} result
+ * @returns {string}
+ */
+function buildSixDimensionBlock(result) {
+  const six = result.sixDimensions;
+  if (!six || !six.dimensions) {
+    return '';
+  }
+
+  const labels = ['結果走向', '局勢強弱', '關鍵卡點', '破局轉機', '應期時窗', '具體行動'];
+
+  const blocks = six.dimensions.map((d, i) => `
+    <div class="ly-dim-card tone-${d.tone || 'neutral'}">
+      <div class="ly-dim-header">
+        <span class="ly-dim-index">${i + 1}</span>
+        <span class="ly-dim-label">${labels[i]}</span>
+        ${d.headline ? `<span class="ly-dim-headline">${d.headline}</span>` : ''}
+      </div>
+      <div class="ly-dim-body">${d.summary}</div>
+    </div>
+  `).join('');
+
+  return `
+    <div class="ly-six-dim">
+      <div class="ly-six-dim-title">六維全解（免費）</div>
+      <div class="ly-six-dim-grid">${blocks}</div>
+    </div>
+  `;
+}
+
+/**
+ * v5.3 V53-1：格局徽章列
+ * @param {object} result
+ * @returns {string}
+ */
+function buildPatternBadges(result) {
+  const advanced = result.advanced || {};
+  const patterns = advanced.patterns || [];
+  if (!patterns.length) return '';
+
+  const badges = patterns.map(p => `
+    <span class="ly-pattern-badge">${p}</span>
+  `).join('');
+
+  return `
+    <div class="ly-pattern-badges" aria-label="本卦格局">
+      ${badges}
+    </div>
+  `;
+}
+
+/**
+ * v5.3 V53-1：應期時窗卡
+ * @param {object} result
+ * @returns {string}
+ */
+function buildYingQiCard(result) {
+  const yingQi = result.advanced?.yingQi;
+  if (!yingQi) return '';
+
+  const windows = (yingQi.windows || []).map(w => `
+    <div class="ly-yingqi-window">
+      <span class="ly-yingqi-type">${w.type}</span>
+      <span class="ly-yingqi-branch">${w.branch || '—'}</span>
+      <span class="ly-yingqi-note">${w.note}</span>
+    </div>
+  `).join('');
+
+  return `
+    <div class="ly-yingqi">
+      <div class="ly-yingqi-title">應期推算 · ${yingQi.pattern}</div>
+      <div class="ly-yingqi-plain">${yingQi.plainText}</div>
+      <div class="ly-yingqi-windows">${windows}</div>
+    </div>
+  `;
+}
+
+/**
+ * v5.2 V52-2：合規免責條（僅健康／官司場景）
+ * @param {string} scenario
+ * @returns {string}
+ */
+function buildDisclaimerBlock(scenario) {
+  const text = getDisclaimer(scenario);
+  if (!text) return '';
+  return `
+    <div class="ly-disclaimer" role="note">
+      <span class="ly-disclaimer-icon" aria-hidden="true">⚠</span>
+      <span class="ly-disclaimer-text">${text}</span>
+    </div>
+  `;
+}
+
+/**
  * 渲染排盤結果
  * @param {object} [options]
  * @param {boolean} [options.silent=false] true=靜默更新（不重播落印音效與振動）
@@ -509,17 +1243,30 @@ function renderResult(options = {}) {
   const genderRaw = document.getElementById('ly-gender')?.value || '';
   const querentGender = genderRaw === 'female' ? 'female' : (genderRaw === 'male' ? 'male' : null);
 
+  // v5.2 V52-2：代占對象決定用神六親（自占沿用主題用神；代他人依對象六親）
+  const castTargetId = document.getElementById('ly-cast-target')?.value || state.castTargetId || 'self';
+  const castTarget = getCastTarget(castTargetId);
+  const useGodOverride = castTarget && castTarget.id !== 'self' ? castTarget.relative : null;
+
+  // v5.2 V52-1：4 合 1 起卦（銅錢／三數／時間／手動）
+  const castMethod = state.castMethod;
+  const castTime = state.castTime || time;
+
   let result;
   try {
     result = castLiuYao({
-      year: time.year,
-      month: time.month,
-      day: time.day,
-      hour: time.hour,
+      year: castTime.year,
+      month: castTime.month,
+      day: castTime.day,
+      hour: castTime.hour,
       scenario,
       querentGender,
-      lines: state.lines,
-      coinsPerLine: state.coinRecords
+      useGodRelative: useGodOverride,
+      castMethod,
+      threeNumbers: castMethod === 'threeNumbers' ? state.threeNumbers : null,
+      manualValues: castMethod === 'manual' ? state.manualValues : null,
+      lines: castMethod === 'coin' ? state.lines : undefined,
+      coinsPerLine: castMethod === 'coin' ? state.coinRecords : undefined
     });
   } catch (e) {
     console.error('六爻排盤失敗:', e);
@@ -593,7 +1340,7 @@ function renderResult(options = {}) {
     `).join('')
     : '';
 
-  // v5.0：五層因果流
+  // v5.3：五層因果流（可依層次過濾）
   const interactionRows = (result.interactions || []).length
     ? result.interactions.map(i => `
       <div class="ly-interaction effect-${i.effect}">
@@ -603,6 +1350,31 @@ function renderResult(options = {}) {
       </div>
     `).join('')
     : '<div class="placeholder">本卦無明顯生剋鏈，局勢偏向靜態。</div>';
+
+  // v5.3：因果流（含層次過濾晶片）
+  const interactionBlock = buildInteractionFilter(result);
+
+  // v5.3：格局徽章列
+  const patternBadges = buildPatternBadges(result);
+
+  // v5.3：應期時窗卡
+  const yingQiCard = buildYingQiCard(result);
+
+  // v5.3：六維全解
+  const sixDimensionBlock = buildSixDimensionBlock(result);
+
+  // v5.2：合規免責條
+  const disclaimerBlock = buildDisclaimerBlock(scenario);
+
+  // v5.3：雙視圖切換（白話簡盤／傳統全盤）
+  const viewSwitcher = `
+    <div class="ly-view-switch" role="group" aria-label="卦盤視圖切換">
+      <button type="button" class="ly-view-btn ${state.chartView === 'simple' ? 'is-active' : ''}"
+              data-chart-view="simple" aria-pressed="${state.chartView === 'simple'}">白話簡盤</button>
+      <button type="button" class="ly-view-btn ${state.chartView === 'traditional' ? 'is-active' : ''}"
+              data-chart-view="traditional" aria-pressed="${state.chartView === 'traditional'}">傳統全盤</button>
+    </div>
+  `;
 
   // 變卦資訊
   const changedBlock = result.changedHexagram ? `
@@ -683,15 +1455,23 @@ function renderResult(options = {}) {
       <div class="hexagram-name">${h.name}</div>
       <div class="hexagram-meta">${h.palace}宮${h.element} · ${h.type}卦 · 世${h.shi}應${h.ying}</div>
 
+      ${patternBadges}
+      ${disclaimerBlock}
+
       ${useGodHTML}
 
       <div class="ly-summary">
         ${summaryHTML}
       </div>
 
+      ${yingQiCard}
+      ${sixDimensionBlock}
+
       <details class="ly-pro-details">
         <summary>展開專業納甲卦盤（六親・六獸・世應・伏神・變爻・旬空）</summary>
         <div class="ly-pro-details-content">
+          ${viewSwitcher}
+
           <div class="ly-table ly-table-v5">
             <div class="ly-table-header">
               <span class="ly-row-yao">卦象</span>
@@ -707,10 +1487,9 @@ function renderResult(options = {}) {
             ${yaoRows}
           </div>
 
-          <div class="ly-causal-flow">
-            <div class="ly-causal-flow-title">五層因果流（日辰 → 暗動 → 動爻 → 變爻 → 伏神）</div>
-            <div class="ly-causal-flow-list">${interactionRows}</div>
-          </div>
+          ${buildChartView(result)}
+
+          ${interactionBlock}
 
           <div class="hexagram-detail" style="margin-top:16px">
             <div class="detail-row">
@@ -738,6 +1517,7 @@ function renderResult(options = {}) {
 
       <div class="ly-actions-row">
         <button type="button" class="btn-secondary" id="ly-share-btn">產生圖卡</button>
+        <button type="button" class="btn-secondary" id="ly-reflect-btn">加入覆盤</button>
         <button type="button" class="btn-secondary" id="ly-again-btn">重新起卦</button>
       </div>
 
@@ -778,6 +1558,26 @@ function renderResult(options = {}) {
   const shareBtn = document.getElementById('ly-share-btn');
   if (shareBtn) shareBtn.addEventListener('click', () => handleLiuYaoShare(result));
 
+  // v5.3 V53-1：快速應驗覆盤（寫入 storage.addReflection）
+  const reflectBtn = document.getElementById('ly-reflect-btn');
+  if (reflectBtn) reflectBtn.addEventListener('click', () => handleLiuYaoReflect(result));
+
+  // v5.3 V53-1：雙視圖切換（白話簡盤／傳統全盤）
+  resultArea.querySelectorAll('[data-chart-view]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.chartView = btn.dataset.chartView;
+      renderResult({ silent: true, record: false });
+    });
+  });
+
+  // v5.3 V53-1：因果流層次過濾
+  resultArea.querySelectorAll('[data-interaction-filter]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.interactionFilter = btn.dataset.interactionFilter;
+      renderResult({ silent: true, record: false });
+    });
+  });
+
   // 六爻匯出／直開 AI 一律「即時讀取」#ly-question 最新值，
   // 不可使用 renderResult 當下的 question 閉包（使用者改完問題後會讀到舊值）
   const getLiveQuestion = () => document.getElementById('ly-question')?.value?.trim() || '';
@@ -794,7 +1594,15 @@ function renderResult(options = {}) {
   syncLiuYaoPreferredAi(document.querySelector('[data-target="liuyao"]'), result, getLiveQuestion);
 
   // 填入 Prompt 預覽內容（T6）
-  fillLiuYaoPromptPreview(result, question);
+  // 關鍵 1：同步取消「問題輸入防抖」timer，避免舊問題的非同步回寫覆蓋本次新內容。
+  // 關鍵 2：一律以「即時讀取」的 #ly-question 值寫入預覽，
+  //          不可使用 renderResult 當下的 question 閉包（使用者改完問題後會讀到舊值），
+  //          否則「匯出／直開 AI」與「預覽框」內容會不一致。
+  if (state.questionDebounceTimer) {
+    clearTimeout(state.questionDebounceTimer);
+    state.questionDebounceTimer = null;
+  }
+  fillLiuYaoPromptPreview(result, getLiveQuestion());
 
   // 快取最近一次排盤結果（供改場景／問題時即時重算）
   state.lastResult = result;
@@ -837,7 +1645,8 @@ function fillLiuYaoPromptPreview(result, question) {
     const prompt = buildLiuYaoPrompt({
       result,
       scenario: result.scenario,
-      question: question || ''
+      question: question || '',
+      ziweiResult: getZiweiCrossRef()
     });
     ta.value = prompt || '（完整卦盤產生失敗，請按匯出按鈕重試）';
   } catch (e) {
@@ -850,10 +1659,22 @@ function fillLiuYaoPromptPreview(result, question) {
  * 匯出六爻完整卦盤
  */
 async function handleLiuYaoAiPrompt(result, question) {
+  // 取消待處理的問題防抖，避免其後把舊問題寫回預覽框
+  if (state.questionDebounceTimer) {
+    clearTimeout(state.questionDebounceTimer);
+    state.questionDebounceTimer = null;
+  }
+
+  // 同步刷新預覽框：匯出當下即時讀取 #ly-question，
+  // 確保「預覽框內容」與「實際複製出去的內容」永遠一致
+  // （使用者可能改完問題直接按匯出，未觸發 input 事件）
+  fillLiuYaoPromptPreview(result, question);
+
   const text = buildLiuYaoPrompt({
     result,
     scenario: result.scenario,
-    question: question || ''
+    question: question || '',
+    ziweiResult: getZiweiCrossRef()
   });
 
   if (!text) {
@@ -930,10 +1751,20 @@ async function handleLiuYaoAiQuickLink(result, question, target) {
     return;
   }
 
+  // 取消待處理的問題防抖，避免其後把舊問題寫回預覽框
+  if (state.questionDebounceTimer) {
+    clearTimeout(state.questionDebounceTimer);
+    state.questionDebounceTimer = null;
+  }
+
+  // 同步刷新預覽框，確保與實際開啟 AI 的內容一致
+  fillLiuYaoPromptPreview(result, question);
+
   const text = buildLiuYaoPrompt({
     result,
     scenario: result.scenario,
-    question: question || ''
+    question: question || '',
+    ziweiResult: getZiweiCrossRef()
   });
 
   if (!text) {
@@ -1077,7 +1908,9 @@ async function doLiuYaoShare(result) {
     eyebrow: '文王六爻卦 · 銅錢起卦',
     bodyHtml,
     footerLabel: '玄機決策所 · 文王六爻卦',
-    filename: `${h.name}六爻_限動_${Date.now()}.png`
+    filename: `${h.name}六爻_限動_${Date.now()}.png`,
+    // v5.4：自動讀取當前人物命宮主星，套用五行微光邊框與角飾
+    mingStar: getCurrentProfile()?.mingStar || getUserBirthData()?.mingStar || null
   });
 }
 

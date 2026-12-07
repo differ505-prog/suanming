@@ -1,0 +1,524 @@
+/**
+ * v5.2 六爻實戰主題矩陣（V52-2）
+ *
+ * 目的：免除手機端「40 選單焦慮」，把散亂的問事場景收斂成
+ *  「10 大主題 → 36 細項」的兩層選擇，並提供：
+ *  - 代占對象切換（自占／父母／子女／兄弟／朋友）
+ *  - 問句關鍵字「智慧推薦」（一鍵套用最合適的場景）
+ *  - 六獸 × 六親 30 組白話垂象庫（垂象 = 事象的具體徵兆）
+ *
+ * 相容性保證：`#ly-scenario` 的既有 6 個舊值
+ * （career / love / consumption / health / study / general）
+ * 全部映射到本模組的對應場景，既有流程零退化。
+ */
+
+import { toTraditionalList } from './zh-hant.js';
+
+// ==========================================================================
+// 1. 10 大主題 × 36 細項
+// ==========================================================================
+
+/**
+ * 10 大實戰主題矩陣
+ * 每個主題含：id（舊值相容）、group、label、icon、relative（用神六親）、
+ *            items（細項）、disclaimer（合規免責，僅健康／官司需要）
+ */
+export const SCENARIO_MATRIX = [
+  {
+    id: 'career',
+    group: '事業職場',
+    label: '事業職場',
+    icon: 'briefcase',
+    relative: '官鬼',
+    hint: '工作職涯、升遷任職、轉職創業、老闆同事、考取證照',
+    items: [
+      { id: 'career_promotion', label: '升遷／調職', keywords: ['升遷', '升官', '調職', '轉職', '升'] },
+      { id: 'career_interview', label: '面試／求職', keywords: ['面試', '求職', '應徵', '找工作', '履歷'] },
+      { id: 'career_boss', label: '與上司相處', keywords: ['老闆', '主管', '上司', '領導', '頂頭'] },
+      { id: 'career_startup', label: '創業／經營', keywords: ['創業', '開店', '經營', '自己當'] },
+      { id: 'career_contract', label: '合約／Offer', keywords: ['合約', '契約', 'offer', '錄取', '聘書'] }
+    ]  },
+  {
+    id: 'love',
+    group: '感情婚姻',
+    label: '感情婚姻',
+    icon: 'heart',
+    relative: '妻財',
+    hint: '戀愛交往、求婚結婚、對方心意、第三者、復合',
+    items: [
+      { id: 'love_new', label: '新戀／曖昧', keywords: ['暗戀', '單戀', '曖昧', '喜歡', '追求'] },
+      { id: 'love_existing', label: '交往中', keywords: ['交往', '男朋友', '女朋友', '另一半', '男友', '女友'] },
+      { id: 'love_marry', label: '求婚／結婚', keywords: ['求婚', '結婚', '嫁', '娶', '婚禮', '訂婚'] },
+      { id: 'love_reconcile', label: '復合／挽回', keywords: ['復合', '挽回', '複合', '前任', '回頭'] },
+      { id: 'love_meet', label: '何時遇正緣', keywords: ['何時', '遇到', '正緣', '桃花', '對象'] }
+    ]
+  },
+  {
+    id: 'consumption',
+    group: '財運投資',
+    label: '財運投資',
+    icon: 'coins',
+    relative: '妻財',
+    hint: '買賣股票、房貸租屋、收入支出、遺失物、借貸',
+    items: [
+      { id: 'money_stock', label: '股票／投資', keywords: ['股票', '投資', '基金', '標的', '獲利'] },
+      { id: 'money_property', label: '房貸／租屋', keywords: ['房貸', '租屋', '買房', '租房', '房東', '押金'] },
+      { id: 'money_income', label: '收入／支出', keywords: ['收入', '支出', '花錢', '省錢', '發薪', '理財'] },
+      { id: 'money_lost', label: '遺失／失物', keywords: ['遺失', '掉了', '不見', '失物', '找回', '被偷'] },
+    ]
+  },
+  {
+    id: 'study',
+    group: '學業考試',
+    label: '學業考試',
+    icon: 'book',
+    relative: '父母',
+    hint: '升學、考試、證照、獎學金、留學、報告論文',
+    items: [
+      { id: 'study_exam', label: '考試／升學', keywords: ['考試', '升學', '上榜', '落榜', '成績', '排名'] },
+      { id: 'study_license', label: '證照／專業資格', keywords: ['證照', '資格', '考照', '執照', '技檢'] },
+      { id: 'study_scholarship', label: '獎學金／成績', keywords: ['獎學金', '成績', '排名', '保送', '第一名'] },
+      { id: 'study_abroad', label: '留學／出國', keywords: ['留學', '出國', '交換', '申請', '簽證'] }
+    ]
+  },
+  {
+    id: 'fengshui',
+    group: '居家風水',
+    label: '居家風水',
+    icon: 'home',
+    relative: '世爻',
+    hint: '搬遷、裝修、租房選擇、方位動線、家中平安',
+    items: [
+      { id: 'home_move', label: '搬家／遷移', keywords: ['搬家', '遷移', '搬', '入住', '換屋'] },
+      { id: 'home_reno', label: '裝修／修繕', keywords: ['裝修', '修繕', '設計', '改屋', '工程'] },
+      { id: 'home_buy', label: '買房／選屋', keywords: ['買房', '選屋', '看房', '房屋', '中古'] },
+    ]
+  },
+  {
+    id: 'health',
+    group: '健康醫療',
+    label: '健康醫療',
+    icon: 'heart-pulse',
+    relative: '子孫',
+    hint: '身體狀況、壓力來源、術後恢復、就醫時機',
+    disclaimer: '本卦僅供理解自身狀態與心態趨勢，不能取代醫療專業診斷。若有持續不適，請立即諮詢合格醫療院所；急症請撥打 119。',
+    items: [
+      { id: 'health_body', label: '身體狀況', keywords: ['身體', '健康', '生病', '不舒服', '體質'] },
+      { id: 'health_stress', label: '壓力／焦慮', keywords: ['壓力', '焦慮', '失眠', '情緒', '憂鬱', '煩'] },
+      { id: 'health_treatment', label: '就醫／治療', keywords: ['就醫', '看醫生', '手術', '治療', '住院', '吃藥'] },
+    ]
+  },
+  {
+    id: 'fertility',
+    group: '求子寵物',
+    label: '求子寵物',
+    icon: 'baby',
+    relative: '子孫',
+    hint: '求子、懷孕、寵物飼養、魚花植物、育兒',
+    items: [
+      { id: 'fert_baby', label: '求子／懷孕', keywords: ['求子', '懷孕', '生小孩', '備孕'] },
+      { id: 'fert_pet', label: '寵物／養殖', keywords: ['寵物', '貓', '狗', '魚', '養殖', '植物'] },
+      { id: 'fert_breed', label: '育兒／教養', keywords: ['育兒', '教養', '帶小孩', '幼兒'] }
+    ]
+  },
+  {
+    id: 'lawsuit',
+    group: '官司訴訟',
+    label: '官司訴訟',
+    icon: 'scale',
+    relative: '官鬼',
+    hint: '打官司、糾紛仲裁、索賠、簽約糾紛、應訴',
+    disclaimer: '本卦僅供理解事情發展傾向與自身處境，不構成任何法律意見。涉及訴訟請務必諮詢合格律師或所屬機關法制單位。',
+    items: [
+      { id: 'law_sue', label: '打官司／訴訟', keywords: ['官司', '訴訟', '打官司', '起訴', '法院', '開庭'] },
+      { id: 'law_dispute', label: '糾紛／仲裁', keywords: ['糾紛', '仲裁', '調解', '公證', '和解'] },
+      { id: 'law_claim', label: '索賠／求償', keywords: ['索賠', '求償', '賠償', '欠款'] },
+    ]
+  },
+  {
+    id: 'dream',
+    group: '夢境憂疑',
+    label: '夢境憂疑',
+    icon: 'moon',
+    relative: '世爻',
+    hint: '夢境吉凶、疑神疑鬼、心結、尋人尋物、迷路',
+    items: [
+      { id: 'dream_omen', label: '夢境吉凶', keywords: ['夢', '夢境', '夢見', '噩夢', '托夢'] },
+      { id: 'dream_doubt', label: '疑神疑鬼', keywords: ['疑神疑鬼', '心結', '不安心', '奇怪', '不安'] },
+      { id: 'dream_person', label: '尋人／找人', keywords: ['找人', '尋人', '失散', '下落', '聯絡不上'] },
+    ]
+  },
+  {
+    id: 'general',
+    group: '失物出行雜占',
+    label: '失物出行雜占',
+    icon: 'compass',
+    relative: '世爻',
+    hint: '出行方位、物品尋找、行程順利、綜合雜問',
+    items: [
+      { id: 'gen_travel', label: '出行／方位', keywords: ['出行', '方位', '旅行', '去哪', '方向', '開車'] },
+      { id: 'gen_item', label: '尋物／下落', keywords: ['尋物', '在哪', '下落', '東西', '物品'] },
+      { id: 'gen_journey', label: '行程／順利', keywords: ['行程', '順利', '平安', '出差'] },
+    ]
+  }
+];
+
+// ==========================================================================
+// 2. 舊值相容映射（#ly-scenario 既有 6 個值 + 感情性別衍生值）
+// ==========================================================================
+
+/** 舊場景值 → 新主題 id */
+export const LEGACY_SCENARIO_MAP = {
+  career: 'career',
+  love: 'love',
+  love_female: 'love',
+  love_male: 'love',
+  consumption: 'consumption',
+  health: 'health',
+  study: 'study',
+  general: 'general'
+};
+
+/** 全部合法的主題 id 集合 */
+export const SCENARIO_IDS = SCENARIO_MATRIX.map(s => s.id);
+
+/** 全部合法的細項 id 集合 */
+export const SCENARIO_ITEM_IDS = SCENARIO_MATRIX.flatMap(s => s.items.map(i => i.id));
+
+// ==========================================================================
+// 3. 代占對象切換
+// ==========================================================================
+
+/** 代占對象：relative = 對象的六親；perspective = 敘述視角 */
+export const CAST_TARGETS = [
+  {
+    id: 'self',
+    label: '自占',
+    icon: 'user',
+    relative: null,
+    perspective: '為自己占：直接看用神與世爻代表你本人的處境。',
+    hint: '事情與你直接相關，用神即你所關心之事。'
+  },
+  {
+    id: 'parent',
+    label: '代占父母',
+    icon: 'users',
+    relative: '父母',
+    perspective: '為父母占：看父母爻的旺衰與好壞。',
+    hint: '占父母親近、長輩之事。'
+  },
+  {
+    id: 'child',
+    label: '代占子女',
+    icon: 'baby',
+    relative: '子孫',
+    perspective: '為子女占：看子孫爻的旺衰與好壞。',
+    hint: '占子女、晚輩之事。'
+  },
+  {
+    id: 'sibling',
+    label: '代占兄弟',
+    icon: 'users',
+    relative: '兄弟',
+    perspective: '為兄弟占：看兄弟爻的旺衰與好壞。',
+    hint: '占手足、同輩之事。'
+  },
+  {
+    id: 'friend',
+    label: '代占朋友',
+    icon: 'user-check',
+    relative: '兄弟',
+    perspective: '為朋友占：看兄弟爻（平輩）之旺衰與好壞。',
+    hint: '占朋友、同輩之事。'
+  }
+];
+
+// ==========================================================================
+// 4. 問句關鍵字智慧推薦
+// ==========================================================================
+
+/**
+ * 依問句關鍵字推薦最適合的場景（細項優先，其次主題）
+ * @param {string} question 使用者的問句
+ * @returns {{ scenarioId: string, itemId: string|null, score: number, reason: string }|null}
+ */
+export function recommendScenario(question) {
+  if (typeof question !== 'string' || !question.trim()) return null;
+
+  // 注意：toTraditionalList 接受「字串陣列」，故以 [text] 形式呼叫
+  const text = toTraditionalList([question.trim().toLowerCase()])[0] || question.trim().toLowerCase();
+
+  const hits = [];
+
+  for (const group of SCENARIO_MATRIX) {
+    for (const item of group.items) {
+      const keywords = (item.keywords || []).map(k => toTraditionalList([String(k).toLowerCase()])[0] || String(k).toLowerCase());
+      let score = 0;
+      const matched = [];
+      for (const kw of keywords) {
+        if (!kw) continue;
+        if (text.includes(kw)) {
+          // 關鍵字越長越具指標性
+          score += kw.length >= 3 ? 3 : 2;
+          matched.push(kw);
+        }
+      }
+      if (score > 0) {
+        hits.push({
+          scenarioId: group.id,
+          itemId: item.id,
+          score,
+          label: item.label,
+          groupLabel: group.label,
+          matched
+        });
+      }
+    }
+  }
+
+  if (!hits.length) return null;
+
+  hits.sort((a, b) => b.score - a.score);
+  const best = hits[0];
+
+  return {
+    scenarioId: best.scenarioId,
+    itemId: best.itemId,
+    score: best.score,
+    label: best.label,
+    groupLabel: best.groupLabel,
+    matched: best.matched,
+    reason: `問句中的「${best.matched.join('、')}」對應「${best.groupLabel}・${best.label}」，已為你套用最合適的用神。`
+  };
+}
+
+/**
+ * 取得某個場景（主題）的完整設定
+ * @param {string} scenarioId
+ * @returns {object|null}
+ */
+export function getScenario(scenarioId) {
+  if (typeof scenarioId !== 'string') return null;
+  const id = LEGACY_SCENARIO_MAP[scenarioId] || scenarioId;
+  return SCENARIO_MATRIX.find(g => g.id === id) || null;
+}
+
+/**
+ * 取得某個細項
+ * @param {string} itemId
+ * @returns {object|null}
+ */
+export function getScenarioItem(itemId) {
+  if (typeof itemId !== 'string') return null;
+  for (const group of SCENARIO_MATRIX) {
+    const found = group.items.find(i => i.id === itemId);
+    if (found) return { ...found, groupId: group.id, groupLabel: group.label };
+  }
+  return null;
+}
+
+/**
+ * 取得代占對象設定
+ * @param {string} targetId
+ * @returns {object|null}
+ */
+export function getCastTarget(targetId) {
+  if (typeof targetId !== 'string') return null;
+  return CAST_TARGETS.find(t => t.id === targetId) || null;
+}
+
+/**
+ * 依主題與代占對象，決定最終使用的用神六親
+ *
+ * 規則：
+ *  - 代占「自占」→ 沿用主題本身的用神
+ *  - 代占他人 → 依代占對象的六親為準（父母／子孫／兄弟）
+ *
+ * @param {string} scenarioId
+ * @param {string} [castTargetId='self']
+ * @returns {object}
+ */
+export function resolveUseGod(scenarioId, castTargetId = 'self') {
+  const group = getScenario(scenarioId) || getScenario('general');
+  const target = getCastTarget(castTargetId) || getCastTarget('self');
+
+  const isSelf = target.id === 'self';
+  const relative = isSelf ? group.relative : (target.relative || group.relative);
+
+  return {
+    relative,
+    label: isSelf ? group.label : `${group.label}・${target.label}`,
+    hint: isSelf ? group.hint : target.hint,
+    perspective: target.perspective,
+    disclaimer: group.disclaimer || null,
+    scenarioId: group.id,
+    castTargetId: target.id
+  };
+}
+
+/**
+ * 依主題列出所有細項（供 UI 產生選單）
+ * @param {string} scenarioId
+ * @returns {object[]}
+ */
+export function listItems(scenarioId) {
+  const group = getScenario(scenarioId);
+  return group ? group.items : [];
+}
+
+// ==========================================================================
+// 5. 六獸 × 六親 30 組白話垂象庫
+// ==========================================================================
+
+/**
+ * 30 組六獸 × 六親 白話垂象
+ *
+ * 六獸：青龍、朱雀、勾陳、螣蛇、白虎、玄武
+ * 六親：父母、兄弟、子孫、妻財、官鬼
+ * 組合計 6 × 5 = 30 組，每組給出「象」與「白話解讀」。
+ */
+export const BEAST_RELATIVE_TABLES = [
+  {
+    beast: '青龍',
+    symbol: '龍',
+    nature: '喜慶、權柄、財祿、正面力量',
+    relatives: {
+      父母: { plain: '貴人、長輩、文書與庇蔭；主喜事與好名聲，文書合宜。' },
+      兄弟: { plain: '同輩、夥伴與競爭者；主助力也主分薄，兄弟助我但亦爭利。' },
+      子孫: { plain: '後輩、快樂與解憂；主福慶與解脫，能消官鬼之擾。' },
+      妻財: { plain: '正財、物質與慾望；主進益與喜慶，但帶桃花與誘惑。' },
+      官鬼: { plain: '官職、權威與煩惱；得地則主名位升遷、失位則成壓力。' }
+    }
+  },
+  {
+    beast: '朱雀',
+    symbol: '雀',
+    nature: '口舌、文書、消息與爭辯',
+    relatives: {
+      父母: { plain: '文書、契約與言論長輩；主文件考試之消息，亦易生口角。' },
+      兄弟: { plain: '同輩言語摩擦；主爭吵、訛言與背後議論。' },
+      子孫: { plain: '文書、歡樂言語；主囉嗦、歡喜但事多口舌。' },
+      妻財: { plain: '因口舌生財、紅塵誘因；主因說話或交際而得利，也主風流。' },
+      官鬼: { plain: '口舌官非、文書糾紛；主官府之事，也主被議論。' }
+    }
+  },
+  {
+    beast: '勾陳',
+    symbol: '陳',
+    nature: '田土、房產、固執與遲滯',
+    relatives: {
+      父母: { plain: '田土房產、長輩操心；主進度緩慢難辦、耗費心力。' },
+      兄弟: { plain: '同輩爭產、劃地界；主分田產、朋友拖累。' },
+      子孫: { plain: '田土之事與後輩牽掛；主子孫、田產方面的煩惱。' },
+      妻財: { plain: '不動產、穩定之財；主置產有成，但進度緩慢。' },
+      官鬼: { plain: '田土是非、產權糾紛；主官職牽絆、事情卡住不動。' }
+    }
+  },
+  {
+    beast: '螣蛇',
+    symbol: '蛇',
+    nature: '虛驚、怪異、糾纏與隱祕',
+    relatives: {
+      父母: { plain: '長輩隱疾、長輩文書；主隱祕之事與莫名擔心。' },
+      兄弟: { plain: '同輩糾纏、暗中使壞；主小人暗算、朋友不可信。' },
+      子孫: { plain: '子孫虛驚、怪異之事；主不安、耗神與不踏實。' },
+      妻財: { plain: '虛財、意外之財；主錢財糾纏、非預期之得失。' },
+      官鬼: { plain: '虛驚、怪病與不安；主官非糾纏、心神不寧。' }
+    }
+  },
+  {
+    beast: '白虎',
+    symbol: '虎',
+    nature: '剛猛、喪事、車馬與血光',
+    relatives: {
+      父母: { plain: '嚴厲長輩、喪事文書；主重壓、喪服與白事。' },
+      兄弟: { plain: '同輩剛強競爭；主口角衝突、分手與折損。' },
+      子孫: { plain: '晚輩血光、凶險之事；主晚輩不安或需防範。' },
+      妻財: { plain: '大破大立之財；主大起大落、車馬奔波。' },
+      官鬼: { plain: '嚴厲官府、凶險疾病；主重壓、喪事與官方糾紛。' }
+    }
+  },
+  {
+    beast: '玄武',
+    symbol: '武',
+    nature: '暗昧、盜失、陰私與欺騙',
+    relatives: {
+      父母: { plain: '隱祕文書、暗疾；主暗中不便、隱私之事。' },
+      兄弟: { plain: '暗中背叛、同輩欺瞞；主失信、被騙與暗鬥。' },
+      子孫: { plain: '暗中消耗、精神不濟；主耗神、夜夢不寧與莫名虛耗。' },
+      妻財: { plain: '暗財、盜損與流動；主財來財去、不易守住。' },
+      官鬼: { plain: '暗疾、盜劫與暗中糾葛；主無明煩惱、小人暗害。' }
+    }
+  }
+];
+
+/**
+ * 取得指定六獸 × 六親的垂象
+ * @param {string} beast 六獸名
+ * @param {string} relative 六親名
+ * @returns {object|null}
+ */
+export function getBeastRelative(beast, relative) {
+  const entry = BEAST_RELATIVE_TABLES.find(t => t.beast === beast);
+  if (!entry) return null;
+  const cell = entry.relatives[relative];
+  if (!cell) return null;
+  return { beast, relative, ...cell, nature: entry.nature };
+}
+
+/**
+ * 列出全部 30 組垂象（扁平）
+ * @returns {object[]}
+ */
+export function listAllBeastRelatives() {
+  const out = [];
+  for (const table of BEAST_RELATIVE_TABLES) {
+    for (const [relative, cell] of Object.entries(table.relatives)) {
+      out.push({ beast: table.beast, nature: table.nature, relative, ...cell });
+    }
+  }
+  return out;
+}
+
+/**
+ * 依爻位列表產生垂象摘要（供結果卡顯示）
+ * @param {object[]} yaoList
+ * @param {object} [useGod]
+ * @returns {object[]}
+ */
+export function buildBeastReadings(yaoList = [], useGod = null) {
+  return (Array.isArray(yaoList) ? yaoList : [])
+    .filter(l => l.beast && l.relative)
+    .map(l => {
+      const cell = getBeastRelative(l.beast, l.relative);
+      if (!cell) return null;
+      return {
+        position: l.position,
+        beast: l.beast,
+        relative: l.relative,
+        plain: cell.plain,
+        isUseGod: Boolean(useGod && useGod.position === l.position),
+        isMoving: Boolean(l.moving)
+      };
+    })
+    .filter(Boolean);
+}
+
+// ==========================================================================
+// 6. 免責與合規
+// ==========================================================================
+
+/**
+ * 依場景取得免責文案
+ * @param {string} scenarioId
+ * @returns {string|null}
+ */
+export function getDisclaimer(scenarioId) {
+  const group = getScenario(scenarioId);
+  return group?.disclaimer || null;
+}
+
+/** 全部需要免責的場景 id */
+export const DISCLAIMER_SCENARIOS = SCENARIO_MATRIX
+  .filter(g => g.disclaimer)
+  .map(g => g.id);

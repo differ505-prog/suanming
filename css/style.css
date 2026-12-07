@@ -4268,3 +4268,821 @@ button {
     flex: 0 0 3.4em;
   }
 }
+
+/* ==========================================================================
+   v5.2 V52-1｜4 合 1 起卦分頁 UI
+   ========================================================================== */
+
+.ly-cast-tabs {
+  display: flex;
+  gap: 8px;
+  margin: 16px 0 12px;
+  padding: 4px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ly-cast-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.ly-cast-tab {
+  flex: 1 0 auto;
+  min-height: 44px;
+  padding: 8px 16px;
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: color 0.2s, background 0.2s, border-color 0.2s;
+  white-space: nowrap;
+}
+
+.ly-cast-tab:hover {
+  color: var(--text);
+  background: var(--bg-card-hover);
+}
+
+.ly-cast-tab:active {
+  transform: scale(0.98);
+}
+
+.ly-cast-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ly-cast-tab.is-active {
+  color: var(--accent);
+  background: var(--bg-card);
+  border-color: var(--border-accent);
+  box-shadow: inset 0 0 12px rgba(201, 168, 76, 0.08);
+}
+
+.ly-cast-panel {
+  margin-bottom: 16px;
+  padding: 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.ly-cast-panel-desc {
+  margin: 0 0 12px;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  line-height: 1.65;
+}
+
+.ly-cast-note {
+  margin: 12px 0 0;
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  line-height: 1.65;
+}
+
+.ly-three-inputs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.ly-three-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ly-three-label,
+.ly-time-label {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  letter-spacing: 0.06em;
+}
+
+.ly-three-field input,
+.ly-time-field input {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  color: var(--text);
+  text-align: center;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.ly-three-field input:focus,
+.ly-time-field input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: var(--border-accent);
+}
+
+.ly-time-inputs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.ly-time-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ly-three-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ly-manual-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.ly-manual-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.ly-manual-pos {
+  flex: 0 0 3em;
+  font-family: var(--font-serif);
+  font-size: 0.8125rem;
+  color: var(--accent);
+}
+
+.ly-manual-options {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  flex: 1;
+  gap: 8px;
+}
+
+.ly-manual-opt {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 4px 8px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s, background 0.2s;
+}
+
+.ly-manual-opt input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.ly-manual-opt:has(input:checked) {
+  color: var(--accent);
+  border-color: var(--border-accent);
+  background: var(--bg-card-hover);
+}
+
+.ly-manual-opt:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ly-manual-opt.yin-moving:has(input:checked) {
+  color: var(--cinnabar);
+}
+
+.ly-manual-opt.yang-moving:has(input:checked) {
+  color: var(--accent);
+}
+
+/* ==========================================================================
+   v5.2 V52-2｜場景矩陣 UI（細項 / 代占 / 智慧推薦）
+   ========================================================================== */
+
+.ly-scenario-hint,
+.ly-cast-target-hint {
+  margin: 8px 0 0;
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  line-height: 1.65;
+}
+
+.ly-recommend-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 8px 12px;
+  background: linear-gradient(135deg, rgba(201, 168, 76, 0.08), rgba(201, 168, 76, 0.02));
+  border: 1px solid var(--border-accent);
+  border-radius: var(--radius-sm);
+}
+
+.ly-recommend-icon {
+  color: var(--accent);
+  font-size: 0.9375rem;
+}
+
+.ly-recommend-text {
+  flex: 1 1 200px;
+  font-size: 0.75rem;
+  color: var(--text);
+  line-height: 1.65;
+}
+
+.ly-recommend-apply {
+  min-height: 44px;
+  padding: 8px 16px;
+  font-size: 0.75rem;
+  color: var(--accent);
+  background: transparent;
+  border: 1px solid var(--border-accent);
+  border-radius: 9999px;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.15s;
+}
+
+.ly-recommend-apply:hover {
+  background: var(--accent-glow);
+}
+
+.ly-recommend-apply:active {
+  transform: scale(0.98);
+}
+
+.ly-recommend-apply:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ==========================================================================
+   v5.3 V53-1｜雙視圖 / 六維全解 / 因果流篩選 / 應期卡
+   ========================================================================== */
+
+.ly-view-switch {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.ly-view-btn {
+  flex: 1;
+  min-height: 44px;
+  padding: 8px 12px;
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: color 0.2s, background 0.2s, border-color 0.2s;
+}
+
+.ly-view-btn:hover {
+  color: var(--text);
+  background: var(--bg-card-hover);
+}
+
+.ly-view-btn:active {
+  transform: scale(0.98);
+}
+
+.ly-view-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ly-view-btn.is-active {
+  color: var(--accent);
+  background: var(--bg-card);
+  border-color: var(--border-accent);
+}
+
+/* --- 白話簡盤 --- */
+
+.ly-simple-view {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ly-simple-hero {
+  padding: 16px;
+  background: linear-gradient(135deg, rgba(201, 168, 76, 0.07), transparent);
+  border: 1px solid var(--border-accent);
+  border-radius: var(--radius);
+}
+
+.ly-simple-hero-label {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  letter-spacing: 0.08em;
+}
+
+.ly-simple-hero-main {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+  font-family: var(--font-serif);
+  font-size: 1.125rem;
+  color: var(--accent);
+}
+
+.ly-simple-hero-rel,
+.ly-simple-hero-beast,
+.ly-simple-hero-strength {
+  padding: 2px 8px;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  color: var(--text);
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+}
+
+.ly-simple-hero-plain {
+  font-size: 0.875rem;
+  color: var(--text);
+  line-height: 1.65;
+}
+
+.ly-simple-hero-states {
+  margin-top: 8px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.ly-simple-section-title {
+  margin-bottom: 12px;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  letter-spacing: 0.06em;
+}
+
+.ly-simple-readings {
+  display: flex;
+  flex-direction: column;
+}
+
+.ly-simple-reading {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.ly-simple-reading:last-child {
+  border-bottom: none;
+}
+
+.ly-simple-reading.is-usegod {
+  background: rgba(201, 168, 76, 0.05);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+}
+
+.ly-simple-reading-pos {
+  flex: 0 0 3.4em;
+  font-family: var(--font-serif);
+  font-size: 0.8125rem;
+  color: var(--accent);
+}
+
+.ly-simple-reading-tag {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  background: var(--bg-input);
+  border-radius: 9999px;
+}
+
+.ly-simple-reading-text {
+  flex: 1 1 200px;
+  font-size: 0.8125rem;
+  color: var(--text);
+  line-height: 1.65;
+}
+
+/* --- 傳統全盤 --- */
+
+.ly-traditional-view {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.ly-pro-sub {
+  padding: 12px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.ly-pro-sub-title {
+  margin-bottom: 8px;
+  font-size: 0.8125rem;
+  color: var(--accent);
+  letter-spacing: 0.06em;
+}
+
+.ly-pro-sub-note {
+  margin-top: 8px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  line-height: 1.65;
+}
+
+.ly-detail-row {
+  display: flex;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 0.75rem;
+}
+
+.ly-detail-row .label {
+  flex: 0 0 5em;
+  color: var(--text-dim);
+}
+
+.ly-detail-row .value {
+  color: var(--text);
+}
+
+.ly-stage-list,
+.ly-shensha-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ly-stage-row,
+.ly-shensha-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 8px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  border-radius: var(--radius-sm);
+}
+
+.ly-stage-row.is-usegod,
+.ly-shensha-row.is-usegod {
+  color: var(--accent);
+  background: rgba(201, 168, 76, 0.06);
+}
+
+.ly-stage-pos,
+.ly-shensha-pos {
+  flex: 0 0 3.4em;
+  font-family: var(--font-serif);
+}
+
+.ly-stage-branch,
+.ly-shensha-branch {
+  flex: 0 0 2.4em;
+}
+
+.ly-shensha-name {
+  flex: 0 0 4.5em;
+  color: var(--text);
+}
+
+.ly-classic-block {
+  padding: 12px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.ly-classic-title {
+  margin-bottom: 8px;
+  font-family: var(--font-serif);
+  font-size: 0.8125rem;
+  color: var(--accent);
+}
+
+.ly-classic-line {
+  display: flex;
+  gap: 8px;
+  padding: 6px 0;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  line-height: 1.65;
+  border-bottom: 1px solid var(--border);
+}
+
+.ly-classic-line:last-child {
+  border-bottom: none;
+}
+
+.ly-classic-line.is-shi {
+  color: var(--text);
+}
+
+.ly-classic-pos {
+  flex: 0 0 3.4em;
+  font-family: var(--font-serif);
+  color: var(--accent);
+}
+
+/* --- 因果流層次篩選 --- */
+
+.ly-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.ly-filter-chip {
+  min-height: 44px;
+  padding: 8px 16px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  cursor: pointer;
+  transition: color 0.2s, background 0.2s, border-color 0.2s;
+}
+
+.ly-filter-chip:hover {
+  color: var(--text);
+  background: var(--bg-card-hover);
+}
+
+.ly-filter-chip:active {
+  transform: scale(0.98);
+}
+
+.ly-filter-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ly-filter-chip.is-active {
+  color: var(--accent);
+  background: var(--bg-card);
+  border-color: var(--border-accent);
+}
+
+/* --- 六維全解 --- */
+
+.ly-six-dim {
+  margin: 16px 0;
+}
+
+.ly-six-dim-title {
+  margin-bottom: 12px;
+  font-family: var(--font-serif);
+  font-size: 1rem;
+  color: var(--accent);
+  letter-spacing: 0.1em;
+}
+
+.ly-six-dim-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.ly-dim-card {
+  padding: 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  border-left: 3px solid var(--text-dim);
+}
+
+.ly-dim-card.tone-positive {
+  border-left-color: var(--green);
+}
+
+.ly-dim-card.tone-negative {
+  border-left-color: var(--red);
+}
+
+.ly-dim-card.tone-caution {
+  border-left-color: var(--accent);
+}
+
+.ly-dim-card.tone-neutral {
+  border-left-color: var(--purple);
+}
+
+.ly-dim-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.ly-dim-index {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  font-family: var(--font-serif);
+  font-size: 0.75rem;
+  color: var(--bg);
+  background: var(--accent);
+  border-radius: 50%;
+}
+
+.ly-dim-label {
+  font-size: 0.8125rem;
+  color: var(--text);
+  letter-spacing: 0.06em;
+}
+
+.ly-dim-headline {
+  padding: 2px 8px;
+  font-size: 0.75rem;
+  color: var(--accent);
+  background: var(--accent-glow);
+  border-radius: 9999px;
+}
+
+.ly-dim-body {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  line-height: 1.65;
+}
+
+/* --- 應期時窗卡 --- */
+
+.ly-yingqi {
+  margin: 16px 0;
+  padding: 16px;
+  background: linear-gradient(135deg, rgba(132, 113, 173, 0.08), transparent);
+  border: 1px solid var(--purple-dim);
+  border-radius: var(--radius);
+}
+
+.ly-yingqi-title {
+  margin-bottom: 8px;
+  font-family: var(--font-serif);
+  font-size: 0.9375rem;
+  color: var(--purple);
+  letter-spacing: 0.08em;
+}
+
+.ly-yingqi-plain {
+  font-size: 0.8125rem;
+  color: var(--text);
+  line-height: 1.65;
+}
+
+.ly-yingqi-windows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.ly-yingqi-window {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  background: var(--bg-input);
+  border-radius: var(--radius-sm);
+}
+
+.ly-yingqi-type {
+  flex: 0 0 4em;
+  color: var(--purple);
+}
+
+.ly-yingqi-branch {
+  flex: 0 0 2.4em;
+  font-family: var(--font-serif);
+  color: var(--accent);
+}
+
+.ly-yingqi-note {
+  flex: 1 1 160px;
+  line-height: 1.65;
+}
+
+/* --- 格局徽章 --- */
+
+.ly-pattern-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.ly-pattern-badge {
+  padding: 4px 12px;
+  font-size: 0.75rem;
+  color: var(--accent);
+  background: var(--accent-glow);
+  border: 1px solid var(--border-accent);
+  border-radius: 9999px;
+}
+
+/* --- 合規免責條 --- */
+
+.ly-disclaimer {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0;
+  padding: 12px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  line-height: 1.65;
+  background: rgba(201, 84, 84, 0.06);
+  border: 1px solid rgba(201, 84, 84, 0.24);
+  border-radius: var(--radius-sm);
+}
+
+.ly-disclaimer-icon {
+  flex: 0 0 auto;
+  color: var(--red);
+}
+
+/* ==========================================================================
+   Mobile 斷點（<= 640px）
+   ========================================================================== */
+
+@media (max-width: 640px) {
+  .ly-three-inputs {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+
+  .ly-time-inputs {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+
+  .ly-manual-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .ly-manual-pos {
+    flex: none;
+  }
+
+  .ly-manual-options {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .ly-six-dim-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ly-cast-tabs {
+    gap: 4px;
+  }
+
+  .ly-cast-tab {
+    padding: 8px 12px;
+    font-size: 0.75rem;
+  }
+}

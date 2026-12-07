@@ -51,14 +51,137 @@ export function escapeCardHtml(str) {
  * @param {string} [options.host] 底部顯示網域
  * @returns {HTMLDivElement}
  */
-export function buildStoryCardElement({ eyebrow = '', bodyHtml = '', footerLabel = '玄機決策所', host = getStoryDisplayHost() } = {}) {
+/**
+ * v5.4｜十四主星五行微光邊框樣式表
+ *
+ * 設計原則（依 docs/DESIGN_SYSTEM.md）：
+ *  - 克制、低飽和，與東方黑金基底共存，不可喧賓奪主
+ *  - 五行（木／火／土／金／水）各一組微光邊框色
+ *  - 未認領主星時退回標準品牌金 `#c9a84c`
+ */
+export const STAR_GLOW_STYLES = {
+  木: {
+    name: '青木微光',
+    border: 'rgba(90, 140, 106, 0.42)',
+    outline: 'rgba(90, 140, 106, 0.26)',
+    corner: 'rgba(120, 172, 136, 0.50)',
+    accent: '#5a8c6a'
+  },
+  火: {
+    name: '朱火微光',
+    border: 'rgba(178, 92, 74, 0.42)',
+    outline: 'rgba(178, 92, 74, 0.26)',
+    corner: 'rgba(206, 116, 96, 0.50)',
+    accent: '#b25c4a'
+  },
+  土: {
+    name: '厚土微光',
+    border: 'rgba(201, 168, 76, 0.42)',
+    outline: 'rgba(201, 168, 76, 0.26)',
+    corner: 'rgba(214, 182, 104, 0.52)',
+    accent: '#c9a84c'
+  },
+  金: {
+    name: '素金微光',
+    border: 'rgba(176, 176, 186, 0.38)',
+    outline: 'rgba(176, 176, 186, 0.24)',
+    corner: 'rgba(198, 198, 208, 0.48)',
+    accent: '#b0b0ba'
+  },
+  水: {
+    name: '玄水微光',
+    border: 'rgba(112, 132, 168, 0.42)',
+    outline: 'rgba(112, 132, 168, 0.26)',
+    corner: 'rgba(136, 158, 196, 0.50)',
+    accent: '#7084a8'
+  }
+};
+
+/** 未認領主星時的品牌金預設樣式 */
+export const DEFAULT_GLOW_STYLE = {
+  name: '品牌鎏金',
+  border: 'rgba(201, 168, 76, 0.28)',
+  outline: 'rgba(201, 168, 76, 0.28)',
+  corner: 'rgba(201, 168, 76, 0.50)',
+  accent: '#c9a84c'
+};
+
+/** 十四主星 → 五行 */
+export const STAR_FIVE_ELEMENTS = {
+  紫微: '土', 天機: '木', 太陽: '火', 武曲: '金', 天同: '水', 廉貞: '火', 天府: '土',
+  太陰: '水', 貪狼: '木', 巨門: '水', 天相: '水', 天梁: '土', 七殺: '金', 破軍: '水'
+};
+
+/**
+ * v5.4｜依主星取得微光邊框樣式
+ * @param {string|null|undefined} mingStar 十四主星名（如「武曲」）
+ * @returns {{ name: string, border: string, outline: string, corner: string, accent: string, element: string }}
+ */
+export function getStarGlowStyle(mingStar) {
+  const element = (mingStar && STAR_FIVE_ELEMENTS[mingStar]) || null;
+  const style = element ? STAR_GLOW_STYLES[element] : null;
+  return {
+    ...(style || DEFAULT_GLOW_STYLE),
+    element: element || '品牌'
+  };
+}
+
+/**
+ * v5.4｜繪製極簡東方金線回紋角飾（SVG，純路徑，零依賴）
+ *
+ * 四角各一組「回紋」折線：外框 L 形 + 內側回勾，克制不搶主視覺。
+ * @param {string} color 角飾顏色
+ * @returns {string} SVG 字串
+ */
+function renderCornerOrnaments(color) {
+  const size = 118;
+  const stroke = 2.4;
+  const inset = 54;
+
+  // 單一角飾路徑（左上角為基準，右上/左下/右下以 transform 鏡像）
+  const path = [
+    `M0 ${size} L0 ${stroke * 4} L${stroke * 4} 0 L${size} 0`,
+    `M${stroke * 9} ${size * 0.62} L${stroke * 9} ${stroke * 9} L${size * 0.62} ${stroke * 9}`
+  ].join(' ');
+
+  const corner = () => `
+    <g fill="none" stroke="${color}" stroke-width="${stroke}"
+       stroke-linecap="square" stroke-linejoin="miter">
+      <path d="${path}" />
+    </g>
+  `;
+
+  return `
+    <svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}"
+         style="position:absolute;left:${inset}px;top:${inset}px;overflow:visible;" aria-hidden="true">
+      ${corner()}
+    </svg>
+    <svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}"
+         style="position:absolute;right:${inset}px;top:${inset}px;overflow:visible;transform:scaleX(-1);" aria-hidden="true">
+      ${corner()}
+    </svg>
+    <svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}"
+         style="position:absolute;left:${inset}px;bottom:${inset}px;overflow:visible;transform:scaleY(-1);" aria-hidden="true">
+      ${corner()}
+    </svg>
+    <svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}"
+         style="position:absolute;right:${inset}px;bottom:${inset}px;overflow:visible;transform:scale(-1,-1);" aria-hidden="true">
+      ${corner()}
+    </svg>
+  `;
+}
+
+export function buildStoryCardElement({ eyebrow = '', bodyHtml = '', footerLabel = '玄機決策所', host = getStoryDisplayHost(), mingStar = null } = {}) {
+  // v5.4：依主星五行決定微光邊框樣式（未認領主星 → 品牌金）
+  const glow = getStarGlowStyle(mingStar);
+
   const card = document.createElement('div');
   card.className = 'story-card-canvas';
   card.style.cssText = `
     width: ${STORY_CARD_WIDTH}px; height: ${STORY_CARD_HEIGHT}px;
     background: #0a0908;
-    border: 2px solid #2a2825;
-    outline: 2px solid rgba(201,168,76,0.28);
+    border: 2px solid ${glow.border};
+    outline: 2px solid ${glow.outline};
     outline-offset: -36px;
     display: flex; flex-direction: column;
     align-items: center; justify-content: space-between;
@@ -70,7 +193,11 @@ export function buildStoryCardElement({ eyebrow = '', bodyHtml = '', footerLabel
     pointer-events: none;
   `;
 
+  card.dataset.mingStar = mingStar || '';
+  card.dataset.glowElement = glow.element;
+
   card.innerHTML = `
+    ${renderCornerOrnaments(glow.corner)}
     <div style="position:absolute;top:248px;right:78px;width:58px;height:58px;border:2.5px solid #b83b3b;color:#b83b3b;display:flex;align-items:center;justify-content:center;font-size:22px;font-family:'Noto Serif TC',serif;border-radius:4px;letter-spacing:2px;">玄機</div>
     <div style="width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;min-height:0;text-align:center;">
       ${eyebrow ? `<div style="font-size:32px;color:#c9a84c99;letter-spacing:8px;margin-bottom:34px">${escapeCardHtml(eyebrow)}</div>` : ''}
@@ -94,6 +221,7 @@ export function buildStoryCardElement({ eyebrow = '', bodyHtml = '', footerLabel
  * @param {string} options.bodyHtml
  * @param {string} options.footerLabel
  * @param {string} options.filename
+ * @param {string} [options.mingStar] 十四主星名（決定五行微光邊框與角飾配色）
  * @param {Function} [options.onSuccess] 成功後回呼
  * @returns {Promise<boolean>}
  */
@@ -104,6 +232,7 @@ export async function renderAndShowStoryCard({
   bodyHtml = '',
   footerLabel = '玄機決策所',
   filename = `suanming-story-${Date.now()}.png`,
+  mingStar = null,
   onSuccess = null
 } = {}) {
   const prevHtml = shareBtn ? shareBtn.innerHTML : '';
@@ -113,7 +242,7 @@ export async function renderAndShowStoryCard({
     shareBtn.textContent = loadingText;
   }
 
-  const card = buildStoryCardElement({ eyebrow, bodyHtml, footerLabel });
+  const card = buildStoryCardElement({ eyebrow, bodyHtml, footerLabel, mingStar });
   document.body.appendChild(card);
 
   try {
