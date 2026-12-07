@@ -224,6 +224,7 @@ textarea {
   padding: 10px 14px;
   transition: border-color 0.2s;
   outline: none;
+  -webkit-appearance: none;
   appearance: none;
 }
 
@@ -1024,6 +1025,12 @@ select {
   
   .app-title {
     font-size: 1.5rem;
+  }
+
+  .app-subtitle {
+    font-size: 0.75rem;
+    letter-spacing: 0.12em;
+    white-space: nowrap;
   }
 
   /* iOS Safari 防強制縮放：輸入框字級 < 16px 時 Safari 會自動放大整頁，

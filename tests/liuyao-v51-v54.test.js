@@ -956,5 +956,6 @@ describe('v5.1｜buildAdvancedAnalysis 整合', () => {
     const summaryStart = uiSrc.indexOf('<div class="ly-summary">');
     expect(proStart).toBeGreaterThan(-1);
     expect(summaryStart).toBeGreaterThan(proStart);
+    expect(css).toContain('-webkit-appearance: none;');
   });
 });
