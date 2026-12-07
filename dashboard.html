@@ -912,28 +912,32 @@ html, body {
         可隨時切換階段門檻（上方 NOW 進度條與 Gate 3 百分比會即時連動重算）；試算欄位留空即自動套用 Vercel 即時流量，資料僅存於本機 <code>localStorage['suanming_admin_overrides']</code>。
       </p>
       <div class="preset-row" role="group" aria-label="快速套用階段目標">
-        <button type="button" class="preset-btn" id="preset-v1" data-goal-dau="50" data-goal-conv="25" data-goal-mode="visitors">
-          階段 A｜體驗驗證期（區間訪客 50／轉換 25%）
+        <button type="button" class="preset-btn" id="preset-v1" data-goal-gate="gate-2" data-goal-dau="20" data-goal-depth="1.5" data-goal-conv="20" data-goal-mode="visitors">
+          Gate 2｜買網域線（訪客 20／深度 1.5／轉換 20%）
         </button>
-        <button type="button" class="preset-btn" id="preset-gate3" data-goal-dau="300" data-goal-conv="30" data-goal-mode="dau">
-          階段 B｜付費解鎖門檻（日均 DAU 300／轉換 30%）
+        <button type="button" class="preset-btn" id="preset-gate3" data-goal-gate="gate-3" data-goal-dau="50" data-goal-depth="1.8" data-goal-conv="25" data-goal-mode="visitors">
+          Gate 3｜免 API 試賣線（訪客 50／深度 1.8／轉換 25%）
         </button>
       </div>
       <div class="form-grid">
         <div class="field">
           <label for="goal-mode">人數達標基準</label>
           <select id="goal-mode">
-            <option value="visitors">區間不重複訪客（種子期推薦）</option>
+            <option value="visitors">區間不重複訪客（推薦）</option>
             <option value="dau">近 N 日平均 DAU（成長期）</option>
           </select>
         </div>
         <div class="field">
           <label for="goal-dau">目標訪客門檻（人）</label>
-          <input type="number" id="goal-dau" min="1" step="1" placeholder="預設：300" inputmode="numeric">
+          <input type="number" id="goal-dau" min="1" step="1" placeholder="預設：20" inputmode="numeric">
+        </div>
+        <div class="field">
+          <label for="goal-depth">目標人均起卦深度（次）</label>
+          <input type="number" id="goal-depth" min="0.5" step="0.1" placeholder="預設：1.5" inputmode="decimal">
         </div>
         <div class="field">
           <label for="goal-conv">目標 AI 匯出轉換率 %</label>
-          <input type="number" id="goal-conv" min="1" max="100" step="1" placeholder="預設：30" inputmode="numeric">
+          <input type="number" id="goal-conv" min="1" max="100" step="1" placeholder="預設：20" inputmode="numeric">
         </div>
         <div class="field">
           <label for="traffic-days">統計區間</label>
@@ -944,12 +948,16 @@ html, body {
           </select>
         </div>
         <div class="field">
-          <label for="ov-dau">手動試算人數／DAU（留空用真實流量）</label>
-          <input type="number" id="ov-dau" min="0" step="1" placeholder="例：120" inputmode="numeric">
+          <label for="ov-paid">已成交付費筆數（Gate 4 用）</label>
+          <input type="number" id="ov-paid" min="0" step="1" placeholder="預設：0（>= 5 解鎖 API）" inputmode="numeric">
+        </div>
+        <div class="field">
+          <label for="ov-dau">手動試算訪客／DAU（留空用真實流量）</label>
+          <input type="number" id="ov-dau" min="0" step="1" placeholder="例：20" inputmode="numeric">
         </div>
         <div class="field">
           <label for="ov-conv">手動試算轉換率 %（留空用真實流量）</label>
-          <input type="number" id="ov-conv" min="0" max="100" step="1" placeholder="例：18" inputmode="numeric">
+          <input type="number" id="ov-conv" min="0" max="100" step="1" placeholder="例：25" inputmode="numeric">
         </div>
         <div class="field">
           <label for="ov-events">本機事件數 suanming_events</label>
@@ -980,9 +988,13 @@ const TRAFFIC_API = '/api/traffic';
 const OVERRIDES_KEY = 'suanming_admin_overrides';
 const IGNORE_SELF_KEY = 'suanming_ignore_self';
 const LOCAL_EVENTS_KEY = 'suanming_events';
-const DEFAULT_GOAL_DAU = 300;
-const DEFAULT_GOAL_CONV = 30;
-const DEFAULT_GOAL_MODE = 'dau';
+const DEFAULT_GATE2 = { dau: 20, depth: 1.5, conv: 20 };
+const DEFAULT_GATE3 = { dau: 50, depth: 1.8, conv: 25 };
+const DEFAULT_GOAL_GATE = 'gate-2';
+const DEFAULT_GOAL_DAU = DEFAULT_GATE2.dau;
+const DEFAULT_GOAL_DEPTH = DEFAULT_GATE2.depth;
+const DEFAULT_GOAL_CONV = DEFAULT_GATE2.conv;
+const DEFAULT_GOAL_MODE = 'visitors';
 const DEFAULT_DAYS = 7;
 
 const $ = (id) => document.getElementById(id);
@@ -1228,14 +1240,18 @@ function renderGateMap(gates) {
 }
 
 function computeEffectiveStatus(baseData, traffic, ov) {
-  const goalDau = (ov.goalDau != null && ov.goalDau > 0) ? ov.goalDau : DEFAULT_GOAL_DAU;
-  const goalConv = (ov.goalConv != null && ov.goalConv > 0) ? ov.goalConv : DEFAULT_GOAL_CONV;
+  const goalGate = (ov.goalGate === 'gate-3') ? 'gate-3' : DEFAULT_GOAL_GATE;
+  const fallback = goalGate === 'gate-3' ? DEFAULT_GATE3 : DEFAULT_GATE2;
+
+  const goalDau = (ov.goalDau != null && ov.goalDau > 0) ? ov.goalDau : fallback.dau;
+  const goalDepth = (ov.goalDepth != null && ov.goalDepth > 0) ? ov.goalDepth : fallback.depth;
+  const goalConv = (ov.goalConv != null && ov.goalConv > 0) ? ov.goalConv : fallback.conv;
   const goalMode = (ov.goalMode === 'visitors' || ov.goalMode === 'dau') ? ov.goalMode : DEFAULT_GOAL_MODE;
   const days = [7, 14, 30].includes(Number(ov.days)) ? Number(ov.days) : DEFAULT_DAYS;
+  const paidOrders = (ov.paid != null && ov.paid >= 0) ? ov.paid : 0;
 
   const vercelConnected = Boolean(traffic && traffic.connected);
   const umamiConnected = Boolean(baseData.umami && baseData.umami.connected);
-  const analyticsConnected = vercelConnected || umamiConnected;
 
   const realPeriodVisitors = vercelConnected ? traffic.visitors : null;
   const realAvgDau = vercelConnected ? traffic.avgDau : (umamiConnected ? baseData.umami.dau : null);
@@ -1243,49 +1259,41 @@ function computeEffectiveStatus(baseData, traffic, ov) {
     ? (realPeriodVisitors != null ? realPeriodVisitors : realAvgDau)
     : realAvgDau;
   const realConv = vercelConnected ? traffic.aiExportConversionRate : (umamiConnected ? baseData.umami.aiExportConversionRate : null);
+  const realDepth = vercelConnected ? (traffic.castPerVisitor ?? traffic.castDone?.avgPerCaster ?? 0) : null;
 
-  const effectiveDau = (ov.dau != null) ? ov.dau : realPeople;
+  const effectivePeople = (ov.dau != null) ? ov.dau : realPeople;
   const effectiveConv = (ov.conv != null) ? ov.conv : realConv;
-
-  const metricNoun = goalMode === 'visitors' ? `近 ${days} 日訪客` : '日均訪客';
-  const castPerVisitor = vercelConnected
-    ? (traffic.castPerVisitor ?? traffic.castDone?.avgPerCaster ?? 0)
-    : null;
+  const effectiveDepth = realDepth;
+  const metricNoun = goalMode === 'visitors' ? `近 ${days} 日訪客` : '日均 DAU';
 
   const pctRatio = (val, target) => {
     if (val == null || target <= 0) return 0;
     return Math.min(100, Math.round((val / target) * 100));
   };
 
-  const gates = (baseData.gates || []).map((g) => {
-    if (g.id !== 'gate-3') return g;
-
-    const dauPct = pctRatio(effectiveDau, goalDau);
-    const convPct = pctRatio(effectiveConv, goalConv);
-    const connPct = analyticsConnected ? 100 : (effectiveDau != null && effectiveConv != null ? 100 : 0);
-
-    const connLabel = vercelConnected
-      ? 'Vercel Analytics 即時流量已串接'
-      : (umamiConnected ? 'Umami 流量已串接' : '即時流量 API 已連線（或手動試算）');
+  const buildRetentionGate = (g, targetPeople, targetDepth, targetConv, labelPrefix) => {
+    const peoplePct = pctRatio(effectivePeople, targetPeople);
+    const depthPct = pctRatio(effectiveDepth, targetDepth);
+    const convPct = pctRatio(effectiveConv, targetConv);
 
     const criteria = [
       {
-        label: connLabel,
-        met: connPct >= 100,
-        percent: connPct,
-        detail: vercelConnected ? `近 ${days} 日自動同步` : (ov.dau != null ? '本機試算模擬中' : '未設定 API Token')
+        label: `${labelPrefix} >= ${targetPeople}`,
+        met: effectivePeople != null && effectivePeople >= targetPeople,
+        percent: peoplePct,
+        detail: effectivePeople != null ? `${effectivePeople} / ${targetPeople}（${peoplePct}%）` : `0 / ${targetPeople}（待接數）`
       },
       {
-        label: `${metricNoun} >= ${goalDau}`,
-        met: effectiveDau != null && effectiveDau >= goalDau,
-        percent: dauPct,
-        detail: effectiveDau != null ? `${effectiveDau} / ${goalDau}（${dauPct}%）` : `0 / ${goalDau}（待接數）`
+        label: `人均起卦深度 >= ${targetDepth} 次/人`,
+        met: effectiveDepth != null && effectiveDepth >= targetDepth,
+        percent: depthPct,
+        detail: effectiveDepth != null ? `${effectiveDepth} / ${targetDepth} 次（${depthPct}%）` : `0 / ${targetDepth} 次（待接數）`
       },
       {
-        label: `AI 匯出轉換率 >= ${goalConv}%`,
-        met: effectiveConv != null && effectiveConv >= goalConv,
+        label: `AI 匯出轉換率 >= ${targetConv}%`,
+        met: effectiveConv != null && effectiveConv >= targetConv,
         percent: convPct,
-        detail: effectiveConv != null ? `${effectiveConv}% / ${goalConv}%（${convPct}%）` : `0% / ${goalConv}%（待接數）`
+        detail: effectiveConv != null ? `${effectiveConv}% / ${targetConv}%（${convPct}%）` : `0% / ${targetConv}%（待接數）`
       }
     ];
 
@@ -1296,7 +1304,7 @@ function computeEffectiveStatus(baseData, traffic, ov) {
 
     return {
       ...g,
-      scope: `${metricNoun} >= ${goalDau}、AI 匯出轉換率 >= ${goalConv}%`,
+      scope: `${labelPrefix} >= ${targetPeople}、人均起卦 >= ${targetDepth} 次、AI 匯出 >= ${targetConv}%`,
       criteria,
       progress,
       metCount,
@@ -1304,11 +1312,57 @@ function computeEffectiveStatus(baseData, traffic, ov) {
       unlocked,
       blocking
     };
+  };
+
+  const gates = (baseData.gates || []).map((g) => {
+    if (g.id === 'gate-2') {
+      const tPeople = goalGate === 'gate-2' ? goalDau : DEFAULT_GATE2.dau;
+      const tDepth = goalGate === 'gate-2' ? goalDepth : DEFAULT_GATE2.depth;
+      const tConv = goalGate === 'gate-2' ? goalConv : DEFAULT_GATE2.conv;
+      return buildRetentionGate(g, tPeople, tDepth, tConv, goalMode === 'visitors' ? '外部訪客' : metricNoun);
+    }
+    if (g.id === 'gate-3') {
+      const tPeople = goalGate === 'gate-3' ? goalDau : DEFAULT_GATE3.dau;
+      const tDepth = goalGate === 'gate-3' ? goalDepth : DEFAULT_GATE3.depth;
+      const tConv = goalGate === 'gate-3' ? goalConv : DEFAULT_GATE3.conv;
+      return buildRetentionGate(g, tPeople, tDepth, tConv, metricNoun);
+    }
+    if (g.id === 'gate-4') {
+      const paidOrDauMet = paidOrders >= 5 || (realAvgDau != null && realAvgDau >= 150);
+      const paidPct = Math.max(pctRatio(paidOrders, 5), pctRatio(realAvgDau, 150));
+      const criteria = [
+        {
+          label: '真實付費 >= 5 筆（或自然 DAU >= 150）',
+          met: paidOrDauMet,
+          percent: paidPct,
+          detail: `付費 ${paidOrders} / 5 筆 · DAU ${realAvgDau ?? 0} / 150`
+        },
+        {
+          label: '毛利率 >= 70%（成本試算）',
+          met: false,
+          percent: 0,
+          detail: '開啟單頁試賣後確認'
+        },
+        {
+          label: '防刷機制與免責條款就緒',
+          met: false,
+          percent: 0,
+          detail: '接入 LLM API 前最後確認'
+        }
+      ];
+      const progress = Math.round(criteria.reduce((sum, c) => sum + c.percent, 0) / criteria.length);
+      const metCount = criteria.filter(c => c.met).length;
+      const unlocked = criteria.every(c => c.met);
+      const blocking = criteria.filter(c => !c.met);
+      return { ...g, criteria, progress, metCount, totalCount: criteria.length, unlocked, blocking };
+    }
+    return g;
   });
 
   const currentGate = gates.find(g => !g.unlocked) || gates[gates.length - 1];
-  const now = currentGate.id === 'gate-3'
-    ? {
+  const now = currentGate.id === 'gate-1' && baseData.now?.gateId === 'gate-1'
+    ? baseData.now
+    : {
         gateId: currentGate.id,
         gateTitle: currentGate.title,
         gateScope: currentGate.scope,
@@ -1316,42 +1370,43 @@ function computeEffectiveStatus(baseData, traffic, ov) {
         unlockLabel: currentGate.unlockLabel,
         blockers: currentGate.blocking.slice(0, 3).map(c => ({
           label: c.label,
-          percent: c.percent,
+          percent: c.percent || 0,
           detail: c.detail || '待完成'
         })),
         instruction: baseData.now?.instruction || ''
+      };
+
+  const activeTargets = currentGate.id === 'gate-3'
+    ? {
+        people: goalGate === 'gate-3' ? goalDau : DEFAULT_GATE3.dau,
+        depth: goalGate === 'gate-3' ? goalDepth : DEFAULT_GATE3.depth,
+        conv: goalGate === 'gate-3' ? goalConv : DEFAULT_GATE3.conv
       }
-    : (currentGate.id === baseData.now?.gateId
-        ? baseData.now
-        : {
-            gateId: currentGate.id,
-            gateTitle: currentGate.title,
-            gateScope: currentGate.scope,
-            progress: currentGate.progress,
-            unlockLabel: currentGate.unlockLabel,
-            blockers: currentGate.blocking.slice(0, 3).map(c => ({
-              label: c.label,
-              percent: c.percent || 0,
-              detail: '待完成'
-            })),
-            instruction: baseData.now?.instruction || ''
-          });
+    : {
+        people: goalGate === 'gate-2' ? goalDau : DEFAULT_GATE2.dau,
+        depth: goalGate === 'gate-2' ? goalDepth : DEFAULT_GATE2.depth,
+        conv: goalGate === 'gate-2' ? goalConv : DEFAULT_GATE2.conv
+      };
 
   return {
     ...baseData,
     gates,
     now,
     _meta: {
+      goalGate,
       goalDau,
+      goalDepth,
       goalConv,
       goalMode,
+      activeTargets,
       metricNoun,
       days,
+      paidOrders,
       vercelConnected,
       umamiConnected,
-      effectiveDau,
+      effectiveDau: effectivePeople,
       effectiveConv,
-      castPerVisitor
+      castPerVisitor: effectiveDepth
     }
   };
 }
@@ -1588,33 +1643,37 @@ function render(rawData) {
       kpiGrid.appendChild(card);
     };
 
-    const peoplePct = dau != null ? Math.min(100, Math.round((dau / meta.goalDau) * 100)) : 0;
+    const tPeople = meta.activeTargets.people;
+    const tDepth = meta.activeTargets.depth;
+    const tConv = meta.activeTargets.conv;
+
+    const peoplePct = dau != null ? Math.min(100, Math.round((dau / tPeople) * 100)) : 0;
     addKpi(
       meta.goalMode === 'visitors' ? `近 ${days} 日不重複訪客` : `近 ${days} 日平均 DAU`,
-      dau != null ? `${dau} / ${meta.goalDau}` : '未串接',
+      dau != null ? `${dau} / ${tPeople}` : '未串接',
       isManualDau
         ? `本機試算模擬｜達成 ${peoplePct}%`
         : (meta.vercelConnected ? `達成 ${peoplePct}%｜總瀏覽 ${liveTraffic.pageviews} 次` : '尚未連線流量 API'),
-      dau != null && dau >= meta.goalDau ? 'is-ok' : (dau != null ? 'is-warn' : '')
+      dau != null && dau >= tPeople ? 'is-ok' : (dau != null ? 'is-warn' : '')
     );
 
     addKpi(
       'AI 匯出轉換率',
       conv != null ? `${conv}%` : '未串接',
       isManualConv
-        ? `本機試算模擬｜目標 ${meta.goalConv}%`
-        : (meta.vercelConnected ? `匯出 ${aiExport?.visitors ?? 0} 人 / 訪客 ${liveTraffic.visitors} 人｜目標 ${meta.goalConv}%` : `目標 >= ${meta.goalConv}%`),
-      conv != null && conv >= meta.goalConv ? 'is-ok' : (conv != null ? 'is-warn' : '')
+        ? `本機試算模擬｜目標 ${tConv}%`
+        : (meta.vercelConnected ? `匯出 ${aiExport?.visitors ?? 0} 人 / 訪客 ${liveTraffic.visitors} 人｜目標 ${tConv}%` : `目標 >= ${tConv}%`),
+      conv != null && conv >= tConv ? 'is-ok' : (conv != null ? 'is-warn' : '')
     );
 
     const depth = meta.castPerVisitor;
     addKpi(
       '人均起卦深度（黏著）',
-      depth != null ? `${depth} 次/人` : '未串接',
+      depth != null ? `${depth} / ${tDepth} 次` : '未串接',
       meta.vercelConnected
-        ? `共起卦 ${castDone?.count ?? 0} 次、匯出 ${aiExport?.count ?? 0} 次（>= 2.0 屬高黏著）`
-        : '衡量單人重複回訪強度',
-      depth != null && depth >= 2 ? 'is-ok' : (depth != null && depth > 0 ? 'is-warn' : '')
+        ? `共起卦 ${castDone?.count ?? 0} 次、匯出 ${aiExport?.count ?? 0} 次｜目標 ${tDepth} 次/人`
+        : `目標 >= ${tDepth} 次/人`,
+      depth != null && depth >= tDepth ? 'is-ok' : (depth != null && depth > 0 ? 'is-warn' : '')
     );
   }
 
@@ -1685,8 +1744,10 @@ function render(rawData) {
   // ---- 目標與試算欄位回填 ----
   $('goal-mode').value = meta.goalMode;
   $('goal-dau').value = meta.goalDau;
+  $('goal-depth').value = meta.goalDepth;
   $('goal-conv').value = meta.goalConv;
   $('traffic-days').value = String(days);
+  $('ov-paid').value = meta.paidOrders > 0 ? String(meta.paidOrders) : '';
   $('ov-dau').value = overrides.dau != null ? overrides.dau : '';
   $('ov-conv').value = overrides.conv != null ? overrides.conv : '';
   const evInput = $('ov-events');
@@ -1694,10 +1755,8 @@ function render(rawData) {
   else if (localEvents > 0) evInput.value = localEvents;
 
   document.querySelectorAll('.preset-btn').forEach((btn) => {
-    const pDau = Number(btn.dataset.goalDau);
-    const pConv = Number(btn.dataset.goalConv);
-    const pMode = btn.dataset.goalMode || DEFAULT_GOAL_MODE;
-    btn.classList.toggle('is-active', pDau === meta.goalDau && pConv === meta.goalConv && pMode === meta.goalMode);
+    const pGate = btn.dataset.goalGate || DEFAULT_GOAL_GATE;
+    btn.classList.toggle('is-active', pGate === meta.goalGate);
   });
 }
 
@@ -1799,14 +1858,15 @@ function bindEvents() {
 
   document.querySelectorAll('.preset-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
+      const goalGate = btn.dataset.goalGate || DEFAULT_GOAL_GATE;
       const goalDau = Number(btn.dataset.goalDau);
+      const goalDepth = Number(btn.dataset.goalDepth);
       const goalConv = Number(btn.dataset.goalConv);
       const goalMode = btn.dataset.goalMode || DEFAULT_GOAL_MODE;
-      const next = { ...overrides, goalDau, goalConv, goalMode };
+      const next = { ...overrides, goalGate, goalDau, goalDepth, goalConv, goalMode };
       saveOverrides(next);
       if (rawStatusData) render(rawStatusData);
-      const label = goalMode === 'visitors' ? `區間訪客 >= ${goalDau}` : `日均 DAU >= ${goalDau}`;
-      toast(`🎯 已切換階段目標：${label}、轉換率 >= ${goalConv}%`);
+      toast(`🎯 已套用 ${goalGate === 'gate-3' ? 'Gate 3 試賣線' : 'Gate 2 買網域線'}：訪客 ${goalDau}／深度 ${goalDepth} 次／轉換 ${goalConv}%`);
     });
   });
 
@@ -1827,8 +1887,10 @@ function bindEvents() {
   $('save-overrides').addEventListener('click', () => {
     const goalMode = $('goal-mode').value === 'visitors' ? 'visitors' : 'dau';
     const goalDauRaw = $('goal-dau').value.trim();
+    const goalDepthRaw = $('goal-depth').value.trim();
     const goalConvRaw = $('goal-conv').value.trim();
     const daysRaw = $('traffic-days').value;
+    const paidRaw = $('ov-paid').value.trim();
     const dauRaw = $('ov-dau').value.trim();
     const convRaw = $('ov-conv').value.trim();
     const evRaw = $('ov-events').value.trim();
@@ -1836,10 +1898,14 @@ function bindEvents() {
     const next = { ...overrides, goalMode };
     if (goalDauRaw !== '') next.goalDau = Math.max(1, Math.round(Number(goalDauRaw) || DEFAULT_GOAL_DAU));
     else delete next.goalDau;
+    if (goalDepthRaw !== '') next.goalDepth = Math.max(0.5, Math.round((Number(goalDepthRaw) || DEFAULT_GOAL_DEPTH) * 10) / 10);
+    else delete next.goalDepth;
     if (goalConvRaw !== '') next.goalConv = Math.min(100, Math.max(1, Math.round(Number(goalConvRaw) || DEFAULT_GOAL_CONV)));
     else delete next.goalConv;
     if ([7, 14, 30].includes(Number(daysRaw))) next.days = Number(daysRaw);
 
+    if (paidRaw !== '') next.paid = Math.max(0, Math.round(Number(paidRaw) || 0));
+    else delete next.paid;
     if (dauRaw !== '') next.dau = Math.max(0, Number(dauRaw) || 0);
     else delete next.dau;
     if (convRaw !== '') next.conv = Math.min(100, Math.max(0, Number(convRaw) || 0));
@@ -1856,12 +1922,14 @@ function bindEvents() {
     const ok = saveOverrides({});
     $('goal-mode').value = DEFAULT_GOAL_MODE;
     $('goal-dau').value = String(DEFAULT_GOAL_DAU);
+    $('goal-depth').value = String(DEFAULT_GOAL_DEPTH);
     $('goal-conv').value = String(DEFAULT_GOAL_CONV);
     $('traffic-days').value = String(DEFAULT_DAYS);
+    $('ov-paid').value = '';
     $('ov-dau').value = '';
     $('ov-conv').value = '';
     $('ov-events').value = '';
-    toast(ok ? '↺ 已重設目標與本機試算' : '⚠️ 重設失敗');
+    toast(ok ? '↺ 已重設為 9.4 分標準門檻' : '⚠️ 重設失敗');
     if (ok && rawStatusData) render(rawStatusData);
   });
 }

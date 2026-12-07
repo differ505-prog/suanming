@@ -531,56 +531,54 @@ export async function buildStatus(options = {}) {
 
   const umami = await fetchUmamiStats();
 
-  // ===== Gate 結構（對應 task.md 的四個解鎖關卡）=====
+  // ===== Gate 結構（9.4 分防過度開發 · 收款導向四關卡）=====
   const gates = [
     {
       id: 'gate-1',
       order: 1,
-      title: '內功與跨裝置自癒',
-      scope: 'v4.8 + v5.0–v5.1',
-      unlockLabel: '親友小圈內測',
+      title: '最小可用核心與品保',
+      scope: '核心起卦 + AI 匯出 + Bundle < 800KB + 無硬編碼',
+      unlockLabel: '發給親友小圈實測（嚴禁回頭加內功）',
       criteria: [
-        { label: '跨裝置同步與本機自癒（CS）', met: stages['v4.8 (CS)'].percent >= 100, percent: stages['v4.8 (CS)'].percent },
-        { label: '六爻正統引擎與法則（LY）', met: stages['v5.0 (LY)'].percent >= 100, percent: stages['v5.0 (LY)'].percent },
-        { label: '核心模組就位', met: modules.criticalModulesPresent, percent: modules.criticalModulesPresent ? 100 : 0 },
-        { label: '黃金測試集就位', met: modules.goldenTestsPresent, percent: modules.goldenTestsPresent ? 100 : 0 }
+        { label: '跨裝置同步與核心六爻引擎（CS + LY）', met: stages['v4.8 (CS)'].percent >= 100 && stages['v5.0 (LY)'].percent >= 100, percent: Math.round((stages['v4.8 (CS)'].percent + stages['v5.0 (LY)'].percent) / 2) },
+        { label: '核心模組與黃金測試就位', met: modules.criticalModulesPresent && modules.goldenTestsPresent, percent: (modules.criticalModulesPresent && modules.goldenTestsPresent) ? 100 : 0 },
+        { label: 'Bundle < 800KB 且無殘留硬編碼網域', met: bundle.underLimit && domains.count === 0, percent: bundle.percent }
       ]
     },
     {
       id: 'gate-2',
       order: 2,
-      title: '碾壓競品與 9.2 分顏值',
-      scope: 'v5.2–v5.4 + Bundle < 800KB',
-      unlockLabel: '立即購買正式網域＋對外公開引流',
+      title: '真實留存與買網域線',
+      scope: '外部訪客 >= 20、人均起卦 >= 1.5 次、AI 匯出 >= 20%',
+      unlockLabel: '購買正式網域＋啟動公開社群引流',
       criteria: [
-        { label: '六爻情境矩陣（v5.2）', met: modules.modules.find(m => m.path === 'js/liuyao-scenarios.js')?.exists || false, percent: 0 },
-        { label: 'Bundle 體積 < 800KB', met: bundle.underLimit, percent: bundle.percent },
-        { label: '無殘留硬編碼網域', met: domains.count === 0, percent: 0 }
+        { label: '外部不重複訪客 >= 20', met: false, percent: 0 },
+        { label: '人均起卦深度 >= 1.5 次/人', met: false, percent: 0 },
+        { label: 'AI 匯出轉換率 >= 20%', met: (umami.aiExportConversionRate ?? 0) >= 20, percent: 0 }
       ]
     },
     {
       id: 'gate-3',
       order: 3,
-      title: 'PMF 流量與留存驗證',
-      scope: 'DAU >= 300、AI 匯出轉換率 >= 30%',
-      unlockLabel: '啟動免 API 輕商業化（進階報告／多人物）',
+      title: '免後端輕商業試賣',
+      scope: '近 7 日訪客 >= 50、人均起卦 >= 1.8 次、AI 匯出 >= 25%',
+      unlockLabel: '啟動免 API 輕商業化（進階報告／單頁結帳）',
       criteria: [
-        { label: 'Umami 流量已串接', met: umami.connected, percent: 0 },
-        { label: 'DAU >= 300', met: (umami.dau ?? 0) >= 300, percent: 0 },
-        { label: 'AI 匯出轉換率 >= 30%', met: (umami.aiExportConversionRate ?? 0) >= 30, percent: 0 }
+        { label: '近 7 日外部訪客 >= 50', met: false, percent: 0 },
+        { label: '人均起卦深度 >= 1.8 次/人', met: false, percent: 0 },
+        { label: 'AI 匯出轉換率 >= 25%', met: (umami.aiExportConversionRate ?? 0) >= 25, percent: 0 }
       ]
     },
     {
       id: 'gate-4',
       order: 4,
-      title: '商業基建與合規就緒',
-      scope: '雲端帳務／金流／防刷／毛利 >= 70%／免責條款',
-      unlockLabel: '正式接入付費 LLM API',
+      title: '付費 LLM API 與雲端基建',
+      scope: '真實付費 >= 5 筆（或 DAU >= 150）、毛利 >= 70%、防刷與條款',
+      unlockLabel: '正式開發雲端帳務與接入付費 LLM API',
       criteria: [
-        { label: '雲端帳務與金流', met: false, percent: 0 },
-        { label: '防刷機制', met: false, percent: 0 },
-        { label: '毛利率 >= 70%', met: false, percent: 0 },
-        { label: '免責條款', met: false, percent: 0 }
+        { label: '真實付費 >= 5 筆（或自然 DAU >= 150）', met: (umami.dau ?? 0) >= 150, percent: 0 },
+        { label: '毛利率 >= 70%（成本試算）', met: false, percent: 0 },
+        { label: '防刷機制與免責條款就緒', met: false, percent: 0 }
       ]
     }
   ];

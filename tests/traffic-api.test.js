@@ -156,6 +156,10 @@ describe('Vercel Analytics /api/traffic 與戰情室連動', () => {
     expect(html).toContain('id="kpi-grid"');
     expect(html).toContain('id="ignore-self-toggle"');
     expect(html).toContain('id="goal-mode"');
+    expect(html).toContain('id="goal-depth"');
+    expect(html).toContain('id="ov-paid"');
     expect(html).toContain('tech-details');
+    expect(html).toContain('Gate 2｜買網域線');
+    expect(html).toContain('Gate 3｜免 API 試賣線');
   });
 });
