@@ -56,6 +56,18 @@ function formatBytes(bytes) {
 }
 
 /**
+ * 將「目前值 / 目標值」換算為 0–100 的進度百分比（缺值視為 0）
+ * @param {number|null|undefined} value
+ * @param {number} goal
+ * @returns {number}
+ */
+export function clampPercent(value, goal) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || !Number.isFinite(goal) || goal <= 0) return 0;
+  return Math.max(0, Math.min(100, Math.round((n / goal) * 100)));
+}
+
+/**
  * 遞迴列出目錄內檔案（相對於 dir）
  * @param {string} dir
  * @param {string} [base]
@@ -125,6 +137,7 @@ export function parseTaskProgress(markdown) {
     'v4.8 (CS)': parseStageProgress(markdown, /\bCS\d/),
     'v5.0 (LY)': parseStageProgress(markdown, /\bLY\d/),
     'dashboard (DB)': parseStageProgress(markdown, /\bDB\d/),
+    'v5.5 (B)': parseStageProgress(markdown, /\bB\d｜/),
     '歷史封存': parseStageProgress(markdown, /\b(EC|LF|L|A1)-?\d/)
   };
 
@@ -396,6 +409,8 @@ export async function fetchUmamiStats() {
       reason: `未設定 ${missing.join(' / ')}`,
       dau: null,
       dauChangePercent: null,
+      castVisitors: null,
+      castDepth: null,
       aiExportConversionRate: null,
       events: null,
       windowDays: 7
@@ -423,6 +438,8 @@ export async function fetchUmamiStats() {
         reason: `Umami 回應 HTTP ${statsRes.status}`,
         dau: null,
         dauChangePercent: null,
+        castVisitors: null,
+        castDepth: null,
         aiExportConversionRate: null,
         events: null,
         windowDays: 7
@@ -431,8 +448,10 @@ export async function fetchUmamiStats() {
 
     const statsData = await statsRes.json();
 
-    // 事件統計（用於計算「複製／開啟 AI」轉換率）
+    // 事件統計（用於計算「實際起卦人數／深度」與「複製／開啟 AI」轉換率）
     let aiExportConversionRate = null;
+    let castVisitors = null;
+    let castDepth = null;
     try {
       const eventsUrl = `${base}/api/websites/${encodeURIComponent(websiteId)}/events?startAt=${startAt}&endAt=${endAt}`;
       const eventsRes = await fetch(eventsUrl, {
@@ -446,6 +465,15 @@ export async function fetchUmamiStats() {
           : (Array.isArray(eventsData?.data) ? eventsData.data : []);
         const views = list.filter(e => e.eventName === 'pageview' || e.eventType === 'pageview').length;
         const aiEvents = list.filter(e => /ai|copy|export|gemini|chatgpt|openai/i.test(String(e.eventName || ''))).length;
+        // 實際起卦：cast_done 事件的獨立訪客數與總次數（人均深度 = 次數 / 起卦人數）
+        const castEvents = list.filter(e => /cast_done|castdone|起卦完成/i.test(String(e.eventName || e.eventType || '')));
+        const castDoneCount = castEvents.reduce((sum, e) => sum + (Number(e.count ?? e.value ?? 1) || 1), 0);
+        const castVisitorSet = new Set();
+        for (const e of castEvents) {
+          if (e.visitorId) castVisitorSet.add(e.visitorId);
+        }
+        castVisitors = castVisitorSet.size > 0 ? castVisitorSet.size : castEvents.length;
+        castDepth = castVisitors > 0 ? Math.round((castDoneCount / castVisitors) * 10) / 10 : null;
         if (views > 0) {
           aiExportConversionRate = Math.round((aiEvents / views) * 100);
         }
@@ -461,6 +489,8 @@ export async function fetchUmamiStats() {
       reason: null,
       dau: Number.isFinite(dau) ? dau : null,
       dauChangePercent: null,
+      castVisitors,
+      castDepth,
       aiExportConversionRate,
       events: null,
       windowDays: 7
@@ -472,6 +502,8 @@ export async function fetchUmamiStats() {
       reason: `Umami 請求失敗：${e?.message || '未知錯誤'}`,
       dau: null,
       dauChangePercent: null,
+      castVisitors: null,
+      castDepth: null,
       aiExportConversionRate: null,
       events: null,
       windowDays: 7
@@ -549,24 +581,27 @@ export async function buildStatus(options = {}) {
       id: 'gate-2',
       order: 2,
       title: '真實留存與買網域線',
-      scope: '外部訪客 >= 20、人均起卦 >= 1.5 次、AI 匯出 >= 20%',
+      // v5.5 方案 B：漏斗緩衝破關黃金門檻（含測試緩衝，防路人假達標）
+      scope: '外部不重複訪客 >= 30（含測試緩衝）、實際起卦 >= 12 人、人均起卦 >= 1.5 次/人、AI 匯出 >= 20%',
       unlockLabel: '購買正式網域＋啟動公開社群引流',
       criteria: [
-        { label: '外部不重複訪客 >= 20', met: false, percent: 0 },
-        { label: '人均起卦深度 >= 1.5 次/人', met: false, percent: 0 },
-        { label: 'AI 匯出轉換率 >= 20%', met: (umami.aiExportConversionRate ?? 0) >= 20, percent: 0 }
+        { label: '外部不重複訪客 >= 30', met: (umami.dau ?? 0) >= 30, percent: clampPercent(umami.dau, 30) },
+        { label: '實際起卦人數 >= 12 人', met: (umami.castVisitors ?? 0) >= 12, percent: clampPercent(umami.castVisitors, 12) },
+        { label: '人均起卦深度 >= 1.5 次/人', met: (umami.castDepth ?? 0) >= 1.5, percent: clampPercent(umami.castDepth, 1.5) },
+        { label: 'AI 匯出轉換率 >= 20%', met: (umami.aiExportConversionRate ?? 0) >= 20, percent: clampPercent(umami.aiExportConversionRate, 20) }
       ]
     },
     {
       id: 'gate-3',
       order: 3,
       title: '免後端輕商業試賣',
-      scope: '近 7 日訪客 >= 50、人均起卦 >= 1.8 次、AI 匯出 >= 25%',
+      scope: '近 7 日外部訪客 >= 80、實際起卦 >= 30 人、人均起卦 >= 1.8 次/人、AI 匯出 >= 25%',
       unlockLabel: '啟動免 API 輕商業化（進階報告／單頁結帳）',
       criteria: [
-        { label: '近 7 日外部訪客 >= 50', met: false, percent: 0 },
-        { label: '人均起卦深度 >= 1.8 次/人', met: false, percent: 0 },
-        { label: 'AI 匯出轉換率 >= 25%', met: (umami.aiExportConversionRate ?? 0) >= 25, percent: 0 }
+        { label: '近 7 日外部訪客 >= 80', met: (umami.dau ?? 0) >= 80, percent: clampPercent(umami.dau, 80) },
+        { label: '實際起卦人數 >= 30 人', met: (umami.castVisitors ?? 0) >= 30, percent: clampPercent(umami.castVisitors, 30) },
+        { label: '人均起卦深度 >= 1.8 次/人', met: (umami.castDepth ?? 0) >= 1.8, percent: clampPercent(umami.castDepth, 1.8) },
+        { label: 'AI 匯出轉換率 >= 25%', met: (umami.aiExportConversionRate ?? 0) >= 25, percent: clampPercent(umami.aiExportConversionRate, 25) }
       ]
     },
     {
@@ -596,15 +631,35 @@ export async function buildStatus(options = {}) {
 
   // ===== NOW：唯一焦點卡 =====
   const currentGate = gates.find(g => !g.unlocked) || gates[gates.length - 1];
+  const describeCriterion = (c) => {
+    if (c.label.includes('Bundle')) return `目前 ${bundle.sizeLabel} / 上限 ${bundle.limitLabel}`;
+    if (c.label.includes('Umami')) return umami.connected ? '已串接' : '未串接（可先手動覆寫）';
+    if (c.label.includes('硬編碼網域')) return domains.count === 0 ? '已清零' : `仍有 ${domains.count} 處殘留`;
+    if (c.label.includes('模組')) return modules.criticalModulesPresent ? '已就位' : '有缺口';
+    if (c.label.includes('測試集')) return modules.goldenTestsPresent ? '已就位' : '有缺口';
+    if (c.label.includes('實際起卦人數')) {
+      const goal = /\d+/.exec(c.label)?.[0] ?? '?';
+      return umami.castVisitors != null ? `${umami.castVisitors} / ${goal} 人` : `0 / ${goal} 人（待接數）`;
+    }
+    if (c.label.includes('人均起卦深度')) {
+      const goal = /([\d.]+)/.exec(c.label)?.[1] ?? '?';
+      return umami.castDepth != null ? `${umami.castDepth} / ${goal} 次` : `0 / ${goal} 次（待接數）`;
+    }
+    if (c.label.includes('AI 匯出轉換率')) {
+      const goal = /\d+/.exec(c.label)?.[0] ?? '?';
+      return umami.aiExportConversionRate != null ? `${umami.aiExportConversionRate}% / ${goal}%` : `0% / ${goal}%（待接數）`;
+    }
+    if (c.label.includes('訪客')) {
+      const goal = /\d+/.exec(c.label)?.[0] ?? '?';
+      return umami.dau != null ? `${umami.dau} / ${goal} 人` : `0 / ${goal} 人（待接數）`;
+    }
+    return '待完成';
+  };
+
   const focusCriteria = currentGate.blocking.slice(0, 3).map(c => ({
     label: c.label,
     percent: c.percent || 0,
-    detail: c.label.includes('Bundle') ? `目前 ${bundle.sizeLabel} / 上限 ${bundle.limitLabel}`
-      : (c.label.includes('Umami') ? (umami.connected ? '已串接' : '未串接（可先手動覆寫）')
-        : (c.label.includes('硬編碼網域') ? (domains.count === 0 ? '已清零' : `仍有 ${domains.count} 處殘留`)
-          : (c.label.includes('模組') ? (modules.criticalModulesPresent ? '已就位' : '有缺口')
-            : (c.label.includes('測試集') ? (modules.goldenTestsPresent ? '已就位' : '有缺口')
-              : '待完成'))))
+    detail: describeCriterion(c)
   }));
 
   const now = {
@@ -640,6 +695,8 @@ export async function buildStatus(options = {}) {
       reason: umami.reason,
       dau: umami.dau,
       dauChangePercent: umami.dauChangePercent,
+      castVisitors: umami.castVisitors,
+      castDepth: umami.castDepth,
       aiExportConversionRate: umami.aiExportConversionRate,
       windowDays: umami.windowDays,
       // 明確聲明：Token 絕不落地

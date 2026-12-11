@@ -100,3 +100,13 @@
 - [x] **V53-2｜深層防幻覺 AI Prompt 與紫微雙引擎合參（`js/prompt.js`）**：新增 10 條防幻覺守則（18 條全編）、格局／應期注入與紫微本命交叉印證。
 - [x] **V54-1｜旗艦視覺工藝與 14 主星 9:16 限動圖卡邊框（`css/style.css` ＋ `js/share-card.js`）**：維持 `1080×1920` 安全區與 `scale: 1`，新增 14 主星五行微光邊框與四角極簡金線回紋 SVG 角飾。
 - [x] **V54-2 & R2-1–R2-2｜回歸測試與紅線收斂**：修復匯出預覽同步與 `buildSummary` 應爻位置（消滅 `undefined`）；新增 `tests/liuyao-v51-v54.test.js`（74 項），全站 **17 files / 689 tests 全綠通過**。
+
+
+## v5.5 方案 B｜漏斗緩衝破關黃金門檻（Round 2 達標：9.45 / 10.0）
+
+- [x] **B1｜狀態引擎升級方案 B 黃金門檻（`scripts/generate-status.mjs`）**：Gate 2 升級為 `30 訪客 / 12 實際起卦人 / 1.5 次深度 / 20% 轉換`，Gate 3 升級為 `80 訪客 / 30 實際起卦人 / 1.8 次深度 / 25% 轉換`，新增 `clampPercent()` 與 Umami `castVisitors` / `castDepth` 統計。
+- [x] **B2｜戰情室預設門檻與「目標實際起卦人數」欄位（`dashboard.html`）**：更新 `DEFAULT_GATE2` / `DEFAULT_GATE3`、preset 按鈕與 `#goal-casters` 欄位並納入 `localStorage['suanming_admin_overrides']` 儲存與重設。
+- [x] **B3｜首屏 4 卡對稱排版、關卡驗真與 Umami `castDepth` 同步（`dashboard.html`）**：桌機 `.kpi-grid` 改 `repeat(4, minmax(0, 1fr))`（960px 雙欄、720px 單欄），首屏顯示「實際起卦人數（防路人）」與本機純淨度狀態並將 `actual casters` 納入 Gate 2/3 計分。
+- [x] **B4｜跨裝置免污染測試連結 `?ignore_self=1`、`cleanUrl` 與降級框（`index.html`、`js/analytics.js`、`dashboard.html`）**：新增 `captureIgnoreSelfFromUrl()`（寫入 `suanming_ignore_self` 並保留 hash 清除參數）、相容 `/dashboard` cleanUrl 清洗與複製失敗展開 `#mobile-link-fallback` 可選取輸入框。
+- [x] **B5｜戰情室 375px 多端適配與降級引導打磨（`dashboard.html`）**：補齊 375px 斷點堆疊、`:focus-visible` 焦點環與 `/api/traffic` 降級原因／重試引導。
+- [x] **B6｜自動化測試與 Static Build Gate（`tests/roadmap-b-funnel.test.js`）**：新增 38 項測試涵蓋 B1–B6 靜態與 `computeEffectiveStatus` 執行期驗證，全站 **20 files / 747 tests 全綠通過**、`dist/bundle.js` **784.1 KB < 800 KB**。

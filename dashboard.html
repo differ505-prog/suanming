@@ -642,12 +642,17 @@ html, body {
   color: var(--accent);
 }
 
-/* 首屏 3 大商業決策大卡（總監極簡版） */
+/* 首屏 4 大商業決策大卡（總監極簡版） */
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 32px;
+}
+
+/* 平板／窄桌機：4 卡改為 2×2 對稱，避免 3+1 孤立破版 */
+@media (max-width: 960px) {
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 .kpi-card {
@@ -703,6 +708,41 @@ html, body {
   color: var(--text-muted);
   flex: 1;
   min-width: 200px;
+}
+
+/* 複製失敗時的降級框：可直接全選複製連結 */
+.ignore-fallback {
+  margin: -4px 0 16px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--border-accent);
+  background: var(--bg-input);
+  display: grid;
+  gap: 6px;
+}
+
+.ignore-fallback label {
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  letter-spacing: 0.06em;
+}
+
+.ignore-fallback input {
+  min-height: 44px;
+  padding: 10px 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8125rem;
+  width: 100%;
+}
+
+.ignore-fallback input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-glow);
 }
 
 .tech-details {
@@ -802,6 +842,34 @@ html, body {
   /* 桌機橫向 → 手機轉直向卡片 */
   .gate-map svg { min-width: 560px; }
   .gate-map-mobile-note { display: block; }
+
+  /* v5.5 B5｜375px 零溢位：所有橫向列一律換行堆疊 */
+  .kpi-grid { grid-template-columns: 1fr; gap: 10px; }
+  .kpi-card { padding: 16px 14px; }
+  .kpi-val { font-size: 1.5rem; }
+  .preset-row { flex-direction: column; }
+  .preset-btn { width: 100%; text-align: left; line-height: 1.5; }
+  .ignore-row { flex-direction: column; align-items: stretch; gap: 10px; }
+  .ignore-row .ignore-txt { min-width: 0; }
+  .ignore-row .btn { width: 100%; }
+  .form-grid { grid-template-columns: 1fr; }
+  .blockers li { flex-wrap: wrap; }
+  .topbar { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .now-card, .ops-slot, .gate-card, .health-card, .kpi-card { overflow-wrap: anywhere; }
+}
+
+/* 觸控與鍵盤焦點環（全尺寸一致） */
+.preset-btn:focus-visible,
+.cmd-preview summary:focus-visible,
+.gate-node:focus-visible,
+.tech-details summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.field select:focus-visible,
+.field input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .gate-map-mobile-note {
@@ -873,7 +941,7 @@ html, body {
       </details>
     </section>
 
-    <!-- 1.5 核心商業決策 3 大卡 -->
+    <!-- 1.5 核心商業決策 4 大卡 -->
     <section aria-labelledby="kpi-title">
       <h2 class="section-title" id="kpi-title">核心流量決策指標（3 秒判讀）</h2>
       <div class="kpi-grid" id="kpi-grid"></div>
@@ -907,16 +975,21 @@ html, body {
       <div class="ignore-row">
         <span class="ignore-txt" id="ignore-self-status">檢查本機排除狀態中…</span>
         <button type="button" class="btn ghost" id="ignore-self-toggle">切換排除這台裝置</button>
+        <button type="button" class="btn ghost" id="copy-mobile-test-link">📱 複製手機免計入測試連結</button>
+      </div>
+      <div class="ignore-fallback hidden" id="mobile-link-fallback">
+        <label for="mobile-link-input">手機免計入連結（長按或 Ctrl+C 複製）</label>
+        <input type="text" id="mobile-link-input" readonly>
       </div>
       <p class="ops-note">
         可隨時切換階段門檻（上方 NOW 進度條與 Gate 3 百分比會即時連動重算）；試算欄位留空即自動套用 Vercel 即時流量，資料僅存於本機 <code>localStorage['suanming_admin_overrides']</code>。
       </p>
       <div class="preset-row" role="group" aria-label="快速套用階段目標">
-        <button type="button" class="preset-btn" id="preset-v1" data-goal-gate="gate-2" data-goal-dau="20" data-goal-depth="1.5" data-goal-conv="20" data-goal-mode="visitors">
-          Gate 2｜買網域線（訪客 20／深度 1.5／轉換 20%）
+        <button type="button" class="preset-btn" id="preset-v1" data-goal-gate="gate-2" data-goal-dau="30" data-goal-casters="12" data-goal-depth="1.5" data-goal-conv="20" data-goal-mode="visitors">
+          Gate 2｜買網域線（訪客 30／起卦 12 人／深度 1.5／轉換 20%）
         </button>
-        <button type="button" class="preset-btn" id="preset-gate3" data-goal-gate="gate-3" data-goal-dau="50" data-goal-depth="1.8" data-goal-conv="25" data-goal-mode="visitors">
-          Gate 3｜免 API 試賣線（訪客 50／深度 1.8／轉換 25%）
+        <button type="button" class="preset-btn" id="preset-gate3" data-goal-gate="gate-3" data-goal-dau="80" data-goal-casters="30" data-goal-depth="1.8" data-goal-conv="25" data-goal-mode="visitors">
+          Gate 3｜免 API 試賣線（訪客 80／起卦 30 人／深度 1.8／轉換 25%）
         </button>
       </div>
       <div class="form-grid">
@@ -929,7 +1002,11 @@ html, body {
         </div>
         <div class="field">
           <label for="goal-dau">目標訪客門檻（人）</label>
-          <input type="number" id="goal-dau" min="1" step="1" placeholder="預設：20" inputmode="numeric">
+          <input type="number" id="goal-dau" min="1" step="1" placeholder="預設：30" inputmode="numeric">
+        </div>
+        <div class="field">
+          <label for="goal-casters">目標實際起卦人數（人）</label>
+          <input type="number" id="goal-casters" min="1" step="1" placeholder="預設：12" inputmode="numeric">
         </div>
         <div class="field">
           <label for="goal-depth">目標人均起卦深度（次）</label>
@@ -988,10 +1065,11 @@ const TRAFFIC_API = '/api/traffic';
 const OVERRIDES_KEY = 'suanming_admin_overrides';
 const IGNORE_SELF_KEY = 'suanming_ignore_self';
 const LOCAL_EVENTS_KEY = 'suanming_events';
-const DEFAULT_GATE2 = { dau: 20, depth: 1.5, conv: 20 };
-const DEFAULT_GATE3 = { dau: 50, depth: 1.8, conv: 25 };
+const DEFAULT_GATE2 = { dau: 30, casters: 12, depth: 1.5, conv: 20 };
+const DEFAULT_GATE3 = { dau: 80, casters: 30, depth: 1.8, conv: 25 };
 const DEFAULT_GOAL_GATE = 'gate-2';
 const DEFAULT_GOAL_DAU = DEFAULT_GATE2.dau;
+const DEFAULT_GOAL_CASTERS = DEFAULT_GATE2.casters;
 const DEFAULT_GOAL_DEPTH = DEFAULT_GATE2.depth;
 const DEFAULT_GOAL_CONV = DEFAULT_GATE2.conv;
 const DEFAULT_GOAL_MODE = 'visitors';
@@ -1244,6 +1322,7 @@ function computeEffectiveStatus(baseData, traffic, ov) {
   const fallback = goalGate === 'gate-3' ? DEFAULT_GATE3 : DEFAULT_GATE2;
 
   const goalDau = (ov.goalDau != null && ov.goalDau > 0) ? ov.goalDau : fallback.dau;
+  const goalCasters = (ov.goalCasters != null && ov.goalCasters > 0) ? ov.goalCasters : fallback.casters;
   const goalDepth = (ov.goalDepth != null && ov.goalDepth > 0) ? ov.goalDepth : fallback.depth;
   const goalConv = (ov.goalConv != null && ov.goalConv > 0) ? ov.goalConv : fallback.conv;
   const goalMode = (ov.goalMode === 'visitors' || ov.goalMode === 'dau') ? ov.goalMode : DEFAULT_GOAL_MODE;
@@ -1259,11 +1338,16 @@ function computeEffectiveStatus(baseData, traffic, ov) {
     ? (realPeriodVisitors != null ? realPeriodVisitors : realAvgDau)
     : realAvgDau;
   const realConv = vercelConnected ? traffic.aiExportConversionRate : (umamiConnected ? baseData.umami.aiExportConversionRate : null);
-  const realDepth = vercelConnected ? (traffic.castPerVisitor ?? traffic.castDone?.avgPerCaster ?? 0) : null;
+  const realDepth = vercelConnected ? (traffic.castPerVisitor ?? traffic.castDone?.avgPerCaster ?? 0) : (umamiConnected ? (baseData.umami.castDepth ?? null) : null);
+  const realCasters = vercelConnected
+    ? (traffic.castDone?.visitors ?? null)
+    : (umamiConnected ? (baseData.umami.castVisitors ?? null) : null);
+  const castRate = vercelConnected ? (traffic.castDone?.rate ?? null) : null;
 
   const effectivePeople = (ov.dau != null) ? ov.dau : realPeople;
   const effectiveConv = (ov.conv != null) ? ov.conv : realConv;
   const effectiveDepth = realDepth;
+  const effectiveCasters = realCasters;
   const metricNoun = goalMode === 'visitors' ? `近 ${days} 日訪客` : '日均 DAU';
 
   const pctRatio = (val, target) => {
@@ -1271,8 +1355,9 @@ function computeEffectiveStatus(baseData, traffic, ov) {
     return Math.min(100, Math.round((val / target) * 100));
   };
 
-  const buildRetentionGate = (g, targetPeople, targetDepth, targetConv, labelPrefix) => {
+  const buildRetentionGate = (g, targetPeople, targetCasters, targetDepth, targetConv, labelPrefix) => {
     const peoplePct = pctRatio(effectivePeople, targetPeople);
+    const castersPct = pctRatio(effectiveCasters, targetCasters);
     const depthPct = pctRatio(effectiveDepth, targetDepth);
     const convPct = pctRatio(effectiveConv, targetConv);
 
@@ -1282,6 +1367,14 @@ function computeEffectiveStatus(baseData, traffic, ov) {
         met: effectivePeople != null && effectivePeople >= targetPeople,
         percent: peoplePct,
         detail: effectivePeople != null ? `${effectivePeople} / ${targetPeople}（${peoplePct}%）` : `0 / ${targetPeople}（待接數）`
+      },
+      {
+        label: `實際起卦人數 >= ${targetCasters} 人`,
+        met: effectiveCasters != null && effectiveCasters >= targetCasters,
+        percent: castersPct,
+        detail: effectiveCasters != null
+          ? `${effectiveCasters} / ${targetCasters} 人（${castersPct}%）${castRate != null ? `｜起卦率 ${castRate}%` : ''}`
+          : `0 / ${targetCasters} 人（待接數）`
       },
       {
         label: `人均起卦深度 >= ${targetDepth} 次/人`,
@@ -1304,7 +1397,7 @@ function computeEffectiveStatus(baseData, traffic, ov) {
 
     return {
       ...g,
-      scope: `${labelPrefix} >= ${targetPeople}、人均起卦 >= ${targetDepth} 次、AI 匯出 >= ${targetConv}%`,
+      scope: `${labelPrefix} >= ${targetPeople}、起卦 >= ${targetCasters} 人、人均起卦 >= ${targetDepth} 次、AI 匯出 >= ${targetConv}%`,
       criteria,
       progress,
       metCount,
@@ -1317,15 +1410,17 @@ function computeEffectiveStatus(baseData, traffic, ov) {
   const gates = (baseData.gates || []).map((g) => {
     if (g.id === 'gate-2') {
       const tPeople = goalGate === 'gate-2' ? goalDau : DEFAULT_GATE2.dau;
+      const tCasters = goalGate === 'gate-2' ? goalCasters : DEFAULT_GATE2.casters;
       const tDepth = goalGate === 'gate-2' ? goalDepth : DEFAULT_GATE2.depth;
       const tConv = goalGate === 'gate-2' ? goalConv : DEFAULT_GATE2.conv;
-      return buildRetentionGate(g, tPeople, tDepth, tConv, goalMode === 'visitors' ? '外部訪客' : metricNoun);
+      return buildRetentionGate(g, tPeople, tCasters, tDepth, tConv, goalMode === 'visitors' ? '外部訪客' : metricNoun);
     }
     if (g.id === 'gate-3') {
       const tPeople = goalGate === 'gate-3' ? goalDau : DEFAULT_GATE3.dau;
+      const tCasters = goalGate === 'gate-3' ? goalCasters : DEFAULT_GATE3.casters;
       const tDepth = goalGate === 'gate-3' ? goalDepth : DEFAULT_GATE3.depth;
       const tConv = goalGate === 'gate-3' ? goalConv : DEFAULT_GATE3.conv;
-      return buildRetentionGate(g, tPeople, tDepth, tConv, metricNoun);
+      return buildRetentionGate(g, tPeople, tCasters, tDepth, tConv, metricNoun);
     }
     if (g.id === 'gate-4') {
       const paidOrDauMet = paidOrders >= 5 || (realAvgDau != null && realAvgDau >= 150);
@@ -1379,11 +1474,13 @@ function computeEffectiveStatus(baseData, traffic, ov) {
   const activeTargets = currentGate.id === 'gate-3'
     ? {
         people: goalGate === 'gate-3' ? goalDau : DEFAULT_GATE3.dau,
+        casters: goalGate === 'gate-3' ? goalCasters : DEFAULT_GATE3.casters,
         depth: goalGate === 'gate-3' ? goalDepth : DEFAULT_GATE3.depth,
         conv: goalGate === 'gate-3' ? goalConv : DEFAULT_GATE3.conv
       }
     : {
         people: goalGate === 'gate-2' ? goalDau : DEFAULT_GATE2.dau,
+        casters: goalGate === 'gate-2' ? goalCasters : DEFAULT_GATE2.casters,
         depth: goalGate === 'gate-2' ? goalDepth : DEFAULT_GATE2.depth,
         conv: goalGate === 'gate-2' ? goalConv : DEFAULT_GATE2.conv
       };
@@ -1395,6 +1492,7 @@ function computeEffectiveStatus(baseData, traffic, ov) {
     _meta: {
       goalGate,
       goalDau,
+      goalCasters,
       goalDepth,
       goalConv,
       goalMode,
@@ -1406,6 +1504,8 @@ function computeEffectiveStatus(baseData, traffic, ov) {
       umamiConnected,
       effectiveDau: effectivePeople,
       effectiveConv,
+      effectiveCasters,
+      castRate,
       castPerVisitor: effectiveDepth
     }
   };
@@ -1644,17 +1744,32 @@ function render(rawData) {
     };
 
     const tPeople = meta.activeTargets.people;
+    const tCasters = meta.activeTargets.casters;
     const tDepth = meta.activeTargets.depth;
     const tConv = meta.activeTargets.conv;
 
     const peoplePct = dau != null ? Math.min(100, Math.round((dau / tPeople) * 100)) : 0;
+    // 本機純淨度：是否已排除這台測試裝置
+    const selfExcluded = isSelfIgnored();
+    const purityLabel = selfExcluded ? '本機純淨度：已排除' : '本機純淨度：未排除';
     addKpi(
       meta.goalMode === 'visitors' ? `近 ${days} 日不重複訪客` : `近 ${days} 日平均 DAU`,
       dau != null ? `${dau} / ${tPeople}` : '未串接',
       isManualDau
-        ? `本機試算模擬｜達成 ${peoplePct}%`
-        : (meta.vercelConnected ? `達成 ${peoplePct}%｜總瀏覽 ${liveTraffic.pageviews} 次` : '尚未連線流量 API'),
+        ? `本機試算模擬｜達成 ${peoplePct}%｜${purityLabel}`
+        : (meta.vercelConnected ? `達成 ${peoplePct}%｜總瀏覽 ${liveTraffic.pageviews} 次｜${purityLabel}` : `尚未連線流量 API｜${purityLabel}`),
       dau != null && dau >= tPeople ? 'is-ok' : (dau != null ? 'is-warn' : '')
+    );
+
+    const casters = meta.effectiveCasters;
+    const castersPct = casters != null ? Math.min(100, Math.round((casters / tCasters) * 100)) : 0;
+    addKpi(
+      '實際起卦人數（防路人）',
+      casters != null ? `${casters} / ${tCasters} 人` : '未串接',
+      meta.vercelConnected
+        ? `起卦率 ${meta.castRate ?? 0}%｜共起卦 ${castDone?.count ?? 0} 次｜達成 ${castersPct}%`
+        : `目標 >= ${tCasters} 人`,
+      casters != null && casters >= tCasters ? 'is-ok' : (casters != null ? 'is-warn' : '')
     );
 
     addKpi(
@@ -1700,8 +1815,12 @@ function render(rawData) {
       banner.className = 'traffic-banner is-ok';
       banner.textContent = '🟢 已連線 Umami 即時流量統計';
     } else {
+      // 明確降級原因（零假數據）：區分「端點不存在／缺 Token／權限不足／網路錯誤」
       banner.className = 'traffic-banner is-warn';
-      banner.textContent = `🟡 ${liveTraffic?.message || '尚未偵測到遠端流量 API（可先用下方欄位輸入試算目標進度）'}`;
+      const trafficReason = liveTraffic
+        ? (liveTraffic.message || `流量 API 未連線（${liveTraffic.reason || 'unknown'}）`)
+        : '本地預覽沒有 /api/traffic 端點';
+      banner.textContent = `🟡 ${trafficReason}。可先於下方欄位手動試算目標進度，或部署到 Vercel 後按「立即更新流量」重試。`;
     }
   }
 
@@ -1727,7 +1846,7 @@ function render(rawData) {
     addCard(
       `近 ${days} 日起卦／匯出`,
       `${castDone?.count ?? 0} / ${aiExport?.count ?? 0}`,
-      `人均起卦 ${meta.castPerVisitor ?? 0} 次｜起卦覆蓋率 ${castDone?.rate ?? 0}%`,
+      `實際起卦 ${castDone?.visitors ?? 0} / ${meta.activeTargets.casters} 人（起卦率 ${castDone?.rate ?? 0}%）｜人均 ${meta.castPerVisitor ?? 0} 次`,
       (castDone?.count ?? 0) > 0 ? 'ok' : ''
     );
   }
@@ -1744,6 +1863,7 @@ function render(rawData) {
   // ---- 目標與試算欄位回填 ----
   $('goal-mode').value = meta.goalMode;
   $('goal-dau').value = meta.goalDau;
+  $('goal-casters').value = meta.goalCasters;
   $('goal-depth').value = meta.goalDepth;
   $('goal-conv').value = meta.goalConv;
   $('traffic-days').value = String(days);
@@ -1760,16 +1880,24 @@ function render(rawData) {
   });
 }
 
-/** 讀取 Vercel Web Analytics Serverless API（本地預覽無此端點時靜默降級） */
+/** 讀取 Vercel Web Analytics Serverless API（本地預覽無此端點時靜默降級，回傳明確原因） */
 async function fetchLiveTraffic(days) {
   try {
     const res = await fetch(`${TRAFFIC_API}?days=${encodeURIComponent(days)}&t=${Date.now()}`, { cache: 'no-store' });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      return { connected: false, reason: `http_${res.status}`, message: `流量 API 回應 HTTP ${res.status}` };
+    }
     const contentType = res.headers.get('content-type') || '';
-    if (!contentType.includes('application/json')) return null;
-    return await res.json();
-  } catch {
-    return null;
+    if (!contentType.includes('application/json')) {
+      return { connected: false, reason: 'not_json', message: '流量 API 回傳格式非 JSON（可能為本地預覽 404 頁）' };
+    }
+    const data = await res.json();
+    if (data && data.connected === false) {
+      return { ...data, message: data.message || '流量 API 未連線' };
+    }
+    return data;
+  } catch (e) {
+    return { connected: false, reason: 'network', message: `無法連線流量 API（${e?.message || '網路錯誤'}）` };
   }
 }
 
@@ -1856,17 +1984,44 @@ function bindEvents() {
     toast(nextFlag ? '🛡️ 已排除這台裝置，之後測試不計入 Vercel 流量' : '📡 已恢復計入這台裝置流量');
   });
 
+  $('copy-mobile-test-link').addEventListener('click', async () => {
+    // 相容 /dashboard、/dashboard.html、/dashboard.htm；一律以 / 結尾避免路徑黏接
+    let cleanPath = window.location.pathname.replace(/\/dashboard(?:\.html?)?$/i, '/');
+    if (!cleanPath.endsWith('/')) cleanPath = `${cleanPath.replace(/\/[^/]*$/, '')}/`;
+    const link = `${window.location.origin}${cleanPath}?ignore_self=1`;
+    const fallback = $('mobile-link-fallback');
+    const input = $('mobile-link-input');
+
+    const ok = await copyText(link);
+    if (ok) {
+      if (fallback) fallback.classList.add('hidden');
+      toast('📱 已複製免污染測試連結，用手機開啟即自動排除流量');
+    } else {
+      // 複製失敗：提供可直接全選複製的降級輸入框（不再只靠 2.6 秒 Toast）
+      if (input && fallback) {
+        input.value = link;
+        fallback.classList.remove('hidden');
+        input.focus();
+        input.select();
+      }
+      toast('⚠️ 自動複製失敗，已顯示連結，請長按或 Ctrl+C 複製');
+    }
+  });
+
   document.querySelectorAll('.preset-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       const goalGate = btn.dataset.goalGate || DEFAULT_GOAL_GATE;
       const goalDau = Number(btn.dataset.goalDau);
+      const goalCasters = Number(btn.dataset.goalCasters);
       const goalDepth = Number(btn.dataset.goalDepth);
       const goalConv = Number(btn.dataset.goalConv);
       const goalMode = btn.dataset.goalMode || DEFAULT_GOAL_MODE;
       const next = { ...overrides, goalGate, goalDau, goalDepth, goalConv, goalMode };
+      if (Number.isFinite(goalCasters) && goalCasters > 0) next.goalCasters = goalCasters;
+      else delete next.goalCasters;
       saveOverrides(next);
       if (rawStatusData) render(rawStatusData);
-      toast(`🎯 已套用 ${goalGate === 'gate-3' ? 'Gate 3 試賣線' : 'Gate 2 買網域線'}：訪客 ${goalDau}／深度 ${goalDepth} 次／轉換 ${goalConv}%`);
+      toast(`🎯 已套用 ${goalGate === 'gate-3' ? 'Gate 3 試賣線' : 'Gate 2 買網域線'}：訪客 ${goalDau}／起卦 ${goalCasters} 人／深度 ${goalDepth} 次／轉換 ${goalConv}%`);
     });
   });
 
@@ -1887,6 +2042,7 @@ function bindEvents() {
   $('save-overrides').addEventListener('click', () => {
     const goalMode = $('goal-mode').value === 'visitors' ? 'visitors' : 'dau';
     const goalDauRaw = $('goal-dau').value.trim();
+    const goalCastersRaw = $('goal-casters').value.trim();
     const goalDepthRaw = $('goal-depth').value.trim();
     const goalConvRaw = $('goal-conv').value.trim();
     const daysRaw = $('traffic-days').value;
@@ -1898,6 +2054,8 @@ function bindEvents() {
     const next = { ...overrides, goalMode };
     if (goalDauRaw !== '') next.goalDau = Math.max(1, Math.round(Number(goalDauRaw) || DEFAULT_GOAL_DAU));
     else delete next.goalDau;
+    if (goalCastersRaw !== '') next.goalCasters = Math.max(1, Math.round(Number(goalCastersRaw) || DEFAULT_GOAL_CASTERS));
+    else delete next.goalCasters;
     if (goalDepthRaw !== '') next.goalDepth = Math.max(0.5, Math.round((Number(goalDepthRaw) || DEFAULT_GOAL_DEPTH) * 10) / 10);
     else delete next.goalDepth;
     if (goalConvRaw !== '') next.goalConv = Math.min(100, Math.max(1, Math.round(Number(goalConvRaw) || DEFAULT_GOAL_CONV)));
@@ -1922,6 +2080,7 @@ function bindEvents() {
     const ok = saveOverrides({});
     $('goal-mode').value = DEFAULT_GOAL_MODE;
     $('goal-dau').value = String(DEFAULT_GOAL_DAU);
+    $('goal-casters').value = String(DEFAULT_GOAL_CASTERS);
     $('goal-depth').value = String(DEFAULT_GOAL_DEPTH);
     $('goal-conv').value = String(DEFAULT_GOAL_CONV);
     $('traffic-days').value = String(DEFAULT_DAYS);
@@ -1929,7 +2088,7 @@ function bindEvents() {
     $('ov-dau').value = '';
     $('ov-conv').value = '';
     $('ov-events').value = '';
-    toast(ok ? '↺ 已重設為 9.4 分標準門檻' : '⚠️ 重設失敗');
+    toast(ok ? '↺ 已重設為方案 B 黃金門檻' : '⚠️ 重設失敗');
     if (ok && rawStatusData) render(rawStatusData);
   });
 }

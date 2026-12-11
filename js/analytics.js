@@ -28,6 +28,56 @@ export function isSelfIgnored(storage) {
 }
 
 /**
+ * 從網址讀取 `?ignore_self=1`，寫入本機排除旗標並清除網址參數（避免分享連結污染他人流量）
+ * @param {object} [runtime] 測試注入用（location / history / localStorage）
+ * @returns {boolean} 是否成功寫入排除旗標
+ */
+export function captureIgnoreSelfFromUrl(runtime = {}) {
+  const loc = runtime.location !== undefined
+    ? runtime.location
+    : (typeof window !== 'undefined' ? window.location : null);
+  const historyObj = runtime.history !== undefined
+    ? runtime.history
+    : (typeof window !== 'undefined' ? window.history : null);
+  const storage = runtime.localStorage !== undefined
+    ? runtime.localStorage
+    : (typeof localStorage !== 'undefined' ? localStorage : null);
+
+  if (!loc || !loc.search) return false;
+  let params;
+  try {
+    params = new URLSearchParams(loc.search);
+  } catch {
+    return false;
+  }
+  if (params.get('ignore_self') !== '1') return false;
+
+  let saved = false;
+  if (storage) {
+    try {
+      storage.setItem(IGNORE_SELF_KEY, '1');
+      saved = true;
+    } catch {
+      saved = false;
+    }
+  }
+
+  // 清除網址參數，避免把「排除自己」的設定透過分享連結帶給其他訪客
+  if (historyObj && typeof historyObj.replaceState === 'function') {
+    params.delete('ignore_self');
+    const qs = params.toString();
+    const cleanUrl = `${loc.pathname}${qs ? `?${qs}` : ''}${loc.hash || ''}`;
+    try {
+      historyObj.replaceState({}, '', cleanUrl);
+    } catch {
+      /* 無法改寫網址時仍保留已寫入的旗標 */
+    }
+  }
+
+  return saved;
+}
+
+/**
  * 寫入事件至本機並轉送核心轉換事件至 Vercel Web Analytics
  * @param {string} event 事件名稱
  * @param {Record<string, unknown>} [properties] 附帶屬性

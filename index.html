@@ -57,6 +57,16 @@
   <!-- Vercel Web Analytics（無 Cookie、隱私友善流量與轉換事件統計） -->
   <script>
     window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+    // 跨裝置免污染測試連結：網址帶 ?ignore_self=1 時自動排除這台裝置並清除參數（避免分享污染）
+    try {
+      var __usParams = new URLSearchParams(window.location.search);
+      if (__usParams.get('ignore_self') === '1') {
+        localStorage.setItem('suanming_ignore_self', '1');
+        __usParams.delete('ignore_self');
+        var __usQs = __usParams.toString();
+        history.replaceState({}, '', window.location.pathname + (__usQs ? '?' + __usQs : '') + window.location.hash);
+      }
+    } catch (e) {}
     window.va('beforeSend', function (ev) {
       try {
         if (localStorage.getItem('suanming_ignore_self') === '1') return null;

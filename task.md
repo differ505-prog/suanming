@@ -1,31 +1,33 @@
-# 上市產品成熟度驗收儀表板（v5.1–v5.4 六爻全面升級 ＋ 旗艦視覺工藝）
+# 上市產品成熟度驗收儀表板（方案 B｜漏斗緩衝破關黃金門檻）
 
-- **當前輪次**：Round 3 最終驗收通過（結案）
-- **最新總分**：**9.55 / 10.0**（目標 `>= 9.0 / 10.0`，所有維度 `>= 1.7 / 2.0`，零上市紅線）
-- **上市紅線狀態**：🟢 零上市紅線（`R2-1` 預覽即時同步與 `R2-2` 應爻 `undefined` 已全面修復、`dist/bundle.js` **780.4 KB < 800 KB**、esbuild **0 警告**、硬編碼網域 **0 處**、Gate 1 & Gate 2 **100%** 解鎖、**17 檔 / 689 項測試全數通過**）
-- **五維度評分**：
-  1. 核心價值與業務閉環：`1.95 / 2.0`（v5.1 高階斷法＋應期＋神煞＋64 卦原文、v5.2 4 合 1 起卦＋36 細項＋代占、v5.3 六維免費全解與應驗覆盤完整閉環）
-  2. 視覺工藝與品牌信任感：`1.90 / 2.0`（v5.4 鎏金細線系統與 14 主星五行 9:16 限動圖卡回紋角飾，嚴守黑金克制美學）
-  3. 微互動與多端適配體驗：`1.90 / 2.0`（雙視圖切換、因果五層篩選、時間分頁預設預填與 375px RWD `>= 44px` 觸控適配）
-  4. 極端邊界與防呆韌性：`1.90 / 2.0`（新增 `tests/liuyao-v51-v54.test.js` 等 689 項自動化測試與 `< 800 KB` Bundle 守門）
-  5. 商業細節與上市合規度：`1.90 / 2.0`（全繁體台灣用語、醫療／官司免責、深層 AI 防幻覺與紫微交叉印證）
+- **當前輪次**：Round 2 最終驗收通過（結案）
+- **最新總分**：**9.45 / 10.0**（目標 `>= 9.0 / 10.0`，所有維度 `>= 1.7 / 2.0`，零上市紅線）
+- **上市紅線狀態**：🟢 零上市紅線（`npm run verify` **20 檔 / 747 項測試全綠通過**、`dist/bundle.js` **784.1 KB < 800 KB**、硬編碼網域 **0 處**、無死按鈕與未處理異常）
+- **五維度最終評分**：
+  1. 核心價值與業務閉環：`1.90 / 2.0`（Gate 2/3 升級為方案 B `30/12/1.5/20%` 與 `80/30/1.8/25%`，串接 `castDone.visitors`/`rate` 與 Umami `castDepth` 回退）
+  2. 視覺工藝與品牌信任感：`1.90 / 2.0`（桌機 `.kpi-grid` 改 `repeat(4, minmax(0, 1fr))`、960px 雙欄與 720px 單欄對稱佈局，嚴守黑金 Token）
+  3. 微互動與多端適配體驗：`1.85 / 2.0`（`cleanUrl` 相容 `/dashboard` 與 `.html`、複製失敗展開 `#mobile-link-fallback` 可全選輸入框、375px 零溢位）
+  4. 極端邊界與防呆韌性：`1.90 / 2.0`（`?ignore_self=1` 寫入後保留 hash 並清除參數、`/api/traffic` 區分降級原因與重試、`computeEffectiveStatus` 執行期驗證）
+  5. 商業細節與上市合規度：`1.90 / 2.0`（全繁體台灣用語、首屏顯示「實際起卦人數（防路人）」與本機純淨度狀態）
 
 ---
 
-## 最終【上市成熟度驗收報告】（v5.1–v5.4 結案）
+## 最終【上市成熟度驗收報告】（方案 B｜v5.5 結案）
 
-- **結案歸檔**：`V51-0`–`V54-2`、`R2-1`–`R2-2` 完整紀錄已歸檔至 [task-archive.md](file:///Users/liangzhiwei/Documents/VIbe%20Coding/%E7%AE%97%E5%91%BD/docs/task-archive.md)。
-- **自動化驗證**：`npm run verify`（`vitest run` **17 files, 689 passed**、`dist/bundle.js` **780.4 KB**、`dist/sw-bundle.js` **1.7 KB**、Gate 1 & Gate 2 **100%**) 全數通過。
+- **結案歸檔**：`B1`–`B6` 完整紀錄已歸檔至 [docs/task-archive.md](file:///Users/liangzhiwei/Documents/VIbe%20Coding/%E7%AE%97%E5%91%BD/docs/task-archive.md)。
+- **自動化驗證**：`npm run verify`（`vitest run` **20 files, 747 passed**、`dist/bundle.js` **784.1 KB**、`dist/sw-bundle.js` **1.7 KB**、Gate 1 **100%**) 全數通過。
 
-- [x] **V51-0｜Bundle 體積優化前置護欄（`build.mjs`）**
-- [x] **V51-1｜洋蔥高階斷法核心（`js/liuyao-advanced.js` ＋ `js/liuyao.js`）**
-- [x] **V51-2｜應期推算 ＋ 十二長生 ＋ 10 大神煞 ＋ 卦身世身 ＋ 全 64 卦周易卦爻辭**
-- [x] **V52-1｜4 合 1 起卦入口（銅錢／三數／時間／手動真銅錢）**
-- [x] **V52-2｜10 大實戰主題矩陣 ＋ 代占 ＋ 智慧推薦 ＋ 30 組垂象庫（`js/liuyao-scenarios.js`）**
-- [x] **V53-1｜雙視圖卦盤 ＋ 互動因果流篩選 ＋ 免費六維全解 ＋ 事後應驗覆盤**
-- [x] **V53-2｜深層防幻覺 AI Prompt 與紫微雙引擎合參（`js/prompt.js`）**
-- [x] **V54-1｜旗艦級視覺工藝與 14 主星 9:16 限動圖卡角飾微光邊框（`js/share-card.js`）**
-- [x] **V54-2｜自動化測試（`tests/liuyao-v51-v54.test.js`）與 `R2-1`/`R2-2` 紅線收斂驗證通過**
+- [x] **B1｜狀態引擎升級方案 B 黃金門檻（`scripts/generate-status.mjs`）**
+- [x] **B2｜戰情室預設門檻與「目標實際起卦人數」欄位（`dashboard.html`）**
+- [x] **B3｜首屏 4 卡對稱排版、關卡驗真與 Umami `castDepth` 同步（`dashboard.html`）**
+- [x] **B4｜跨裝置免污染測試連結 `?ignore_self=1`、`cleanUrl` 與失敗可選取降級框（`index.html`、`js/analytics.js`、`dashboard.html`）**
+- [x] **B5｜戰情室 375px 多端適配與 `/api/traffic` 降級引導打磨（`dashboard.html`）**
+- [x] **B6｜補齊 4 欄排版、cleanUrl、`computeEffectiveStatus` 執行期測試與 Static Build Gate（`tests/roadmap-b-funnel.test.js`）**
+
+---
+
+## 已歸檔基礎基線（保留供 `generate-status.mjs` 階段統計用）
+
 - [x] **CS1｜修復本機舊資料自癒斷層與 14 主星主題完整覆蓋**
 - [x] **CS2｜零後端隱私安全「跨裝置同步連結（`#sync=`）＋ 離線 SVG QR 碼（`uqr`）」**
 - [x] **CS3｜同步入口 UI 整合＋「紀錄頁 JSON 匯入還原」補齊閉環**
@@ -38,7 +40,3 @@
 - [x] **DB1｜自動數據採集腳本 `scripts/generate-status.mjs`（零手填＋預留 Umami 插槽）**
 - [x] **DB2｜ADHD 友善「階段解鎖式指揮室」`/dashboard.html`（雙路徑容錯載入）**
 - [x] **DB3｜指揮室安全隔離與自動化驗證（Vitest）**
-- [x] **EC1–EC4｜v4.7 每日能量卡真個人化閉環驗收達標（9.6 / 10.0）**
-- [x] **LF1–LF4｜v4.3 極致低摩擦力卜卦全自動閉環驗收達標（9.5 / 10.0）**
-- [x] **L1–L6｜v4.2 商業上市成熟度全自動閉環驗收達標（9.6 / 10.0）**
-- [x] **A1–A8｜v4.1 東方墨韻「去 AI 感」與六爻三錢法修正驗收達標（9.7 / 10.0）**

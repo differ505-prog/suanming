@@ -75,14 +75,18 @@ describe('DB3-1｜generate-status.mjs 任務解析與 Gate 結構', () => {
     expect(stages).toHaveProperty('dashboard (DB)');
     expect(stages).toHaveProperty('v5.0 主線 (LY+DB)');
 
-    // 每個階段都必須有合法的百分比
+    // 每個階段都必須有合法的百分比（封存階段可能已無條目，total 可為 0）
     for (const key of Object.keys(stages)) {
       const s = stages[key];
       expect(Number.isFinite(s.percent)).toBe(true);
       expect(s.percent).toBeGreaterThanOrEqual(0);
       expect(s.percent).toBeLessThanOrEqual(100);
-      expect(s.total).toBeGreaterThan(0);
     }
+
+    // 現役三階段必須實際偵測到任務
+    expect(stages['v4.8 (CS)'].total).toBeGreaterThan(0);
+    expect(stages['v5.0 (LY)'].total).toBeGreaterThan(0);
+    expect(stages['dashboard (DB)'].total).toBeGreaterThan(0);
   });
 
   it('CS 階段至少偵測到 4 個任務項目（CS1–CS4）', () => {

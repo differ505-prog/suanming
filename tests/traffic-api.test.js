@@ -4,7 +4,6 @@ import { describe, it, expect, vi } from 'vitest';
 import handler, { clampDays, buildUtcDayWindow, fetchVercelTraffic } from '../api/traffic.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-
 describe('Vercel Analytics /api/traffic 與戰情室連動', () => {
   it('clampDays 正確收斂天數範圍（1–90，非數字退回 7）', () => {
     expect(clampDays('14')).toBe(14);
