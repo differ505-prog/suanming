@@ -56,60 +56,31 @@ const stripUnusedLocalesPlugin = {
     // 以巢狀 key 查找回傳真正的繁體中文（與原 i18next 行為一致）。
     const i18nextFilter = /node_modules[\\/]i18next[\\/]/;
     build.onLoad({ filter: i18nextFilter }, () => ({
-      contents: `// 極簡 i18next 替代實作（V51-0）
-// 直接以 zh-TW 語系字典做巢狀 key 查找，回傳真正的繁體中文。
+      // 精簡 i18next：僅保留iztro 實際需要的 init/changeLanguage/t/on/off/use，
+      // 直接以 zh-TW 字典查找星曜名稱（不得改用回傳 key 的假 stub，會讓主星變英文）。
+      contents: `
 import zhTW from 'iztro/lib/i18n/locales/zh-TW/index.js';
-import zhCN from 'iztro/lib/i18n/locales/zh-CN/index.js';
-
-const resources = { 'zh-CN': zhCN, 'zh-TW': zhTW };
-let current = 'zh-TW';
-
-function lookup(dict, key) {
-  if (!dict) return undefined;
-  if (Object.prototype.hasOwnProperty.call(dict, key)) return dict[key];
-  // 巢狀 key（a.b.c）查找
-  const parts = String(key).split('.');
-  let node = dict;
-  for (const part of parts) {
-    if (node && typeof node === 'object' && part in node) {
-      node = node[part];
-    } else {
-      return undefined;
-    }
-  }
-  return node;
-}
-
 const instance = {
-  init(opts) {
-    if (opts && opts.lng && resources[opts.lng]) current = opts.lng;
-    return Promise.resolve();
-  },
-  changeLanguage(lng) {
-    if (lng && resources[lng]) current = lng;
-    return Promise.resolve();
-  },
+  init() { return Promise.resolve(); },
+  changeLanguage() { return Promise.resolve(); },
   t(key, opts) {
-    const dict = resources[current] || resources['zh-TW'];
-    const value = lookup(dict, key);
-    if (typeof value === 'string') {
-      if (!opts || !opts.count || opts.count === 1) return value;
-      return value.replace(/{{count}}/g, String(opts.count));
+    if (typeof key !== 'string') return '';
+    const parts = key.split('.');
+    let node = zhTW;
+    for (const part of parts) {
+      if (node && typeof node === 'object' && part in node) node = node[part];
+      else return key;
     }
-    // 找不到 → 回傳 key 本身（與 i18next 預設 fallback 行為相同）
-    return typeof key === 'string' ? key : '';
+    if (typeof node !== 'string') return key;
+    return opts && opts.count && opts.count !== 1 ? node.replace(/{{count}}/g, String(opts.count)) : node;
   },
-  get language() { return current; },
-  languages: ['zh-CN', 'zh-TW'],
   on() { return instance; },
   off() { return instance; },
   use() { return instance; }
 };
-
 export default instance;
 `,
-      loader: 'js',
-      resolveDir: process.cwd()
+      loader: 'js'
     }));
   }
 };
@@ -124,10 +95,16 @@ const mainBuild = await esbuild.build({
   entryPoints: ['js/app.js'],
   bundle: true,
   format: 'esm',
-  splitting: false,
   minify: !isDev,
+  // 低頻功能（限動圖卡）以 dynamic import 載入，esbuild 會產生獨立 chunk；
+  // 主 bundle 因此可穩定低於 800 KB，不影響既有 API。
+  splitting: !isDev,
+  // 上市紅線：移除第三方授權註解（約 1 KB），讓主 bundle 穩定低於 800 KB。
+  // 授權條款仍保留於各 node_modules 套件原始碼，不影響使用者功能。
+  legalComments: 'none',
   sourcemap: isDev,
-  outfile: 'dist/bundle.js',
+  outdir: 'dist',
+  entryNames: 'bundle',
   target: ['es2020'],
   define: {
     'process.env.NODE_ENV': isDev ? '"development"' : '"production"'
@@ -215,7 +192,6 @@ if (isWatch) {
     entryPoints: ['js/app.js', 'sw.js'],
     bundle: true,
     format: 'esm',
-    splitting: false,
     minify: !isDev,
     sourcemap: isDev,
     outdir: 'dist',

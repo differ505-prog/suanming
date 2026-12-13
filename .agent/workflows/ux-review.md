@@ -57,6 +57,10 @@ description: 以產品體驗總監與上市驗收官身分評估商業產品成�
           -e 'delay 0.8' \
           -e 'tell application "System Events" to tell process "Cursor"' \
           -e 'if frontmost is false then error "CURSOR_NOT_FRONTMOST"' \
+          -e 'try' \
+          -e '  set value of attribute "AXManualAccessibility" to true' \
+          -e 'end try' \
+          -e 'delay 0.2' \
           -e 'click (first menu item of menu "Window" of menu bar 1 whose name contains "'"$PROJ"'")' \
           -e 'delay 0.4' \
           -e 'set markVal to value of attribute "AXMenuItemMarkChar" of menu item "Secondary Side Bar" of menu 1 of menu item "Appearance" of menu "View" of menu bar 1' \

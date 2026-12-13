@@ -269,6 +269,7 @@ function switchMode(mode) {
 
 // ===== 今日模式 =====
 function initTodayMode() {
+  initTodayIntent();
   const cardArea = document.getElementById('card-area');
   if (!cardArea) return;
 
@@ -285,6 +286,195 @@ function initTodayMode() {
     if (e.target.closest('#card-share-btn')) {
       generateEnergyShareCard();
     }
+  });
+}
+
+// ===== 首屏「一句話起占」智慧分流（IB1） =====
+// 依問句關鍵字與長度推薦：快決／買不買 → 梅花；深度抉擇／感情 → 六爻。
+const INTENT_CHIP_QUESTIONS = {
+  work: '我該接下這個新工作機會嗎？',
+  love: '他對我的真實心意是什麼？',
+  spend: '這筆花費值得買嗎？',
+  blocked: '近期卡關該怎麼突破？'
+};
+
+const INTENT_RULES = [
+  { mode: 'decision', keywords: ['買不買', '要不要買', '值得買', '花費', '多少錢', '速度快', '快決', '現在就', '今天要不要'] },
+  { mode: 'liuyao', keywords: ['感情', '心意', '愛情', '伴侶', '曖昧', '轉職', '離職', 'offer', '跳槽', '重要', '長遠', '人生', '婚姻', '合作'] }
+];
+
+function recommendEngine(text = '') {
+  const normalized = String(text).toLowerCase();
+  const hit = (keywords) => keywords.find(k => normalized.includes(String(k).toLowerCase()));
+  for (const rule of INTENT_RULES) {
+    const keyword = hit(rule.keywords);
+    if (keyword) {
+      return {
+        mode: rule.mode,
+        reason: rule.mode === 'decision'
+          ? `問的是「${keyword}」，屬當下快決，用梅花快占 3 秒看方向最省力。`
+          : `問到「${keyword}」需要看細節與用神，用文王六爻深看局勢更合適。`
+      };
+    }
+  }
+  // 短句偏即時直覺；較長／完整句子偏深度分析
+  return normalized.length <= 12
+    ? { mode: 'decision', reason: '問題簡短、是當下直覺判斷，先用梅花快占看大方向。' }
+    : { mode: 'liuyao', reason: '問題包含較多背景，用文王六爻能看細節與前因後果。' };
+}
+
+function getIntentAlternate(mode) {
+  return mode === 'liuyao'
+    ? { mode: 'decision', label: '改用梅花快占' }
+    : { mode: 'liuyao', label: '改用文王六爻' };
+}
+
+function applyIntentToForm(mode, question) {
+  const safeQuestion = String(question || '').trim();
+  const lower = safeQuestion.toLowerCase();
+  const scenario = ['感情', '心意', '愛情', '伴侶', '曖昧', '婚姻'].some(k => lower.includes(k)) ? 'love'
+    : ['買', '花費', '消費', '了多少', '多少錢'].some(k => lower.includes(k)) ? 'consumption'
+    : ['工作', '職涯', '轉職', '離職', 'offer', '跳槽', '面試'].some(k => lower.includes(k)) ? 'career'
+    : 'general';
+
+  if (mode === 'liuyao') {
+    const scenarioEl = document.getElementById('ly-scenario');
+    const questionEl = document.getElementById('ly-question');
+    if (scenarioEl) scenarioEl.value = scenario;
+    if (questionEl) questionEl.value = safeQuestion;
+    // 讓既有場景連動（細項／智慧推薦／用神重算）同步生效
+    scenarioEl?.dispatchEvent(new Event('change', { bubbles: true }));
+    questionEl?.dispatchEvent(new Event('input', { bubbles: true }));
+    // 導引模式下先停在第 1 步，讓用戶確認選題再搖卦
+    window.dispatchEvent(new CustomEvent('ly:goto-step', { detail: { step: 1 } }));
+  } else {
+    const scenarioEl = document.getElementById('scenario-select');
+    const questionEl = document.getElementById('div-question');
+    if (scenarioEl) scenarioEl.value = scenario;
+    if (questionEl) questionEl.value = safeQuestion;
+    // 一句話提問直接走「時間起卦」，免選起卦法即可成卦
+    const textRadio = document.getElementById('type-time');
+    if (textRadio) textRadio.checked = true;
+    document.querySelectorAll('[name="div-type"]').forEach(r => r.dispatchEvent(new Event('change', { bubbles: true })));
+  }
+}
+
+function showIntentRecommendation(mode, reason) {
+  const row = document.getElementById('today-intent-recommend');
+  const reasonEl = document.getElementById('today-intent-reason');
+  const alternate = getIntentAlternate(mode);
+  const alternateBtn = document.getElementById('today-intent-alternate');
+  if (!row || !reasonEl || !alternateBtn) return;
+  row.dataset.mode = mode;
+  reasonEl.textContent = reason;
+  alternateBtn.textContent = alternate.label;
+  alternateBtn.dataset.mode = alternate.mode;
+  row.hidden = false;
+}
+
+function showIntentHandoff(mode, reason) {
+  const id = mode === 'liuyao' ? 'liuyao-intent-handoff' : 'decision-intent-handoff';
+  const banner = document.getElementById(id);
+  if (!banner) return;
+  const textEl = banner.querySelector('.intent-handoff-text');
+  const altBtn = banner.querySelector('[data-handoff-alt]');
+  const alternate = getIntentAlternate(mode);
+  if (textEl) textEl.textContent = reason;
+  if (altBtn) {
+    altBtn.textContent = alternate.label;
+    altBtn.dataset.mode = alternate.mode;
+  }
+  banner.dataset.mode = mode;
+  banner.hidden = false;
+}
+
+function closeIntentHandoff(mode = null) {
+  document.querySelectorAll('.intent-handoff-banner').forEach(banner => {
+    if (mode === null || banner.dataset.mode === mode) banner.hidden = true;
+  });
+}
+
+function submitTodayIntent(forceMode = null, forcedQuestion = null) {
+  const input = document.getElementById('today-intent-input');
+  const errorEl = document.getElementById('today-intent-error');
+  const question = forcedQuestion?.trim() || input?.value?.trim() || '';
+  if (!question) {
+    if (errorEl) {
+      errorEl.textContent = '先寫下一句想問的事，或點上方生活痛點快選。';
+      errorEl.hidden = false;
+    }
+    input?.focus();
+    return;
+  }
+  if (errorEl) errorEl.hidden = true;
+  const { mode, reason } = forceMode ? { mode: forceMode, reason: forceMode === 'liuyao' ? '已改為文王六爻，帶入剛才的問題。' : '已改為梅花快占，帶入剛才的問題。' } : recommendEngine(question);
+  showIntentRecommendation(mode, reason);
+  applyIntentToForm(mode, question);
+  showIntentHandoff(mode, reason);
+  switchMode(mode);
+  track('intent_route', { mode, length: question.length });
+  toast(mode === 'liuyao' ? '已為你選用文王六爻，問題與場景已帶入' : '已為你選用梅花快占，問題已帶入', 'success');
+}
+
+function initTodayIntent() {
+  const input = document.getElementById('today-intent-input');
+  const goBtn = document.getElementById('today-intent-go');
+  const errorEl = document.getElementById('today-intent-error');
+  const alternateBtn = document.getElementById('today-intent-alternate');
+
+  goBtn?.addEventListener('click', () => submitTodayIntent());
+  input?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      submitTodayIntent();
+    }
+  });
+  input?.addEventListener('input', () => {
+    if (errorEl && !errorEl.hidden) errorEl.hidden = true;
+    document.getElementById('today-intent-recommend')?.setAttribute('hidden', '');
+  });
+
+  document.querySelectorAll('[data-intent]').forEach(chip => {
+    chip.addEventListener('click', () => {
+      const question = INTENT_CHIP_QUESTIONS[chip.dataset.intent] || '';
+      if (input) input.value = question;
+      document.querySelectorAll('[data-intent]').forEach(c => c.classList.toggle('active', c === chip));
+      if (errorEl) errorEl.hidden = true;
+      const { mode, reason } = recommendEngine(question);
+      showIntentRecommendation(mode, reason);
+    });
+  });
+
+  alternateBtn?.addEventListener('click', () => {
+    const current = document.getElementById('today-intent-recommend')?.dataset.mode;
+    const mode = alternateBtn.dataset.mode || (current ? getIntentAlternate(current).mode : 'decision');
+    submitTodayIntent(mode);
+  });
+
+  document.querySelectorAll('.intent-handoff-banner').forEach(banner => {
+    banner.querySelector('[data-handoff-alt]')?.addEventListener('click', (e) => {
+      const nextMode = e.currentTarget.dataset.mode;
+      const question = document.getElementById('today-intent-input')?.value?.trim()
+        || document.getElementById('ly-question')?.value?.trim()
+        || document.getElementById('div-question')?.value?.trim()
+        || '';
+      closeIntentHandoff();
+      if (question) {
+        // 手動帶入原問題，避免依賴今日輸入框是否仍保留值
+        const targetMode = nextMode || 'decision';
+        const { reason } = targetMode === 'liuyao'
+          ? { reason: '已改為文王六爻，帶入剛才的問題。' }
+          : { reason: '已改為梅花快占，帶入剛才的問題。' };
+        showIntentRecommendation(targetMode, reason);
+        applyIntentToForm(targetMode, question);
+        showIntentHandoff(targetMode, reason);
+        switchMode(targetMode);
+        track('intent_route', { mode: targetMode, length: question.length });
+      }
+    });
+    banner.querySelector('[data-handoff-close]')?.addEventListener('click', () => {
+      banner.hidden = true;
+    });
   });
 }
 
@@ -656,7 +846,18 @@ function initDecisionMode() {
   const clearBtn = document.getElementById('decision-clear');
   if (clearBtn) {
     clearBtn.addEventListener('click', () => {
-      document.getElementById('result-area').innerHTML = '<div class="placeholder">在此輸入或選擇起卦方式，獲取卦象指引</div>';
+      document.getElementById('result-area').innerHTML = `
+        <div class="empty-state" data-empty-state="meihua">
+          <div class="empty-state-icon" aria-hidden="true">✦</div>
+          <div class="empty-state-title">尚未起卦</div>
+          <div class="empty-state-desc">直接用當下時辰起一卦，3 秒看見方向；也可以輸入問題再起卦。</div>
+          <div class="empty-state-actions">
+            <button type="button" class="btn-primary" data-empty-action="meihua-now">直接用當下時辰起一卦</button>
+            <button type="button" class="btn-secondary" data-empty-action="meihua-form">輸入我的問題</button>
+          </div>
+        </div>`;
+      bindEmptyStateActions();
+      clearMeihuaFieldError(['input-year', 'input-month', 'input-day', 'input-hour', 'input-num-a', 'input-num-b', 'input-text']);
       currentResult = null;
     });
   }
@@ -693,6 +894,24 @@ function initDecisionMode() {
       chip.classList.add('active');
     });
   });
+
+  // 隨機報兩數（1–99）：一鍵填入並清除錯誤態
+  const randomNumsBtn = document.getElementById('mh-random-nums');
+  const aEl = document.getElementById('input-num-a');
+  const bEl = document.getElementById('input-num-b');
+  randomNumsBtn?.addEventListener('click', () => {
+    if (aEl) aEl.value = String(1 + Math.floor(Math.random() * 99));
+    if (bEl) bEl.value = String(1 + Math.floor(Math.random() * 99));
+    clearMeihuaFieldError(['input-num-a', 'input-num-b']);
+    toast('已隨機報出兩個數字，可直接起卦', 'info');
+  });
+
+  // 即時防呆：輸入後立即清除對應欄位的錯誤態
+  ['input-num-a', 'input-num-b', 'input-text', 'input-year', 'input-month', 'input-day', 'input-hour'].forEach(id => {
+    document.getElementById(id)?.addEventListener('input', () => clearMeihuaFieldError([id]));
+  });
+
+  bindEmptyStateActions();
 
   // 0.8 秒長按聚氣起卦（仍完全相容一般輕點）
   const castBtn = document.getElementById('mh-cast-btn');
@@ -731,6 +950,72 @@ function initDecisionMode() {
   }
 }
 
+function markMeihuaFieldError(ids, message) {
+  ids.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.classList.add('has-error');
+      el.setAttribute('aria-invalid', 'true');
+    }
+  });
+  const errorId = ids.includes('input-text') ? 'mh-text-error'
+    : ids.some(id => ['input-year', 'input-month', 'input-day', 'input-hour'].includes(id)) ? 'mh-time-error'
+    : 'mh-number-error';
+  const errorEl = document.getElementById(errorId);
+  if (errorEl) {
+    errorEl.textContent = message;
+    errorEl.hidden = false;
+  }
+  if (errorId === 'mh-time-error') {
+    const details = document.getElementById('mh-time-details');
+    if (details) details.open = true;
+  }
+}
+
+function clearMeihuaFieldError(ids) {
+  ids.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.classList.remove('has-error');
+      el.removeAttribute('aria-invalid');
+    }
+  });
+  if (ids.includes('input-text')) {
+    const el = document.getElementById('mh-text-error');
+    if (el) el.hidden = true;
+  }
+  if (ids.some(id => ['input-num-a', 'input-num-b'].includes(id))) {
+    const el = document.getElementById('mh-number-error');
+    if (el) el.hidden = true;
+  }
+  if (ids.some(id => ['input-year', 'input-month', 'input-day', 'input-hour'].includes(id))) {
+    const el = document.getElementById('mh-time-error');
+    if (el) el.hidden = true;
+  }
+}
+
+function bindEmptyStateActions() {
+  const area = document.getElementById('result-area');
+  if (!area || area.dataset.emptyDelegated === '1') return;
+  area.dataset.emptyDelegated = '1';
+  area.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-empty-action]');
+    if (!btn) return;
+    const action = btn.dataset.emptyAction;
+    if (action === 'meihua-now') {
+      const timeRadio = document.getElementById('type-time');
+      if (timeRadio) {
+        timeRadio.checked = true;
+        timeRadio.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      fillMeihuaCurrentTime(true);
+      handleDivination();
+    } else if (action === 'meihua-form') {
+      document.getElementById('div-question')?.focus();
+    }
+  });
+}
+
 function handleDivination() {
   const type = document.querySelector('input[name="div-type"]:checked')?.value;
   const scenario = document.querySelector('#scenario-select')?.value || 'career';
@@ -742,21 +1027,42 @@ function handleDivination() {
     const month = parseInt(document.getElementById('input-month').value);
     const day = parseInt(document.getElementById('input-day').value);
     const hour = parseInt(document.getElementById('input-hour').value);
-    if (!year || !month || !day) { toast('請填寫完整的日期時間', 'error'); return; }
-    input = { type: 'time', year, month, day, hour: hour || 0 };
+    const missing = [
+      Number.isInteger(year) && year >= 1900 ? null : 'input-year',
+      Number.isInteger(month) && month >= 1 && month <= 12 ? null : 'input-month',
+      Number.isInteger(day) && day >= 1 && day <= 31 ? null : 'input-day'
+    ].filter(Boolean);
+    if (missing.length) {
+      markMeihuaFieldError(missing, `請填寫完整的日期：${missing.map(id => ({ 'input-year': '年', 'input-month': '月', 'input-day': '日' }[id])).join('、')}。`);
+      toast('請填寫完整的日期時間', 'error');
+      return;
+    }
+    input = { type: 'time', year, month, day, hour: Number.isInteger(hour) ? hour : 0 };
 
   } else if (type === 'number') {
     const a = parseInt(document.getElementById('input-num-a').value);
     const b = parseInt(document.getElementById('input-num-b').value);
-    if (!a || !b) { toast('請填寫兩個數字', 'error'); return; }
+    const invalidA = !Number.isInteger(a) || a < 1;
+    const invalidB = !Number.isInteger(b) || b < 1;
+    if (invalidA || invalidB) {
+      markMeihuaFieldError([invalidA ? 'input-num-a' : null, invalidB ? 'input-num-b' : null].filter(Boolean),
+        `請填入兩個正整數：${invalidA ? '第一個數字' : ''}${invalidA && invalidB ? '、' : ''}${invalidB ? '第二個數字' : ''}未填或格式不正確。`);
+      toast('請填寫兩個正確的數字', 'error');
+      return;
+    }
     input = { type: 'number', a, b };
 
   } else if (type === 'text') {
     const text = document.getElementById('input-text').value.trim();
-    if (!text) { toast('請輸入文字', 'error'); return; }
+    if (!text) {
+      markMeihuaFieldError(['input-text'], '請輸入一句想問的話，再做字數起卦。');
+      toast('請輸入文字', 'error');
+      return;
+    }
     input = { type: 'text', text };
   }
 
+  clearMeihuaFieldError(['input-year', 'input-month', 'input-day', 'input-num-a', 'input-num-b', 'input-text']);
   const result = divinate(input);
   if (!result) return;
 
@@ -1526,6 +1832,56 @@ async function doGenerateShareCard() {
   });
 }
 
+// ===== 紫微十二時辰點選盤（IB4） =====
+// 子時代表小時取 0（早子時），23 時視為晚子時；換日 logic 由 ziwei.js 處理。
+const SHICHEN_LIST = [
+  { name: '子', hours: '23–01', representative: 0 },
+  { name: '丑', hours: '01–03', representative: 2 },
+  { name: '寅', hours: '03–05', representative: 4 },
+  { name: '卯', hours: '05–07', representative: 6 },
+  { name: '辰', hours: '07–09', representative: 8 },
+  { name: '巳', hours: '09–11', representative: 10 },
+  { name: '午', hours: '11–13', representative: 12 },
+  { name: '未', hours: '13–15', representative: 14 },
+  { name: '申', hours: '15–17', representative: 16 },
+  { name: '酉', hours: '17–19', representative: 18 },
+  { name: '戌', hours: '19–21', representative: 20 },
+  { name: '亥', hours: '21–23', representative: 22 }
+];
+
+function getShichenByHour(hour) {
+  const h = Number(hour);
+  if (!Number.isFinite(h) || h < 0 || h > 23) return null;
+  return SHICHEN_LIST[Math.floor((h + 1) / 2) % 12];
+}
+
+function renderShichenGrid(container) {
+  if (!container || container.dataset.built === '1') return;
+  container.innerHTML = SHICHEN_LIST.map(s => `
+    <button type="button" class="shichen-cell" data-shichen="${s.representative}" aria-pressed="false"
+            aria-label="${s.name}時 ${s.hours}">
+      <span class="shichen-name">${s.name}</span>
+      <span class="shichen-hours">${s.hours}</span>
+    </button>
+  `).join('');
+  container.dataset.built = '1';
+}
+
+function syncShichenGrid(grid, hour, badge) {
+  if (!grid) return;
+  const active = getShichenByHour(hour);
+  grid.querySelectorAll('.shichen-cell').forEach(cell => {
+    const matches = active && Number(cell.dataset.shichen) === active.representative;
+    cell.classList.toggle('is-active', Boolean(matches));
+    cell.setAttribute('aria-pressed', String(Boolean(matches)));
+  });
+  if (badge) {
+    badge.textContent = active
+      ? `${active.name}時（${active.hours}）・代表 ${active.representative} 時`
+      : '尚未選擇時辰';
+  }
+}
+
 // ===== 命盤模式 =====
 function initChartMode() {
   const form = document.getElementById('chart-form');
@@ -1535,6 +1891,43 @@ function initChartMode() {
     e.preventDefault();
     handleChartCast();
   });
+
+  const grid = document.getElementById('chart-shichen-grid');
+  const hourEl = document.getElementById('birth-hour');
+  const badge = document.getElementById('chart-shichen-badge');
+  renderShichenGrid(grid);
+  syncShichenGrid(grid, parseInt(hourEl?.value, 10), badge);
+
+  grid?.addEventListener('click', (e) => {
+    const cell = e.target.closest('.shichen-cell');
+    if (!cell) return;
+    const value = cell.dataset.shichen;
+  if (hourEl) {
+    hourEl.value = value;
+    syncShichenGrid(grid, Number(value), badge);
+  }
+  });
+
+  const handleHourChange = () => {
+    // 空值傳入 NaN 以清除過期高亮；0（早子時）仍為有效值
+    syncShichenGrid(grid, hourEl.value === '' ? NaN : parseInt(hourEl.value, 10), badge);
+  };
+  hourEl?.addEventListener('input', handleHourChange);
+  hourEl?.addEventListener('change', handleHourChange);
+
+  document.getElementById('chart-shichen-unknown')?.addEventListener('click', () => {
+    if (hourEl) hourEl.value = 12;
+    syncShichenGrid(grid, 12, badge);
+    updateChartShichen();
+    toast('已以午時（12 時）作為參考，可再點選調整', 'info');
+  });
+}
+
+function updateChartShichen() {
+  const hourEl = document.getElementById('birth-hour');
+  const grid = document.getElementById('chart-shichen-grid');
+  const badge = document.getElementById('chart-shichen-badge');
+  syncShichenGrid(grid, hourEl?.value === '' ? NaN : parseInt(hourEl?.value, 10), badge);
 }
 
 // MAPS：自動帶入當前人物資料到命盤表單
@@ -1556,6 +1949,7 @@ function autoFillChartForm(force = false) {
   // `?? ''` 正確支援 0 時（早子時），不可用 `||` 吃掉 0
   if (hourEl && (force || !hourEl.value)) hourEl.value = birthData.hour ?? '';
   if (genderEl && (force || !genderEl.value)) genderEl.value = birthData.gender || 'm';
+  updateChartShichen();
 }
 
 // 命盤面板顯示時自動帶入（由 personaChanged 事件統一觸發，見 DOMContentLoaded 中的監聽器）
@@ -2691,5 +3085,7 @@ function getBrightnessClass(b) {
   if (bad.includes(b))  return 'brightness-不';
   return '';
 }
+
+window.suanmingShichen = { renderShichenGrid, syncShichenGrid, getShichenByHour };
 
 export { switchMode, loadDashboard, openClaimModal };

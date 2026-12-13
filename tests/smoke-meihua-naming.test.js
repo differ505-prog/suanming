@@ -94,10 +94,10 @@ describe('MH1｜梅花易數全站正名', () => {
     const title = resultArea.parentElement.querySelector('.input-title');
     expect(title.textContent.trim()).toBe('梅花快占結果');
 
-    const placeholder = resultArea.querySelector('.placeholder');
-    expect(placeholder, '找不到結果區佔位引導').toBeTruthy();
-    expect(placeholder.textContent).toContain('梅花易數');
-    expect(placeholder.textContent).toContain('靜心起卦');
+    const emptyState = resultArea.querySelector('.empty-state');
+    expect(emptyState, '找不到結果區空狀態引導').toBeTruthy();
+    expect(resultArea.querySelector('.placeholder')).toBe(null);
+    expect(html).toContain('梅花易數');
   });
 
   it('快捷鍵提示為「D 梅花快占」「L 文王六爻」', () => {

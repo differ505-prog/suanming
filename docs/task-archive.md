@@ -110,3 +110,13 @@
 - [x] **B4｜跨裝置免污染測試連結 `?ignore_self=1`、`cleanUrl` 與降級框（`index.html`、`js/analytics.js`、`dashboard.html`）**：新增 `captureIgnoreSelfFromUrl()`（寫入 `suanming_ignore_self` 並保留 hash 清除參數）、相容 `/dashboard` cleanUrl 清洗與複製失敗展開 `#mobile-link-fallback` 可選取輸入框。
 - [x] **B5｜戰情室 375px 多端適配與降級引導打磨（`dashboard.html`）**：補齊 375px 斷點堆疊、`:focus-visible` 焦點環與 `/api/traffic` 降級原因／重試引導。
 - [x] **B6｜自動化測試與 Static Build Gate（`tests/roadmap-b-funnel.test.js`）**：新增 38 項測試涵蓋 B1–B6 靜態與 `computeEffectiveStatus` 執行期驗證，全站 **20 files / 747 tests 全綠通過**、`dist/bundle.js` **784.1 KB < 800 KB**。
+
+
+## v5.6 方案 B｜混合式三步互動引導升級（Round 3 達標：9.45 / 10.0）
+
+- [x] **IB1｜首屏「一句話起占」智慧分流入口＋跨頁推薦橫幅（`index.html`、`js/app.js`、`css/style.css`）**：於今日面板新增 `#today-intent-input`、4 顆生活痛點快選與唯一金色主 CTA `#today-intent-go`（熟手直達三鈕降為 `.btn-secondary`），跳頁後在目標面板頂端顯示 `.intent-handoff-banner` 呈現推薦理由與一鍵「改用另一種」。
+- [x] **IB2｜文王六爻「三步單屏焦點引導（Stepper）」＋熟手雙軌切換（`index.html`、`js/liuyao-ui.js`、`css/style.css`）**：新增 `#ly-stepper` 三步膠囊與 `#ly-mode-toggle`（偏好寫入 `localStorage['suanming_ly_mode']`），Step 1/2 同步隱藏外層結果卡片、空問題（選填）不阻擋前進、`#ly-result-area` 事件委派使空狀態連搖先切回 Step 2 顯示銅錢。
+- [x] **IB3｜六爻結果頁「互動漸進揭曉＋點爻即解」（`js/liuyao-ui.js`、`css/style.css`）**：六維全解預設展開「結果走向」與「具體行動」，「收合次要」保留核心兩維；傳統盤支援點爻高亮並展開白話垂象與相關因果鏈。
+- [x] **IB4｜紫微斗數「十二時辰互動點選盤＋生辰雙向同步」（`index.html`、`js/app.js`、`js/persona.js`、`js/chart-overlay.js`、`css/style.css`）**：以 12 格原生按鈕取代靜態換算文字（支援早子時 `0`、`autoFillChartForm` 預填同步、清空清除高亮與「不確定以午時參考」），同步覆蓋人物 Modal Step 2 並強化十二宮三方四正回饋。
+- [x] **IB5｜梅花快占「互動精修＋即時防呆與空狀態事件委派」（`index.html`、`js/app.js`、`css/style.css`、`build.mjs`）**：新增隨機報兩數與 `#mh-time-error` / `#mh-number-error` / `#mh-text-error` 獨立分流清除，去重 `.placeholder`、`#result-area` 事件委派點 `meihua-now` 強制切回 `#type-time` 成卦，移除 `build.mjs` 重複鍵並以 code-splitting 將 `dist/bundle.js` 壓在 `777.9 KB < 800 KB`。
+- [x] **IB6｜方案 B 自動化驗收與 Build Gate（`tests/smoke-interactive-b.test.js`、`npm run verify`）**：新增 33 項 JSDOM 實測與靜態護欄，全專案 **21 files / 780 tests 全綠通過**。

@@ -21,6 +21,43 @@ export function initPersonaSystem() {
   applyPredictivePersona();
 }
 
+// ===== 十二時辰快選（IB4） =====
+
+function shichenHelpers() {
+  return window.suanmingShichen || null;
+}
+
+function syncPersonaShichen() {
+  const helpers = shichenHelpers();
+  if (!helpers) return;
+  const hour = elements.inputs.hour?.value;
+  helpers.syncShichenGrid(
+    document.getElementById('persona-shichen-grid'),
+    hour === '' ? NaN : parseInt(hour, 10),
+    document.getElementById('new-persona-shichen-badge')
+  );
+}
+
+function initPersonaShichen() {
+  const grid = document.getElementById('persona-shichen-grid');
+  const helpers = shichenHelpers();
+  if (!grid || !helpers || grid.dataset.built === '1') return;
+  helpers.renderShichenGrid(grid);
+  grid.dataset.built = '1';
+  grid.addEventListener('click', (e) => {
+    const cell = e.target.closest('.shichen-cell');
+    if (!cell || !elements.inputs.hour) return;
+    elements.inputs.hour.value = cell.dataset.shichen;
+    syncPersonaShichen();
+  });
+  document.getElementById('new-persona-shichen-unknown')?.addEventListener('click', () => {
+    if (!elements.inputs.hour) return;
+    elements.inputs.hour.value = '12';
+    syncPersonaShichen();
+  });
+  syncPersonaShichen();
+}
+
 // ===== 元素快取 =====
 function cacheElements() {
   elements = {
@@ -62,6 +99,9 @@ function bindEvents() {
     closePersonaPanel();
     window.dispatchEvent(new CustomEvent('openSyncModal'));
   });
+  elements.inputs.hour?.addEventListener('input', syncPersonaShichen);
+  elements.inputs.hour?.addEventListener('change', syncPersonaShichen);
+
   elements.modalClose?.addEventListener('click', closeAddModal);
   elements.modal?.querySelector('.modal-backdrop')?.addEventListener('click', closeAddModal);
   elements.stepNext?.addEventListener('click', handleStepNext);
@@ -275,6 +315,7 @@ function loadCurrentPersona() {
 function openAddModal() {
   addModalStep = 1;
   resetForm();
+  initPersonaShichen();
   showAddModalStep(1);
   closePersonaPanel();
   elements.modal.classList.remove('hidden');
@@ -289,6 +330,7 @@ function resetForm() {
   elements.inputs.relationship.value = 'self';
   elements.inputs.gender.value = 'm';
   if (elements.preview) elements.preview.innerHTML = '';
+  syncPersonaShichen();
 }
 
 function showAddModalStep(step) {

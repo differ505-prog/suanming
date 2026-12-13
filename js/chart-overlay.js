@@ -240,7 +240,13 @@ export function bindPalaceClickForSanFang(grid, readings) {
     const palace = readings.find(r => r.di === di);
     const hint = document.getElementById('chart-sf-hint');
     if (hint && palace) {
-      hint.textContent = `三方四正中心：${palace.palace}宮（${di}）　·　點擊其他宮位可切換`;
+      const relation = getSanFangRelation(readings, di);
+      const related = [relation?.opposite, relation?.trineA, relation?.trineB]
+        .filter(Boolean)
+        .map(r => r.palace)
+        .join('、');
+      hint.textContent = `已選 ${palace.palace}宮（${di}）為中心　·　三方四正：${related || '—'}　·　金框為中心、金暈為關聯宮位`;
+      hint.classList.add('is-active');
     }
   }, true);
 }

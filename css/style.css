@@ -3254,6 +3254,13 @@ body { transition: background-color 0.4s ease; }
   text-align: center;
   margin-top: 8px;
 }
+.chart-sf-hint.is-active {
+  color: var(--text-muted);
+}
+.palace-card.palace-sf-origin {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 
 /* ============================================================
    全域無障礙：focus-visible 與最小觸控熱區（T4）
@@ -3503,6 +3510,348 @@ button {
   justify-content: center;
 }
 
+/* ===== 首屏一句話起占（IB1） ===== */
+.today-intent-box {
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+}
+.today-intent-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+.today-intent-input,
+.today-intent-go {
+  min-height: 44px;
+}
+.today-intent-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 1rem;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.today-intent-input::placeholder {
+  color: var(--text-dim);
+}
+.today-intent-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.today-intent-go {
+  flex: 0 0 auto;
+  padding: 8px 16px;
+}
+.today-intent-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.today-intent-recommend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-glow);
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+.today-intent-recommend .btn-ghost {
+  min-height: 44px;
+  color: var(--accent);
+}
+.today-intent-error {
+  margin-top: 8px;
+  font-size: 0.8125rem;
+  color: var(--red);
+}
+.intent-handoff-banner {
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 12px;
+}
+.intent-handoff-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  line-height: 1.6;
+}
+.intent-handoff-banner .btn-ghost {
+  min-height: 44px;
+  font-size: 0.8125rem;
+}
+.intent-handoff-close {
+  flex: 0 0 44px;
+  width: 44px;
+  padding: 0;
+}
+.sr-only-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ===== IB2 六爻三步焦點引導 ===== */
+.ly-stepper-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+}
+.ly-stepper {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  gap: 4px;
+}
+.ly-step-pill {
+  flex: 1 1 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+}
+.ly-step-pill.is-active {
+  color: var(--bg);
+  font-weight: 600;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.ly-step-pill:hover:not(.is-active) {
+  color: var(--text);
+  background: var(--bg-card-hover);
+  border-color: var(--border-accent);
+}
+.ly-step-pill:active { transform: scale(0.98); }
+.ly-step-pill:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.ly-step-arrow {
+  flex: 0 0 auto;
+  font-size: 0.75rem;
+  color: var(--text-dim);
+}
+.ly-mode-toggle {
+  flex: 0 0 auto;
+  min-height: 44px;
+  font-size: 0.8125rem;
+}
+.ly-step-next {
+  width: 100%;
+  margin-top: 16px;
+  min-height: 44px;
+}
+.ly-guide-hint {
+  margin-bottom: 12px;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+/* ===== IB4 十二時辰點選盤 ===== */
+.chart-shichen-block,
+.persona-shichen-grid {
+  margin-bottom: 16px;
+}
+.chart-shichen-grid,
+.persona-shichen-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+.persona-shichen-grid {
+  margin: 8px 0;
+}
+.shichen-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 2px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+}
+.shichen-name {
+  font-family: var(--font-serif);
+  font-size: 0.9375rem;
+  color: var(--text);
+  line-height: 1.2;
+}
+.shichen-hours {
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+.shichen-cell:hover {
+  background: var(--bg-card-hover);
+  border-color: var(--border-accent);
+}
+.shichen-cell.is-active {
+  color: var(--accent);
+  background: var(--accent-glow);
+  border-color: var(--accent);
+}
+.shichen-cell:active { transform: scale(0.98); }
+.shichen-cell:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.chart-shichen-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.chart-shichen-badge {
+  flex: 1 1 auto;
+  padding: 8px 12px;
+  font-size: 0.8125rem;
+  color: var(--accent);
+  background: var(--accent-glow);
+  border-radius: 9999px;
+}
+.chart-shichen-row .btn-ghost {
+  flex: 0 0 auto;
+  min-height: 44px;
+  font-size: 0.8125rem;
+}
+
+/* ===== IB5 梅花即時防呆 ===== */
+.mh-inline-error {
+  margin-top: 8px;
+  font-size: 0.8125rem;
+  color: var(--red);
+  line-height: 1.6;
+}
+.mh-random-btn {
+  margin-top: 8px;
+  min-height: 44px;
+  font-size: 0.8125rem;
+}
+input.has-error,
+input[aria-invalid="true"] {
+  border-color: var(--red) !important;
+  background: rgba(201, 84, 84, 0.08);
+}
+input.has-error:focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: 1px;
+}
+
+/* ===== IB3 六爻結果互動 ===== */
+.ly-six-dim-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.ly-six-dim-head .ly-six-dim-title {
+  margin-bottom: 0;
+}
+.ly-dim-expand-all {
+  min-height: 44px;
+  font-size: 0.8125rem;
+}
+.ly-dim-trigger {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.ly-dim-trigger:focus-visible,
+.ly-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.ly-dim-caret {
+  margin-left: auto;
+  font-size: 1rem;
+  color: var(--accent);
+}
+.ly-dim-card.is-open {
+  background: var(--bg-card-hover);
+}
+.ly-dim-body {
+  padding-top: 8px;
+}
+.ly-row[data-yao-position] {
+  cursor: pointer;
+  transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+.ly-row[data-yao-position]:hover {
+  background: var(--bg-card-hover);
+}
+.ly-row[data-yao-position].is-focused {
+  background: var(--accent-glow);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.ly-yao-detail {
+  margin: 12px 0 16px;
+  padding: 16px;
+  border: 1px solid var(--border-accent);
+  border-radius: var(--radius);
+  background: var(--bg-card);
+}
+.ly-yao-detail-title {
+  font-family: var(--font-serif);
+  font-size: 0.9375rem;
+  color: var(--accent);
+  margin-bottom: 8px;
+}
+.ly-yao-detail-plain,
+.ly-yao-detail-chain {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  line-height: 1.7;
+}
+.ly-yao-detail-chain-title {
+  margin: 12px 0 8px;
+  font-size: 0.8125rem;
+  color: var(--text);
+}
+
 /* ===== 快選提問晶片 ===== */
 .quick-chips-caption {
   margin-top: 10px;
@@ -3545,6 +3894,9 @@ button {
   color: var(--accent);
   border-color: var(--border-accent);
   background: var(--accent-glow);
+}
+.today-intent-chips .quick-chip {
+  font-size: 0.8125rem;
 }
 
 /* ===== 收合式代占對象（預設為自己占，降低首屏干擾）===== */
@@ -3786,6 +4138,19 @@ button {
     flex: 1 1 100%;
   }
   .today-quick-section .today-quick-actions > * {
+    flex: 1 1 100%;
+  }
+  .today-intent-row {
+    flex-wrap: wrap;
+  }
+  .today-intent-go {
+    flex: 1 1 100%;
+  }
+  .chart-shichen-grid,
+  .persona-shichen-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .chart-shichen-row .btn-ghost {
     flex: 1 1 100%;
   }
   /* 全面屏安全區：分享圖卡底部按鈕避開 iPhone  home indicator */

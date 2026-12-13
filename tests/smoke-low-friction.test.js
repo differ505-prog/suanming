@@ -225,7 +225,7 @@ describe('LF3｜首屏快占條與跨 App 直達 AI', () => {
     expect(firstSection).toContain('today-quick-section');
   });
 
-  it('快占條提供 3 個起卦入口（六爻主按鈕 + 梅花 + 紫微）', () => {
+  it('快占條提供 3 個起卦入口（皆為次要鈕，主 CTA 唯一）', () => {
     const block = html.match(/<div class="input-section today-quick-section">[\s\S]*?<\/div>\s*<\/div>/)?.[0] || '';
     expect(block).toContain('switchToLiuYao()');
     expect(block).toContain('switchToDecision()');
@@ -233,8 +233,9 @@ describe('LF3｜首屏快占條與跨 App 直達 AI', () => {
     expect(block).toContain('文王六爻卦');
     expect(block).toContain('梅花快占');
     expect(block).toContain('查紫微盤');
-    // 主按鈕語意：六爻為 btn-primary
-    expect(block).toMatch(/class="btn-primary"[^>]*>\s*文王六爻卦/);
+    // 三大熟手直達鈕皆降為次要；唯一主 CTA 為「為我推薦並起卦」
+    expect(block).not.toMatch(/class="btn-primary"[^>]*>\s*文王六爻卦/);
+    expect(block).toMatch(/id="today-intent-go" class="[^"]*\bbtn-primary\b[^"]*"/);
   });
 
   it('梅花與六爻的 .ai-prompt-section 皆有 .ai-quick-links 兩枚直達按鈕', () => {
