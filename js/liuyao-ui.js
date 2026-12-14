@@ -180,13 +180,55 @@ function setSubStep(step) {
   setHidden('ly-topic-stage', !isGuide || isQuestion);
   setHidden('ly-topic-chips-caption', !isGuide || isQuestion);
   setHidden('ly-question-stage', !isGuide || !isQuestion);
-  // 導引模式已有膠囊＋換主題鈕，不重複顯示場景下拉
+  // 導引模式已有自由輸入智慧分類＋主題膠囊，不重複顯示場景下拉
   setHidden('ly-scenario-group', isGuide);
+  // #ly-question-group 在 1a、1b、完整表單一律保留，隨時可直接打字
+  setHidden('ly-question-group', false);
   const chips = document.querySelector('[data-target="liuyao"].quick-question-chips');
   if (chips) chips.hidden = isGuide && isQuestion;
-  setHidden('ly-step-next', !isGuide || !isQuestion);
+  // #ly-step-next 在 1a 與 1b 都可見（直接搖卦 / 開始搖卦），完整表單隱藏
+  setHidden('ly-step-next', !isGuide);
   setHidden('ly-advanced-details', isGuide && !isQuestion);
   updateGenderHintVisibility();
+}
+
+function proceedFromQuestionStep() {
+  const questionEl = document.getElementById('ly-question');
+  const scenarioEl = document.getElementById('ly-scenario');
+  const genderEl = document.getElementById('ly-gender');
+  const question = questionEl?.value?.trim() || '';
+
+  // 1a 自由輸入直達搖卦：依問句自動判斷場景，未命中則歸為「一般雜問」
+  if (state.subStep === 'topic' && question && scenarioEl) {
+    const rec = recommendScenario(question);
+    const nextScenario = rec ? rec.scenarioId : 'general';
+    if (scenarioEl.value !== nextScenario) {
+      scenarioEl.value = nextScenario;
+      scenarioEl.dispatchEvent(new window.Event('change', { bubbles: true }));
+    }
+    if (rec?.itemId) {
+      const itemEl = document.getElementById('ly-scenario-item');
+      if (itemEl) {
+        itemEl.value = rec.itemId;
+        state.scenarioItemId = rec.itemId;
+      }
+    }
+    const rowEl = document.getElementById('ly-recommend-row');
+    if (rowEl) rowEl.hidden = true;
+    // 感情題且尚未指定性別時，切到 1b 補點性別一次即可
+    if (nextScenario === 'love' && genderEl && !genderEl.value) {
+      setSubStep('question');
+      syncQuestionStage();
+      toast('已辨識為感情問題，可點選性別讓用神更準（或再按開始搖卦）', 'info');
+      return;
+    }
+  }
+
+  syncQuestionStage();
+  if (!question) {
+    toast('未填問題，將以所選場景為準', 'info');
+  }
+  gotoLiuYaoStep(2, { scroll: true });
 }
 
 function syncQuestionStage() {
@@ -317,11 +359,11 @@ function initLiuYaoGuide() {
     document.querySelectorAll('#ly-gender-quick .quick-chip').forEach(c => c.classList.toggle('active', c === chip));
   });
 
-  // SF2：Enter 直進 Step 2
+  // SF2：Enter 直進 Step 2（含 1a 自由輸入智慧套場景）
   document.getElementById('ly-question')?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' && state.guideMode === 'guide') {
       e.preventDefault();
-      gotoLiuYaoStep(2, { scroll: true });
+      proceedFromQuestionStep();
     }
   });
 
@@ -357,14 +399,7 @@ function initLiuYaoGuide() {
     });
   });
 
-  document.getElementById('ly-step-next')?.addEventListener('click', () => {
-    syncQuestionStage();
-    const question = document.getElementById('ly-question')?.value?.trim() || '';
-    if (!question) {
-      toast('未填問題，將以所選場景為準', 'info');
-    }
-    gotoLiuYaoStep(2, { scroll: true });
-  });
+  document.getElementById('ly-step-next')?.addEventListener('click', proceedFromQuestionStep);
 
   window.addEventListener('ly:goto-step', (e) => {
     const step = Number(e.detail?.step);

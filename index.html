@@ -398,20 +398,18 @@
 
         <!-- 先問後搖：問事場景 + 提問 + 快選晶片（置於進度指示上方，讓用戶先定意念再搖卦） -->
         <div class="ly-ask-block" data-guide-stage="1">
-          <div class="ly-topic-stage" id="ly-topic-stage">
-            <div class="ly-topic-stage-title">這次想問哪一類事？</div>
-            <div class="ly-topic-grid" id="ly-topic-grid" role="group" aria-label="十大問事主題"></div>
-          </div>
-          <!-- SF2 第 1b 幕：單焦點提問（保留原有節點，僅以 hidden 切幕） -->
+          <!-- SF2 第 1b 幕頂部膠囊：從主題卡進入或需補充性別時顯示 -->
           <div class="ly-question-stage" id="ly-question-stage" hidden>
             <div class="ly-question-stage-head">
               <span class="ly-topic-capsule" id="ly-topic-capsule">事業職場</span>
               <button type="button" class="btn-ghost ly-change-topic" id="ly-change-topic">← 換主題</button>
             </div>
             <div class="ly-question-stage-label">心裡具體想問什麼？</div>
-            <div class="form-group ly-form-group" id="ly-scenario-group">
-              <label class="form-label" for="ly-scenario">問事場景</label>
-              <select id="ly-scenario">
+          </div>
+
+          <div class="form-group ly-form-group" id="ly-scenario-group">
+            <label class="form-label" for="ly-scenario">問事場景</label>
+            <select id="ly-scenario">
               <option value="career">職場轉職 · 事業抉擇</option>
               <option value="love">情感回訊 · 關係疑慮</option>
               <option value="consumption">衝動消費 · 該不該買</option>
@@ -423,9 +421,13 @@
             <p class="ly-scenario-hint" id="ly-scenario-hint">問事場景決定用神六親，選對才能斷得準。</p>
           </div>
 
-          <div class="form-group" style="margin-top:12px">
-            <label class="form-label" for="ly-question">你想問什麼？（選填）</label>
-            <input type="text" id="ly-question" placeholder="輸入問題，或點下方範例直接問…" maxlength="60">
+          <!-- 自由輸入置頂：心裡有事可直接輸入並直達搖卦，不必先分類 -->
+          <div class="form-group ly-question-group" id="ly-question-group">
+            <label class="form-label" for="ly-question">此刻你想問什麼？（可不選分類直接問，或選填）</label>
+            <div class="ly-question-input-row">
+              <input type="text" id="ly-question" placeholder="直接輸入任何想問的事（例：這週適合提離職嗎？）" maxlength="60">
+              <button type="button" class="btn-primary ly-step-next" id="ly-step-next">開始搖卦 →</button>
+            </div>
             <!-- v5.2 V52-2：問句關鍵字智慧推薦（輸入問句時即時分析，一鍵切換對應場景）-->
             <div class="ly-recommend-row" id="ly-recommend-row" hidden>
               <span class="ly-recommend-icon" aria-hidden="true">✦</span>
@@ -433,6 +435,11 @@
               <button type="button" class="btn-ghost ly-recommend-apply" id="ly-recommend-apply">切換此場景</button>
             </div>
           </div>
+
+          <!-- SF2：感情場景性別快捷二選一（同步 #ly-gender） -->
+          <div class="ly-gender-quick" id="ly-gender-quick" role="group" aria-label="求卦者性別快捷">
+            <button type="button" class="quick-chip" data-gender="female">我為女</button>
+            <button type="button" class="quick-chip" data-gender="male">我為男</button>
           </div>
 
           <div class="ly-topic-chips-caption" id="ly-topic-chips-caption">或點熱門範例，1 鍵直接搖卦</div>
@@ -442,6 +449,12 @@
             <button type="button" class="quick-chip" data-scenario="love" data-question="他對我的真實心意？">他對我的真實心意？</button>
             <button type="button" class="quick-chip" data-scenario="consumption" data-question="這筆花費值得買嗎？">這筆花費值得買嗎？</button>
             <button type="button" class="quick-chip" data-scenario="general" data-question="近期卡關怎麼解？">近期卡關怎麼解？</button>
+          </div>
+
+          <!-- SF1 第 1a 幕：或依 10 大主題挑選 -->
+          <div class="ly-topic-stage" id="ly-topic-stage">
+            <div class="ly-topic-stage-title">或先選一個問事主題</div>
+            <div class="ly-topic-grid" id="ly-topic-grid" role="group" aria-label="十大問事主題"></div>
           </div>
 
           <!-- v5.0 LY2：求卦者性別（感情場景取用神用：女看官鬼、男看妻財）-->
@@ -454,13 +467,6 @@
             </select>
             <p class="ly-gender-hint">傳統六爻中，女問感情以官鬼為伴侶，男問感情以妻財為伴侶。選對了，用神判斷才準。</p>
           </div>
-          <!-- SF2：感情場景性別快捷二選一（同步 #ly-gender） -->
-          <div class="ly-gender-quick" id="ly-gender-quick" role="group" aria-label="求卦者性別快捷">
-            <button type="button" class="quick-chip" data-gender="female">我為女</button>
-            <button type="button" class="quick-chip" data-gender="male">我為男</button>
-          </div>
-
-          <button type="button" class="btn-primary ly-step-next" id="ly-step-next">開始搖卦 →</button>
 
           <!-- SF2：細項與代占收進折疊微調列 -->
           <details class="ly-advanced-details" id="ly-advanced-details">

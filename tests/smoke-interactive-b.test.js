@@ -585,6 +585,33 @@ describe('SF1/SF5 Round 3｜DOM 平衡與完整表單展開', () => {
     document.getElementById('ly-mode-toggle').click();
     expect(document.getElementById('ly-advanced-details').open).toBe(false);
   });
+
+  it('1a 自由輸入框置頂於主題網格之前，雜問 1 步直達 Step 2', () => {
+    document.querySelector('#ly-stepper [data-step="1"]').click();
+    expect(html.indexOf('id="ly-question-group"')).toBeLessThan(html.indexOf('id="ly-topic-stage"'));
+    expect(document.getElementById('ly-question-group').hidden).toBe(false);
+    expect(document.getElementById('ly-step-next').hidden).toBe(false);
+    const q = document.getElementById('ly-question');
+    q.value = '週末適合帶家人去海邊嗎？';
+    click('ly-step-next');
+    expect(document.getElementById('ly-scenario').value).toBe('general');
+    expect(document.querySelector('#ly-stepper [data-step="2"]').getAttribute('aria-selected')).toBe('true');
+    expect(document.getElementById('ly-cast-context-topic').textContent).toContain('雜占');
+  });
+
+  it('1a 自由輸入感情關鍵字未選性別時停在 1b 顯示男女快捷，再點即搖卦', () => {
+    document.querySelector('#ly-stepper [data-step="1"]').click();
+    const genderEl = document.getElementById('ly-gender');
+    genderEl.value = '';
+    const q = document.getElementById('ly-question');
+    q.value = '我們還有機會復合嗎？';
+    click('ly-step-next');
+    expect(document.getElementById('ly-scenario').value).toBe('love');
+    expect(document.getElementById('ly-gender-quick').hidden).toBe(false);
+    expect(document.querySelector('#ly-stepper [data-step="1"]').getAttribute('aria-selected')).toBe('true');
+    click('ly-step-next');
+    expect(document.querySelector('#ly-stepper [data-step="2"]').getAttribute('aria-selected')).toBe('true');
+  });
 });
 
 // ===== IB6 =====

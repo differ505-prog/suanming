@@ -5677,8 +5677,18 @@ input.has-error:focus-visible {
 }
 
 /* ===== SF1–SF5：3 幕漸進單焦點互動流 ===== */
-.ly-topic-stage, .ly-question-stage { padding: 8px 0; animation: ly-stage-in 260ms ease-out both; }
-.ly-topic-stage-title, .ly-question-stage-label { font-size: 0.9375rem; font-weight: 600; color: var(--accent); margin-bottom: 12px; }
+.ly-question-group { margin-bottom: 12px; }
+.ly-question-input-row { display: flex; flex-direction: column; gap: 8px; }
+.ly-question-input-row input { width: 100%; min-width: 0; }
+.ly-question-input-row .ly-step-next { margin-top: 0; }
+@media (min-width: 640px) {
+  .ly-question-input-row { flex-direction: row; align-items: stretch; }
+  .ly-question-input-row input { flex: 1 1 auto; }
+  .ly-question-input-row .ly-step-next { flex: 0 0 auto; width: auto; padding: 0 20px; white-space: nowrap; }
+}
+.ly-topic-stage { margin-top: 16px; padding: 4px 0; animation: ly-stage-in 260ms ease-out both; }
+.ly-question-stage { padding: 4px 0; animation: ly-stage-in 260ms ease-out both; }
+.ly-topic-stage-title, .ly-question-stage-label { font-size: 0.875rem; font-weight: 600; color: var(--accent); margin-bottom: 10px; }
 .ly-topic-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 @media (min-width: 640px) { .ly-topic-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .ly-topic-card {
