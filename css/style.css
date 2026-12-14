@@ -5722,6 +5722,43 @@ input.has-error:focus-visible {
 .ly-cast-context-question { flex: 1 1 180px; min-width: 0; font-size: 0.8125rem; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ly-edit-question { min-height: 44px; font-size: 0.75rem; }
 @keyframes ly-stage-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+.ly-topic-examples {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.ly-examples-label {
+  font-size: 0.75rem;
+  color: var(--text-dim);
+}
+.ly-examples-sep {
+  font-size: 0.75rem;
+  color: var(--text-dim);
+}
+.ly-example-link {
+  min-height: 44px;
+  padding: 4px 6px;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--border-accent);
+  cursor: pointer;
+  transition: color 160ms ease, background 160ms ease;
+}
+.ly-example-link:hover {
+  color: var(--accent);
+  background: var(--accent-glow);
+}
+.ly-example-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 @media (prefers-reduced-motion: reduce) {
   .ly-topic-stage, .ly-question-stage { animation: none; }
   .ly-topic-card { transition: none; }

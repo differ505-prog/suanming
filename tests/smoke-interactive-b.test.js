@@ -514,13 +514,17 @@ describe('SF1–SF5｜文王六爻三幕漸進單焦點', () => {
 
 // ===== Round 2 退回：可見性與選擇器 =====
 describe('SF1–SF5 Round 2｜1a/1b 可見性與防呆', () => {
-  it('1a 幕顯示熱門範例晶片、隱藏進階區，1b 反之', () => {
+  it('方案 C：1a 幕隱藏舊膠囊雜訊與進階區，1b 顯示專屬參考問法與進階區', () => {
     document.getElementById('ly-change-topic').click();
     expect(document.getElementById('ly-topic-stage').hidden).toBe(false);
-    expect(document.querySelector('[data-target="liuyao"].quick-question-chips').hidden).toBe(false);
+    expect(document.querySelector('[data-target="liuyao"].quick-question-chips').hidden).toBe(true);
+    expect(document.getElementById('ly-topic-chips-caption').hidden).toBe(true);
+    expect(document.getElementById('ly-topic-examples').hidden).toBe(true);
     expect(document.getElementById('ly-advanced-details').hidden).toBe(true);
     document.querySelector('#ly-topic-grid [data-topic-id="career"]').click();
     expect(document.querySelector('[data-target="liuyao"].quick-question-chips').hidden).toBe(true);
+    expect(document.getElementById('ly-topic-examples').hidden).toBe(false);
+    expect(document.querySelectorAll('#ly-topic-examples .ly-example-link').length).toBe(2);
     expect(document.getElementById('ly-advanced-details').hidden).toBe(false);
   });
 
@@ -572,11 +576,14 @@ describe('SF1/SF5 Round 3｜DOM 平衡與完整表單展開', () => {
     expect(document.querySelector('[data-panel="chart"]')).toBeTruthy();
   });
 
-  it('1a 顯示標題、1b 隱藏標題', () => {
+  it('1b 專屬參考問法點擊直接帶入問題並進 Step 2', () => {
     document.getElementById('ly-change-topic').click();
-    expect(document.getElementById('ly-topic-chips-caption').hidden).toBe(false);
-    document.querySelector('#ly-topic-grid [data-topic-id="career"]').click();
-    expect(document.getElementById('ly-topic-chips-caption').hidden).toBe(true);
+    document.querySelector('#ly-topic-grid [data-topic-id="health"]').click();
+    const link = document.querySelector('#ly-topic-examples .ly-example-link');
+    expect(link.textContent).toContain('身體');
+    link.click();
+    expect(document.getElementById('ly-question').value).toBe(link.dataset.question);
+    expect(document.querySelector('#ly-stepper [data-step="2"]').getAttribute('aria-selected')).toBe('true');
   });
 
   it('切換完整表單時 #ly-advanced-details 自動展開', () => {

@@ -169,6 +169,36 @@ function iconForTopic(name) {
   return icons[name] || '✦';
 }
 
+const TOPIC_EXAMPLES = {
+  career: ['這份 offer 該接嗎？', '近期適合換工作嗎？'],
+  love: ['他對我的真實心意？', '我們還有機會復合嗎？'],
+  consumption: ['這筆投資值得投入嗎？', '這筆開銷該不該花？'],
+  study: ['這次考試會順利上榜嗎？', '進修或留學方向合適嗎？'],
+  fengshui: ['這間房子適合搬進去嗎？', '近期動工裝修會順利嗎？'],
+  health: ['近期身體與壓力該注意什麼？', '這個調養方向合適嗎？'],
+  fertility: ['近期備孕／求子契機如何？', '毛孩或家中小生命狀態如何？'],
+  lawsuit: ['這場糾紛有機會和解嗎？', '目前訴訟情勢對我有利嗎？'],
+  dream: ['昨晚的夢在提醒我什麼？', '心中懸著的疑問該怎麼看？'],
+  general: ['近期卡關怎麼解？', '這趟出行或計畫會順利嗎？']
+};
+
+const QUESTION_PLACEHOLDERS = [
+  '直接輸入任何想問的事（例：這週適合提離職嗎？）',
+  '例：這份 offer 該接嗎？',
+  '例：他對我的真實心意？',
+  '例：這筆花費值得買嗎？',
+  '例：近期卡關怎麼解？'
+];
+
+function renderTopicExamples(scenarioId) {
+  const box = document.getElementById('ly-topic-examples');
+  if (!box) return;
+  const list = TOPIC_EXAMPLES[scenarioId] || TOPIC_EXAMPLES.general;
+  box.innerHTML = `<span class="ly-examples-label">試問：</span>${list
+    .map(q => `<button type="button" class="ly-example-link" data-question="${q}">${q}</button>`)
+    .join('<span class="ly-examples-sep" aria-hidden="true">·</span>')}`;
+}
+
 function setSubStep(step) {
   state.subStep = step === 'question' ? 'question' : 'topic';
   const isGuide = state.guideMode === 'guide';
@@ -178,14 +208,17 @@ function setSubStep(step) {
     if (el) el.hidden = hidden;
   };
   setHidden('ly-topic-stage', !isGuide || isQuestion);
-  setHidden('ly-topic-chips-caption', !isGuide || isQuestion);
+  // 方案 C：導引模式隱藏舊 4 顆全域膠囊與標題，消滅 1a 視覺雜訊
+  setHidden('ly-topic-chips-caption', true);
   setHidden('ly-question-stage', !isGuide || !isQuestion);
   // 導引模式已有自由輸入智慧分類＋主題膠囊，不重複顯示場景下拉
   setHidden('ly-scenario-group', isGuide);
   // #ly-question-group 在 1a、1b、完整表單一律保留，隨時可直接打字
   setHidden('ly-question-group', false);
   const chips = document.querySelector('[data-target="liuyao"].quick-question-chips');
-  if (chips) chips.hidden = isGuide && isQuestion;
+  if (chips) chips.hidden = isGuide;
+  renderTopicExamples(document.getElementById('ly-scenario')?.value || 'general');
+  setHidden('ly-topic-examples', !isGuide || !isQuestion);
   // #ly-step-next 在 1a 與 1b 都可見（直接搖卦 / 開始搖卦），完整表單隱藏
   setHidden('ly-step-next', !isGuide);
   setHidden('ly-advanced-details', isGuide && !isQuestion);
@@ -358,6 +391,32 @@ function initLiuYaoGuide() {
     }
     document.querySelectorAll('#ly-gender-quick .quick-chip').forEach(c => c.classList.toggle('active', c === chip));
   });
+
+  // 方案 C：1b 主題專屬參考問法點擊直接帶入並前往搖卦
+  document.getElementById('ly-topic-examples')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.ly-example-link');
+    if (!btn) return;
+    const questionEl = document.getElementById('ly-question');
+    if (questionEl && btn.dataset.question) {
+      questionEl.value = btn.dataset.question;
+      questionEl.dispatchEvent(new window.Event('input', { bubbles: true }));
+    }
+    proceedFromQuestionStep();
+  });
+
+  // 方案 C：1a 自由輸入框範例輪播（僅空值且未聚焦時每 3 秒輪替，尊重 reduced-motion）
+  const qInput = document.getElementById('ly-question');
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  if (qInput && !reduceMotion && !qInput.dataset.placeholderTimer) {
+    let phIndex = 0;
+    qInput.dataset.placeholderTimer = '1';
+    setInterval(() => {
+      if (state.guideMode !== 'guide' || state.guideStep !== 1) return;
+      if (qInput.value.trim() || document.activeElement === qInput) return;
+      phIndex = (phIndex + 1) % QUESTION_PLACEHOLDERS.length;
+      qInput.setAttribute('placeholder', QUESTION_PLACEHOLDERS[phIndex]);
+    }, 3000);
+  }
 
   // SF2：Enter 直進 Step 2（含 1a 自由輸入智慧套場景）
   document.getElementById('ly-question')?.addEventListener('keydown', (e) => {
@@ -538,6 +597,7 @@ function updateGenderHintVisibility() {
   if (group) group.style.display = isLove && !isGuide ? '' : 'none';
   const quick = document.getElementById('ly-gender-quick');
   if (quick) quick.hidden = !isLove || !isGuide || state.subStep !== 'question';
+  renderTopicExamples(scenario);
 }
 
 // ==========================================================================
