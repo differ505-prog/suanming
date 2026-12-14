@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { describe, it, expect, vi } from 'vitest';
-import handler, { clampDays, buildUtcDayWindow, fetchVercelTraffic } from '../api/traffic.js';
+import handler, { clampDays, buildUtcDayWindow, calcTrendDelta, fetchVercelTraffic } from '../api/traffic.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 describe('Vercel Analytics /api/traffic 與戰情室連動', () => {
@@ -34,27 +34,29 @@ describe('Vercel Analytics /api/traffic 與戰情室連動', () => {
 
   it('已設定 Token 時平行查詢 visits / cast_done / ai_export 並正確換算 DAU 與轉換率', async () => {
     const calls = [];
+    const { sinceIso: curSince } = buildUtcDayWindow(1_700_000_000_000, 7);
     const fetchMock = vi.fn(async (url, init) => {
       calls.push({ url, headers: init.headers });
+      const isCur = new URL(url).searchParams.get('since') === curSince;
       if (url.includes('/visits/count')) {
         return {
           ok: true,
           status: 200,
-          json: async () => ({ data: { visitors: 700, pageviews: 1520 } })
+          json: async () => ({ data: isCur ? { visitors: 700, pageviews: 1520 } : { visitors: 500, pageviews: 1000 } })
         };
       }
       if (url.includes("cast_done")) {
         return {
           ok: true,
           status: 200,
-          json: async () => ({ data: { count: 490, visitors: 420 } })
+          json: async () => ({ data: isCur ? { count: 490, visitors: 420 } : { count: 250, visitors: 200 } })
         };
       }
       if (url.includes("ai_export")) {
         return {
           ok: true,
           status: 200,
-          json: async () => ({ data: { count: 260, visitors: 210 } })
+          json: async () => ({ data: isCur ? { count: 260, visitors: 210 } : { count: 120, visitors: 100 } })
         };
       }
       throw new Error(`Unexpected URL: ${url}`);
@@ -75,11 +77,37 @@ describe('Vercel Analytics /api/traffic 與戰情室連動', () => {
     expect(out.castPerVisitor).toBe(1.2);
     expect(out.aiExport).toEqual({ count: 260, visitors: 210 });
     expect(out.aiExportConversionRate).toBe(30);
+    expect(out.previous.visitors).toBe(500);
+    expect(out.trends.visitors).toMatchObject({ direction: 'up', pct: 40, previous: 500 });
+    expect(out.trends.conversionRate).toMatchObject({ direction: 'up', diff: 10, unit: 'pp' });
 
-    expect(calls).toHaveLength(3);
+    expect(calls).toHaveLength(6);
     expect(calls[0].headers.Authorization).toBe('Bearer secret-test-token');
     expect(calls.some(c => new URL(c.url).searchParams.get('filter') === "eventName eq 'cast_done'")).toBe(true);
     expect(calls.some(c => new URL(c.url).searchParams.get('filter') === "eventName eq 'ai_export'")).toBe(true);
+  });
+
+  it('calcTrendDelta 正確計算上漲、下降、持平與從 0 成長', () => {
+    expect(calcTrendDelta(150, 100)).toMatchObject({ direction: 'up', pct: 50, diff: 50 });
+    expect(calcTrendDelta(80, 100)).toMatchObject({ direction: 'down', pct: -20, diff: -20 });
+    expect(calcTrendDelta(100, 100)).toMatchObject({ direction: 'flat', pct: 0, diff: 0 });
+    expect(calcTrendDelta(6, 0)).toMatchObject({ direction: 'up', pct: null, diff: 6 });
+    expect(calcTrendDelta(29.4, 20, { mode: 'pp' })).toMatchObject({ direction: 'up', diff: 9.4, unit: 'pp' });
+  });
+
+  it('前期指標查詢失敗時，本期數據仍正常回傳且 trends 安全降級為 null', async () => {
+    const now = 1_700_000_000_000;
+    const { sinceIso: curSince } = buildUtcDayWindow(now, 7);
+    const fetchMock = vi.fn(async (url) => {
+      if (new URL(url).searchParams.get('since') !== curSince) {
+        return { ok: false, status: 500 };
+      }
+      return { ok: true, status: 200, json: async () => ({ data: { visitors: 17, pageviews: 35, count: 8 } }) };
+    });
+    const out = await fetchVercelTraffic({ env: { VERCEL_TOKEN: 'tok' }, fetchImpl: fetchMock, days: 7, now });
+    expect(out.connected).toBe(true);
+    expect(out.visitors).toBe(17);
+    expect(out.trends).toBeNull();
   });
 
   it('API 回傳 401 時安全降級且絕不洩漏 Token', async () => {
@@ -153,6 +181,8 @@ describe('Vercel Analytics /api/traffic 與戰情室連動', () => {
     expect(html).toContain('id="refresh-traffic"');
     expect(html).toContain('<link rel="icon"');
     expect(html).toContain('id="kpi-grid"');
+    expect(html).toContain('kpi-trend');
+    expect(html).toContain('formatTrendBadge');
     expect(html).toContain('id="ignore-self-toggle"');
     expect(html).toContain('id="goal-mode"');
     expect(html).toContain('id="goal-depth"');

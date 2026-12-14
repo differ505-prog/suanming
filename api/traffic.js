@@ -79,6 +79,75 @@ export function buildUtcDayWindow(now, days) {
 }
 
 /**
+ * 依訪客、瀏覽、起卦與匯出計數換算平均 DAU、起卦率、深度與 AI 轉換率
+ * @param {object} raw
+ * @param {number} days
+ */
+function computeWindowMetrics(raw, days) {
+  const visitors = Number(raw?.visitors ?? 0) || 0;
+  const pageviews = Number(raw?.pageviews ?? 0) || 0;
+  const castDoneCount = Number(raw?.castDoneCount ?? 0) || 0;
+  const castDoneVisitors = Number(raw?.castDoneVisitors ?? 0) || 0;
+  const aiExportCount = Number(raw?.aiExportCount ?? 0) || 0;
+  const aiExportVisitors = Number(raw?.aiExportVisitors ?? 0) || 0;
+
+  const avgDau = Math.round((visitors / days) * 10) / 10;
+  const aiExportConversionRate = visitors > 0
+    ? Math.min(100, Math.round((aiExportVisitors / visitors) * 1000) / 10)
+    : 0;
+  const castRate = visitors > 0
+    ? Math.min(100, Math.round((castDoneVisitors / visitors) * 1000) / 10)
+    : 0;
+  // 人均起卦深度：優先以「有起卦的訪客」當分母，反映回訪黏著度（>= 2.0 代表重複使用）
+  const castPerVisitor = castDoneVisitors > 0
+    ? Math.round((castDoneCount / castDoneVisitors) * 10) / 10
+    : (visitors > 0 ? Math.round((castDoneCount / visitors) * 10) / 10 : 0);
+
+  return {
+    visitors,
+    pageviews,
+    avgDau,
+    castDoneCount,
+    castDoneVisitors,
+    castRate,
+    castPerVisitor,
+    aiExportCount,
+    aiExportVisitors,
+    aiExportConversionRate
+  };
+}
+
+/**
+ * 計算本期與前期指標的漲跌方向與幅度
+ * @param {number} current 本期數值
+ * @param {number|null|undefined} previous 前期數值
+ * @param {{ mode?: 'relative'|'pp' }} [options] relative=相對百分比；pp=百分點差值
+ * @returns {{ current: number, previous: number, diff: number, pct: number|null, unit: string, direction: 'up'|'down'|'flat' }|null}
+ */
+export function calcTrendDelta(current, previous, options = {}) {
+  if (previous == null || !Number.isFinite(previous) || !Number.isFinite(current)) {
+    return null;
+  }
+  const diff = Math.round((current - previous) * 10) / 10;
+  const direction = diff > 0 ? 'up' : (diff < 0 ? 'down' : 'flat');
+  if (options.mode === 'pp') {
+    return { current, previous, diff, pct: diff, unit: 'pp', direction };
+  }
+  if (previous === 0) {
+    return {
+      current,
+      previous: 0,
+      diff,
+      pct: current === 0 ? 0 : null,
+      unit: '%',
+      direction
+    };
+  }
+  const pct = Math.round(((current - previous) / previous) * 1000) / 10;
+  return { current, previous, diff, pct, unit: '%', direction };
+}
+
+/**
  * 抓取並整理專案的即時流量與轉換指標（純函式，便於單元測試注入）
  * @param {object} [options]
  * @returns {Promise<object>}
@@ -105,7 +174,9 @@ export async function fetchVercelTraffic(options = {}) {
       avgDau: null,
       castDone: null,
       aiExport: null,
-      aiExportConversionRate: null
+      aiExportConversionRate: null,
+      previous: null,
+      trends: null
     };
   }
 
@@ -120,15 +191,17 @@ export async function fetchVercelTraffic(options = {}) {
   }
 
   const { sinceIso: since, untilIso: until } = buildUtcDayWindow(now, days);
+  const { sinceIso: prevSince, untilIso: prevUntil } = buildUtcDayWindow(now - days * DAY_MS, days);
+  const settle = (p) => p.then(v => ({ status: 'fulfilled', value: v }), r => ({ status: 'rejected', reason: r }));
 
   try {
-    const [visitsJson, castSettled, exportSettled] = await Promise.all([
+    const [visitsJson, castSettled, exportSettled, prevVisitsSettled, prevCastSettled, prevExportSettled] = await Promise.all([
       requestVercelMetric(
         fetchImpl,
         buildQueryUrl('/visits/count', { projectId, teamId, since, until }),
         token
       ),
-      requestVercelMetric(
+      settle(requestVercelMetric(
         fetchImpl,
         buildQueryUrl('/events/count', {
           projectId,
@@ -138,8 +211,8 @@ export async function fetchVercelTraffic(options = {}) {
           filter: "eventName eq 'cast_done'"
         }),
         token
-      ).then(v => ({ status: 'fulfilled', value: v }), r => ({ status: 'rejected', reason: r })),
-      requestVercelMetric(
+      )),
+      settle(requestVercelMetric(
         fetchImpl,
         buildQueryUrl('/events/count', {
           projectId,
@@ -149,30 +222,82 @@ export async function fetchVercelTraffic(options = {}) {
           filter: "eventName eq 'ai_export'"
         }),
         token
-      ).then(v => ({ status: 'fulfilled', value: v }), r => ({ status: 'rejected', reason: r }))
+      )),
+      settle(requestVercelMetric(
+        fetchImpl,
+        buildQueryUrl('/visits/count', { projectId, teamId, since: prevSince, until: prevUntil }),
+        token
+      )),
+      settle(requestVercelMetric(
+        fetchImpl,
+        buildQueryUrl('/events/count', {
+          projectId,
+          teamId,
+          since: prevSince,
+          until: prevUntil,
+          filter: "eventName eq 'cast_done'"
+        }),
+        token
+      )),
+      settle(requestVercelMetric(
+        fetchImpl,
+        buildQueryUrl('/events/count', {
+          projectId,
+          teamId,
+          since: prevSince,
+          until: prevUntil,
+          filter: "eventName eq 'ai_export'"
+        }),
+        token
+      ))
     ]);
 
     const castJson = castSettled.status === 'fulfilled' ? castSettled.value : null;
     const exportJson = exportSettled.status === 'fulfilled' ? exportSettled.value : null;
 
-    const visitors = Number(visitsJson?.data?.visitors ?? 0) || 0;
-    const pageviews = Number(visitsJson?.data?.pageviews ?? 0) || 0;
-    const castDoneCount = Number(castJson?.data?.count ?? 0) || 0;
-    const castDoneVisitors = Number(castJson?.data?.visitors ?? 0) || 0;
-    const aiExportCount = Number(exportJson?.data?.count ?? 0) || 0;
-    const aiExportVisitors = Number(exportJson?.data?.visitors ?? 0) || 0;
+    const cur = computeWindowMetrics({
+      visitors: visitsJson?.data?.visitors,
+      pageviews: visitsJson?.data?.pageviews,
+      castDoneCount: castJson?.data?.count,
+      castDoneVisitors: castJson?.data?.visitors,
+      aiExportCount: exportJson?.data?.count,
+      aiExportVisitors: exportJson?.data?.visitors
+    }, days);
 
-    const avgDau = Math.round((visitors / days) * 10) / 10;
-    const aiExportConversionRate = visitors > 0
-      ? Math.min(100, Math.round((aiExportVisitors / visitors) * 1000) / 10)
-      : 0;
-    const castRate = visitors > 0
-      ? Math.min(100, Math.round((castDoneVisitors / visitors) * 1000) / 10)
-      : 0;
-    // 人均起卦深度：優先以「有起卦的訪客」當分母，反映回訪黏著度（>= 2.0 代表重複使用）
-    const castPerVisitor = castDoneVisitors > 0
-      ? Math.round((castDoneCount / castDoneVisitors) * 10) / 10
-      : (visitors > 0 ? Math.round((castDoneCount / visitors) * 10) / 10 : 0);
+    let previous = null;
+    let trends = null;
+    if (prevVisitsSettled.status === 'fulfilled') {
+      const pVisits = prevVisitsSettled.value;
+      const pCast = prevCastSettled.status === 'fulfilled' ? prevCastSettled.value : null;
+      const pExport = prevExportSettled.status === 'fulfilled' ? prevExportSettled.value : null;
+      const prev = computeWindowMetrics({
+        visitors: pVisits?.data?.visitors,
+        pageviews: pVisits?.data?.pageviews,
+        castDoneCount: pCast?.data?.count,
+        castDoneVisitors: pCast?.data?.visitors,
+        aiExportCount: pExport?.data?.count,
+        aiExportVisitors: pExport?.data?.visitors
+      }, days);
+      previous = {
+        since: prevSince,
+        until: prevUntil,
+        visitors: prev.visitors,
+        pageviews: prev.pageviews,
+        avgDau: prev.avgDau,
+        castVisitors: prev.castDoneVisitors,
+        castCount: prev.castDoneCount,
+        aiExportVisitors: prev.aiExportVisitors,
+        aiExportConversionRate: prev.aiExportConversionRate,
+        castPerVisitor: prev.castPerVisitor
+      };
+      trends = {
+        visitors: calcTrendDelta(cur.visitors, prev.visitors),
+        pageviews: calcTrendDelta(cur.pageviews, prev.pageviews),
+        casters: calcTrendDelta(cur.castDoneVisitors, prev.castDoneVisitors),
+        conversionRate: calcTrendDelta(cur.aiExportConversionRate, prev.aiExportConversionRate, { mode: 'pp' }),
+        depth: calcTrendDelta(cur.castPerVisitor, prev.castPerVisitor)
+      };
+    }
 
     return {
       connected: true,
@@ -180,22 +305,24 @@ export async function fetchVercelTraffic(options = {}) {
       days,
       since,
       until,
-      visitors,
-      pageviews,
-      avgDau,
-      dau: avgDau,
-      castPerVisitor,
+      visitors: cur.visitors,
+      pageviews: cur.pageviews,
+      avgDau: cur.avgDau,
+      dau: cur.avgDau,
+      castPerVisitor: cur.castPerVisitor,
       castDone: {
-        count: castDoneCount,
-        visitors: castDoneVisitors,
-        rate: castRate,
-        avgPerCaster: castPerVisitor
+        count: cur.castDoneCount,
+        visitors: cur.castDoneVisitors,
+        rate: cur.castRate,
+        avgPerCaster: cur.castPerVisitor
       },
       aiExport: {
-        count: aiExportCount,
-        visitors: aiExportVisitors
+        count: cur.aiExportCount,
+        visitors: cur.aiExportVisitors
       },
-      aiExportConversionRate,
+      aiExportConversionRate: cur.aiExportConversionRate,
+      previous,
+      trends,
       fetchedAt: new Date(now).toISOString()
     };
   } catch (err) {

@@ -666,11 +666,37 @@ html, body {
 .kpi-card.is-ok { border-top-color: var(--green); }
 .kpi-card.is-warn { border-top-color: var(--accent); }
 
+.kpi-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
 .kpi-label {
   font-size: 0.75rem;
   color: var(--text-dim);
   letter-spacing: 0.08em;
-  margin-bottom: 6px;
+}
+.kpi-trend {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  white-space: nowrap;
+}
+.kpi-trend.is-up {
+  color: #7ac494;
+  background: rgba(74, 148, 101, 0.16);
+}
+.kpi-trend.is-down {
+  color: #e27d7d;
+  background: rgba(201, 84, 84, 0.16);
+}
+.kpi-trend.is-flat {
+  color: var(--text-muted);
+  background: var(--bg-input);
 }
 
 .kpi-val {
@@ -1725,23 +1751,61 @@ function render(rawData) {
   const kpiGrid = $('kpi-grid');
   if (kpiGrid) {
     kpiGrid.innerHTML = '';
-    const addKpi = (label, val, sub, level) => {
+    const formatTrendBadge = (trend, unit = '') => {
+      if (!trend) return null;
+      const cls = trend.direction === 'up' ? 'is-up' : (trend.direction === 'down' ? 'is-down' : 'is-flat');
+      let text = '— 持平';
+      if (trend.unit === 'pp') {
+        text = trend.direction === 'up'
+          ? `▲ +${trend.diff}pp`
+          : (trend.direction === 'down' ? `▼ ${trend.diff}pp` : '— 持平');
+      } else if (trend.pct === null) {
+        text = trend.direction === 'up' ? `▲ 新增 +${trend.diff}${unit}` : '— 持平';
+      } else if (trend.direction === 'up') {
+        text = `▲ +${trend.pct}%`;
+      } else if (trend.direction === 'down') {
+        text = `▼ ${trend.pct}%`;
+      }
+      return {
+        cls,
+        text,
+        prevText: `較前 ${days} 日 ${trend.previous}${trend.unit === 'pp' ? '%' : unit}`
+      };
+    };
+
+    const addKpi = (label, val, sub, level, trendBadge = null) => {
       const card = document.createElement('div');
       card.className = `kpi-card${level ? ' ' + level : ''}`;
+      const head = document.createElement('div');
+      head.className = 'kpi-head';
       const l = document.createElement('div');
       l.className = 'kpi-label';
       l.textContent = label;
+      head.appendChild(l);
+      if (trendBadge) {
+        const b = document.createElement('span');
+        b.className = `kpi-trend ${trendBadge.cls}`;
+        b.textContent = trendBadge.text;
+        b.title = trendBadge.prevText;
+        head.appendChild(b);
+      }
       const v = document.createElement('div');
       v.className = 'kpi-val';
       v.textContent = val;
       const s = document.createElement('div');
       s.className = 'kpi-sub';
       s.textContent = sub;
-      card.appendChild(l);
+      card.appendChild(head);
       card.appendChild(v);
       card.appendChild(s);
       kpiGrid.appendChild(card);
     };
+
+    const trends = meta.vercelConnected ? liveTraffic?.trends : null;
+    const visitorsTrend = !isManualDau ? formatTrendBadge(trends?.visitors, ' 人') : null;
+    const castersTrend = formatTrendBadge(trends?.casters, ' 人');
+    const convTrend = !isManualConv ? formatTrendBadge(trends?.conversionRate, '%') : null;
+    const depthTrend = formatTrendBadge(trends?.depth, ' 次');
 
     const tPeople = meta.activeTargets.people;
     const tCasters = meta.activeTargets.casters;
@@ -1757,8 +1821,11 @@ function render(rawData) {
       dau != null ? `${dau} / ${tPeople}` : '未串接',
       isManualDau
         ? `本機試算模擬｜達成 ${peoplePct}%｜${purityLabel}`
-        : (meta.vercelConnected ? `達成 ${peoplePct}%｜總瀏覽 ${liveTraffic.pageviews} 次｜${purityLabel}` : `尚未連線流量 API｜${purityLabel}`),
-      dau != null && dau >= tPeople ? 'is-ok' : (dau != null ? 'is-warn' : '')
+        : (meta.vercelConnected
+          ? `達成 ${peoplePct}%｜總瀏覽 ${liveTraffic.pageviews} 次${visitorsTrend ? `｜${visitorsTrend.prevText}` : ''}｜${purityLabel}`
+          : `尚未連線流量 API｜${purityLabel}`),
+      dau != null && dau >= tPeople ? 'is-ok' : (dau != null ? 'is-warn' : ''),
+      visitorsTrend
     );
 
     const casters = meta.effectiveCasters;
@@ -1767,9 +1834,10 @@ function render(rawData) {
       '實際起卦人數（防路人）',
       casters != null ? `${casters} / ${tCasters} 人` : '未串接',
       meta.vercelConnected
-        ? `起卦率 ${meta.castRate ?? 0}%｜共起卦 ${castDone?.count ?? 0} 次｜達成 ${castersPct}%`
+        ? `起卦率 ${meta.castRate ?? 0}%｜共起卦 ${castDone?.count ?? 0} 次｜達成 ${castersPct}%${castersTrend ? `｜${castersTrend.prevText}` : ''}`
         : `目標 >= ${tCasters} 人`,
-      casters != null && casters >= tCasters ? 'is-ok' : (casters != null ? 'is-warn' : '')
+      casters != null && casters >= tCasters ? 'is-ok' : (casters != null ? 'is-warn' : ''),
+      castersTrend
     );
 
     addKpi(
@@ -1777,8 +1845,11 @@ function render(rawData) {
       conv != null ? `${conv}%` : '未串接',
       isManualConv
         ? `本機試算模擬｜目標 ${tConv}%`
-        : (meta.vercelConnected ? `匯出 ${aiExport?.visitors ?? 0} 人 / 訪客 ${liveTraffic.visitors} 人｜目標 ${tConv}%` : `目標 >= ${tConv}%`),
-      conv != null && conv >= tConv ? 'is-ok' : (conv != null ? 'is-warn' : '')
+        : (meta.vercelConnected
+          ? `匯出 ${aiExport?.visitors ?? 0} 人 / 訪客 ${liveTraffic.visitors} 人｜目標 ${tConv}%${convTrend ? `｜${convTrend.prevText}` : ''}`
+          : `目標 >= ${tConv}%`),
+      conv != null && conv >= tConv ? 'is-ok' : (conv != null ? 'is-warn' : ''),
+      convTrend
     );
 
     const depth = meta.castPerVisitor;
@@ -1786,9 +1857,10 @@ function render(rawData) {
       '人均起卦深度（黏著）',
       depth != null ? `${depth} / ${tDepth} 次` : '未串接',
       meta.vercelConnected
-        ? `共起卦 ${castDone?.count ?? 0} 次、匯出 ${aiExport?.count ?? 0} 次｜目標 ${tDepth} 次/人`
+        ? `共起卦 ${castDone?.count ?? 0} 次、匯出 ${aiExport?.count ?? 0} 次｜目標 ${tDepth} 次/人${depthTrend ? `｜${depthTrend.prevText}` : ''}`
         : `目標 >= ${tDepth} 次/人`,
-      depth != null && depth >= tDepth ? 'is-ok' : (depth != null && depth > 0 ? 'is-warn' : '')
+      depth != null && depth >= tDepth ? 'is-ok' : (depth != null && depth > 0 ? 'is-warn' : ''),
+      depthTrend
     );
   }
 
