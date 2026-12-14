@@ -58,7 +58,8 @@ const state = {
   questionDebounceTimer: null,
   // IB2：三步導引模式狀態
   guideMode: 'guide',
-  guideStep: 1
+  guideStep: 1,
+  subStep: 'topic'   // SF1/SF2：'topic' (1a) | 'question' (1b)
 };
 
 const POSITION_NAMES = ['初爻', '二爻', '三爻', '四爻', '五爻', '上爻'];
@@ -149,10 +150,65 @@ function saveLiuYaoMode(mode) {
   }
 }
 
+function renderTopicGrid() {
+  const grid = document.getElementById('ly-topic-grid');
+  if (!grid || !grid.children.length) {
+    const gridEl = document.getElementById('ly-topic-grid');
+    if (!gridEl) return;
+    gridEl.innerHTML = SCENARIO_MATRIX.map(group => `
+      <button type="button" class="ly-topic-card" data-topic-id="${group.id}" aria-label="${group.label}">
+        <span class="ly-topic-icon" aria-hidden="true">${iconForTopic(group.icon)}</span>
+        <span class="ly-topic-label">${group.label}</span>
+        <span class="ly-topic-hint">${group.hint.split('、').slice(0, 2).join('、')}</span>
+      </button>`).join('');
+  }
+}
+
+function iconForTopic(name) {
+  const icons = { briefcase: '◈', heart: '♥', coins: '◉', book: '✎', home: '⌂', health: '✚', fertility: '✿', lawsuit: '⚖', dream: '☾', compass: '◇' };
+  return icons[name] || '✦';
+}
+
+function setSubStep(step) {
+  state.subStep = step === 'question' ? 'question' : 'topic';
+  const isGuide = state.guideMode === 'guide';
+  const isQuestion = state.subStep === 'question';
+  const setHidden = (id, hidden) => {
+    const el = document.getElementById(id);
+    if (el) el.hidden = hidden;
+  };
+  setHidden('ly-topic-stage', !isGuide || isQuestion);
+  setHidden('ly-topic-chips-caption', !isGuide || isQuestion);
+  setHidden('ly-question-stage', !isGuide || !isQuestion);
+  // 導引模式已有膠囊＋換主題鈕，不重複顯示場景下拉
+  setHidden('ly-scenario-group', isGuide);
+  const chips = document.querySelector('[data-target="liuyao"].quick-question-chips');
+  if (chips) chips.hidden = isGuide && isQuestion;
+  setHidden('ly-step-next', !isGuide || !isQuestion);
+  setHidden('ly-advanced-details', isGuide && !isQuestion);
+  updateGenderHintVisibility();
+}
+
+function syncQuestionStage() {
+  const group = getScenario(document.getElementById('ly-scenario')?.value || '');
+  const capsule = document.getElementById('ly-topic-capsule');
+  const ctxTopic = document.getElementById('ly-cast-context-topic');
+  const ctxQuestion = document.getElementById('ly-cast-context-question');
+  const label = group?.label || '一般雜問';
+  if (capsule) capsule.textContent = label;
+  if (ctxTopic) ctxTopic.textContent = label;
+  const question = document.getElementById('ly-question')?.value?.trim();
+  if (ctxQuestion) ctxQuestion.textContent = question || '尚未輸入問題（以所選場景為準）';
+}
+
 function gotoLiuYaoStep(step, options = {}) {
   const target = Math.min(3, Math.max(1, Number(step) || 1));
   state.guideStep = target;
+  const intro = document.querySelector('[data-panel="liuyao"] .ly-intro');
+  if (intro) intro.hidden = state.guideMode === 'guide' && target !== 1;
   if (state.guideMode !== 'guide') return;
+  if (target === 1) setSubStep(state.subStep);
+  syncQuestionStage();
 
   document.querySelectorAll('#ly-stepper .ly-step-pill').forEach(pill => {
     const active = Number(pill.dataset.step) === target;
@@ -209,7 +265,16 @@ function applyLiuYaoMode(mode, options = {}) {
   }
   const stepper = document.getElementById('ly-stepper');
   if (stepper) stepper.hidden = full;
-  document.querySelector('.ly-guide-stage-2')?.setAttribute('hidden', '');
+  const intro = document.querySelector('[data-panel="liuyao"] .ly-intro');
+  if (intro) intro.hidden = !full && (state.guideStep || 1) !== 1;
+  document.querySelectorAll('[data-guide-stage="1"], [data-guide-stage="2"]').forEach(el => {
+    if (full && el.id === 'ly-topic-stage') el.hidden = true;
+    if (full && el.id === 'ly-question-stage') el.hidden = true;
+  });
+  setSubStep(state.subStep);
+  syncQuestionStage();
+  const adv = document.getElementById('ly-advanced-details');
+  if (adv) adv.open = full;
 
   if (!full) gotoLiuYaoStep(state.guideStep || 1);
   if (options.save !== false) saveLiuYaoMode(state.guideMode);
@@ -217,11 +282,54 @@ function applyLiuYaoMode(mode, options = {}) {
 
 function initLiuYaoGuide() {
   if (!document.getElementById('ly-stepper')) return;
+  renderTopicGrid();
   const mode = readLiuYaoMode();
   applyLiuYaoMode(mode, { save: false });
 
+  // SF1 1a：點主題卡 → 同步下拉 → 進入 1b
+  document.getElementById('ly-topic-grid')?.addEventListener('click', (e) => {
+    const card = e.target.closest('.ly-topic-card');
+    if (!card) return;
+    const scenarioEl = document.getElementById('ly-scenario');
+    if (scenarioEl) {
+      scenarioEl.value = card.dataset.topicId;
+      scenarioEl.dispatchEvent(new window.Event('change', { bubbles: true }));
+    }
+    setSubStep('question');
+    syncQuestionStage();
+    document.getElementById('ly-question')?.focus?.();
+  });
+  document.getElementById('ly-change-topic')?.addEventListener('click', () => setSubStep('topic'));
+  document.getElementById('ly-edit-question')?.addEventListener('click', () => {
+    gotoLiuYaoStep(1, { scroll: true });
+    setSubStep('question');
+  });
+
+  // SF2：感情性別快捷二選一
+  document.getElementById('ly-gender-quick')?.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-gender]');
+    if (!chip) return;
+    const genderEl = document.getElementById('ly-gender');
+    if (genderEl) {
+      genderEl.value = chip.dataset.gender;
+      genderEl.dispatchEvent(new window.Event('change', { bubbles: true }));
+    }
+    document.querySelectorAll('#ly-gender-quick .quick-chip').forEach(c => c.classList.toggle('active', c === chip));
+  });
+
+  // SF2：Enter 直進 Step 2
+  document.getElementById('ly-question')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      gotoLiuYaoStep(2, { scroll: true });
+    }
+  });
+
   document.querySelectorAll('#ly-stepper .ly-step-pill').forEach(pill => {
-    pill.addEventListener('click', () => gotoLiuYaoStep(pill.dataset.step, { scroll: true }));
+    pill.addEventListener('click', () => {
+      if (pill.dataset.step === '1') setSubStep('topic');
+      gotoLiuYaoStep(pill.dataset.step, { scroll: true });
+    });
   });
 
   const modeBtn = document.getElementById('ly-mode-toggle');
@@ -231,7 +339,26 @@ function initLiuYaoGuide() {
     toast(next === 'full' ? '已切換完整表單' : '已切換三步導引', 'info');
   });
 
+  document.querySelectorAll('[data-target="liuyao"] .quick-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      const scenarioEl = document.getElementById('ly-scenario');
+      if (scenarioEl && chip.dataset.scenario) {
+        scenarioEl.value = chip.dataset.scenario;
+        scenarioEl.dispatchEvent(new window.Event('change', { bubbles: true }));
+      }
+      const questionEl = document.getElementById('ly-question');
+      if (questionEl && chip.dataset.question) {
+        questionEl.value = chip.dataset.question;
+        questionEl.dispatchEvent(new window.Event('input', { bubbles: true }));
+      }
+      syncQuestionStage();
+      setSubStep('question');
+      if (state.guideMode === 'guide') gotoLiuYaoStep(2, { scroll: true });
+    });
+  });
+
   document.getElementById('ly-step-next')?.addEventListener('click', () => {
+    syncQuestionStage();
     const question = document.getElementById('ly-question')?.value?.trim() || '';
     if (!question) {
       toast('未填問題，將以所選場景為準', 'info');
@@ -371,9 +498,11 @@ function bindLiuYaoLiveRecalc() {
 function updateGenderHintVisibility() {
   const scenario = document.getElementById('ly-scenario')?.value || 'general';
   const group = document.getElementById('ly-gender-group');
-  if (!group) return;
   const isLove = scenario === 'love' || scenario === 'love_female' || scenario === 'love_male';
-  group.style.display = isLove ? '' : 'none';
+  const isGuide = state.guideMode === 'guide';
+  if (group) group.style.display = isLove && !isGuide ? '' : 'none';
+  const quick = document.getElementById('ly-gender-quick');
+  if (quick) quick.hidden = !isLove || !isGuide || state.subStep !== 'question';
 }
 
 // ==========================================================================

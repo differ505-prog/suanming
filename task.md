@@ -1,33 +1,38 @@
-# 上市產品成熟度驗收儀表板（方案 B｜混合式三步互動引導升級）
+# 上市產品成熟度驗收儀表板（文王六爻 3 幕漸進單焦點互動流 `SF1`–`SF5`）
 
 - **當前輪次**：Round 3 最終驗收通過（結案）
-- **最新總分**：**9.45 / 10.0**（目標 `>= 9.0 / 10.0`，所有維度 `>= 1.7 / 2.0`，零上市紅線）
-- **上市紅線狀態**：🟢 零上市紅線（`npm run verify` **21 檔 / 780 項測試全綠通過**、`dist/bundle.js` **777.9 KB < 800 KB**、硬編碼網域 **0 處**、零新增 inline `onkeydown`、全站字級 >= `0.75rem`）
+- **最新總分**：**9.40 / 10.0**（目標 `>= 9.0 / 10.0`，所有維度 `>= 1.7 / 2.0`，零上市紅線）
+- **上市紅線狀態**：🟢 零上市紅線（`npm run verify` **21 檔 / 797 項測試全綠通過**、`dist/bundle.js` **781.5 KB < 800 KB**、全頁 `<div>` 開閉平衡 `185:185`、硬編碼網域 **0 處**）
 - **五維度最終評分**：
-  1. 核心價值與業務閉環：`1.90 / 2.0`（首屏一句話智慧分流＋跨頁推薦橫幅「改用另一種」、六爻三步單屏導引＋熟手雙軌）
-  2. 視覺工藝與品牌信任感：`1.90 / 2.0`（嚴守黑金 Token 與 4/8px 網格、首屏唯一主 CTA、梅花空狀態去重、三方四正聚焦回饋）
-  3. 微互動與多端適配體驗：`1.85 / 2.0`（六維「收合次要」保留核心兩維、點爻即解、十二時辰 4×3 網格零溢位、容器事件委派）
-  4. 極端邊界與防呆韌性：`1.90 / 2.0`（紫微早子時 `0`＋生辰預填與清空雙向同步、梅花時間/數字/字數錯誤獨立可視化與清除）
-  5. 商業細節與上市合規度：`1.90 / 2.0`（全繁體台灣決策輔助微文案、零新增 npm 套件、原生按鈕與無障礙完整覆蓋）
+  1. 核心價值與業務閉環：`1.90 / 2.0`（1a 十大主題卡＋熱門範例 1 鍵直達搖卦、1b 單焦點問事、Step 2 定念摘要條＋沉浸搖銅錢）
+  2. 視覺工藝與品牌信任感：`1.85 / 2.0`（嚴守 `docs/DESIGN_SYSTEM.md` 黑金 Token、4/8px 網格、全站字級 >= `0.75rem`、微淡入過渡）
+  3. 微互動與多端適配體驗：`1.85 / 2.0`（手機 2 欄／桌機 3 欄卡片、>= 44px 熱區、`Enter` 直進搖卦、點 Step 1 回 1a、無障礙支援 `prefers-reduced-motion`）
+  4. 極端邊界與防呆韌性：`1.90 / 2.0`（非感情場景隱藏性別快捷、空問題不阻擋、「切換完整表單」雙軌自動展開進階設定）
+  5. 商業細節與上市合規度：`1.90 / 2.0`（全繁體台灣決策輔助微文案、零新增 npm 套件、原生 `<button type="button">` 無新增 inline `onkeydown`）
 
 ---
 
-## 最終【上市成熟度驗收報告】（方案 B｜v5.6 結案）
+## 最終【上市成熟度驗收報告】（文王六爻 3 幕漸進單焦點｜v5.7 結案）
 
-- **結案歸檔**：`IB1`–`IB6` 完整紀錄已歸檔至 [docs/task-archive.md](file:///Users/liangzhiwei/Documents/VIbe%20Coding/%E7%AE%97%E5%91%BD/docs/task-archive.md)。
-- **自動化驗證**：`npm run verify`（`vitest run` **21 files, 780 passed**、`dist/bundle.js` **777.9 KB**、`dist/sw-bundle.js` **1.7 KB**、Gate 1 **100%**）全數通過。
+- **結案歸檔**：`SF1`–`SF5` 完整紀錄已歸檔至 [docs/task-archive.md](file:///Users/liangzhiwei/Documents/VIbe%20Coding/%E7%AE%97%E5%91%BD/docs/task-archive.md)。
+- **自動化驗證**：`npm run verify`（`vitest run` **21 files, 797 passed**、`dist/bundle.js` **781.5 KB**、`dist/sw-bundle.js` **1.7 KB**、Gate 1 **100%**）全數通過。
 
-- [x] **IB1｜首屏「一句話起占」智慧分流入口＋跨頁推薦橫幅（`index.html`、`js/app.js`、`css/style.css`）**
-- [x] **IB2｜文王六爻「三步單屏焦點引導（Stepper）」＋熟手雙軌切換與事件委派（`index.html`、`js/liuyao-ui.js`、`css/style.css`）**
-- [x] **IB3｜六爻結果頁「互動漸進揭曉＋點爻即解」（`js/liuyao-ui.js`、`css/style.css`）**
-- [x] **IB4｜紫微斗數「十二時辰互動點選盤＋生辰預填與清空雙向同步」（`index.html`、`js/app.js`、`js/persona.js`、`js/chart-overlay.js`、`css/style.css`）**
-- [x] **IB5｜梅花快占「互動精修＋時間/數字/字數即時防呆與空狀態事件委派」（`index.html`、`js/app.js`、`css/style.css`、`build.mjs`）**
-- [x] **IB6｜方案 B 互動驗收測試＋Build Gate 與 Bundle 體積守門（`tests/smoke-interactive-b.test.js`、`npm run verify`）**
+- [x] **SF1｜第 1 幕（選主題）：10 大主題大卡片網格＋點範例 1 鍵直達搖卦（`index.html`、`js/liuyao-ui.js`、`css/style.css`）**
+- [x] **SF2｜第 2 幕（寫問題定念）：單焦點輸入＋感情性別快捷二選一＋角落進階微調（`index.html`、`js/liuyao-ui.js`、`css/style.css`）**
+- [x] **SF3｜第 3 幕（全屏銅錢主舞台）：頂部定念摘要條＋隱藏干擾＋沉浸搖卦（`index.html`、`js/liuyao-ui.js`、`css/style.css`）**
+- [x] **SF4｜視覺與多端工藝打磨：黑金 Token、4/8px 網格、>= 44px 熱區與 `prefers-reduced-motion`（`css/style.css`）**
+- [x] **SF5｜自動化驗收測試＋DOM 平衡守門＋Build Gate（`tests/smoke-interactive-b.test.js`、`npm run verify`）**
 
 ---
 
 ## 已歸檔基礎基線（保留供 `generate-status.mjs` 階段統計用）
 
+- [x] **IB1｜首屏「一句話起占」智慧分流入口＋跨頁推薦橫幅**
+- [x] **IB2｜文王六爻「三步單屏焦點引導（Stepper）」＋熟手雙軌切換**
+- [x] **IB3｜六爻結果頁「互動漸進揭曉＋點爻即解」**
+- [x] **IB4｜紫微斗數「十二時辰互動點選盤＋生辰雙向同步」**
+- [x] **IB5｜梅花快占「互動精修＋即時防呆與空狀態事件委派」**
+- [x] **IB6｜方案 B 自動化驗收與 Build Gate**
 - [x] **B1｜狀態引擎升級方案 B 黃金門檻（`scripts/generate-status.mjs`）**
 - [x] **B2｜戰情室預設門檻與「目標實際起卦人數」欄位（`dashboard.html`）**
 - [x] **B3｜首屏 4 卡對稱排版、關卡驗真與 Umami `castDepth` 同步（`dashboard.html`）**

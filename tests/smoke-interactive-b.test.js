@@ -192,8 +192,10 @@ describe('IB2｜六爻三步單屏焦點引導', () => {
     expect(document.getElementById('ly-stepper').hidden).toBe(false);
   });
 
-  it('非感情場景隱藏性別欄，感情場景顯示', () => {
+  it('非感情場景隱藏性別欄，完整表單感情場景顯示', () => {
     const scenario = document.getElementById('ly-scenario');
+    const modeBtn = document.getElementById('ly-mode-toggle');
+    if (modeBtn.getAttribute('aria-pressed') !== 'true') modeBtn.click();
     scenario.value = 'career';
     scenario.dispatchEvent(new window.Event('change', { bubbles: true }));
     expect(document.getElementById('ly-gender-group').style.display).toBe('none');
@@ -202,6 +204,7 @@ describe('IB2｜六爻三步單屏焦點引導', () => {
     expect(document.getElementById('ly-gender-group').style.display).toBe('');
     scenario.value = 'career';
     scenario.dispatchEvent(new window.Event('change', { bubbles: true }));
+    modeBtn.click();
   });
 
 
@@ -216,6 +219,7 @@ describe('IB2｜六爻三步單屏焦點引導', () => {
   });
 
   it('空狀態一鍵連搖先切回 Step 2 顯示銅錢', () => {
+    click('ly-reset-btn');
     document.querySelector('#ly-stepper .ly-step-pill[data-step="1"]')?.click();
     const autoBtn = document.querySelector('[data-empty-state="liuyao"] [data-empty-action="liuyao-auto"]');
     autoBtn?.click();
@@ -257,8 +261,9 @@ describe('IB3｜六爻結果頁漸進揭曉與點爻即解', () => {
 
   it('收合次要保留第 1 與第 6 維，其他四維收合', () => {
     const expandBtn = document.getElementById('ly-dim-expand-all');
-    if (expandBtn.getAttribute('aria-pressed') !== 'true') expandBtn.click();
-    expandBtn.click();
+    expandBtn.setAttribute('aria-pressed', 'false');
+    expandBtn.click(); // 展開全部
+    expandBtn.click(); // 收合次要（保留核心兩維）
     const cards = document.querySelectorAll('#ly-six-dim .ly-dim-card');
     expect(cards[0].classList.contains('is-open')).toBe(true);
     expect(cards[5].classList.contains('is-open')).toBe(true);
@@ -436,6 +441,149 @@ describe('IB5｜梅花快占即時防呆與空狀態', () => {
     document.querySelector('[data-empty-state="meihua"] [data-empty-action="meihua-now"]')?.click()
       || document.querySelector('[data-empty-action="meihua-now"]')?.click();
     expect(document.querySelector('#result-area .divination-ritual')).toBeTruthy();
+  });
+});
+
+// ===== SF1–SF5 =====
+describe('SF1–SF5｜文王六爻三幕漸進單焦點', () => {
+  it('SF1：1a 幕動態產生 10 大主題卡，點擊切至 1b 並同步場景', () => {
+    const cards = document.querySelectorAll('#ly-topic-grid .ly-topic-card');
+    expect(cards.length).toBe(10);
+    cards.forEach(card => {
+      expect(card.tagName).toBe('BUTTON');
+      expect(card.getAttribute('type')).toBe('button');
+      expect(card.dataset.topicId).toBeTruthy();
+    });
+    document.getElementById('ly-change-topic').click();
+    expect(document.getElementById('ly-topic-stage').hidden).toBe(false);
+    const loveCard = document.querySelector('#ly-topic-grid [data-topic-id="love"]');
+    loveCard.click();
+    expect(document.getElementById('ly-scenario').value).toBe('love');
+    expect(document.getElementById('ly-topic-stage').hidden).toBe(true);
+    expect(document.getElementById('ly-question-stage').hidden).toBe(false);
+    expect(document.getElementById('ly-topic-capsule').textContent).toContain('感情');
+  });
+
+  it('SF1：快選晶片 1 鍵直達 Step 2（場景＋問題同步）', () => {
+    document.querySelector('#ly-stepper .ly-step-pill[data-step="1"]').click();
+    const chip = document.querySelector('[data-target="liuyao"] .quick-chip[data-scenario="career"]');
+    chip.click();
+    expect(document.getElementById('ly-scenario').value).toBe('career');
+    expect(document.getElementById('ly-question').value).toContain('offer');
+    expect(document.querySelector('#ly-stepper [data-step="2"]').getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('SF2：換主題回 1a；Enter 進 Step 2；感情性別快捷同步', () => {
+    document.getElementById('ly-change-topic').click();
+    expect(document.getElementById('ly-topic-stage').hidden).toBe(false);
+    document.querySelector('#ly-topic-grid [data-topic-id="love"]').click();
+    document.querySelector('#ly-gender-quick [data-gender="female"]').click();
+    expect(document.getElementById('ly-gender').value).toBe('female');
+    const q = document.getElementById('ly-question');
+    q.value = '他對我有意思嗎？';
+    q.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(document.querySelector('#ly-stepper [data-step="2"]').getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('SF3：Step 2 顯示定念摘要條，修改問題回 1b', () => {
+    expect(document.getElementById('ly-cast-context').hidden).toBe(false);
+    expect(document.getElementById('ly-cast-context-question').textContent).toContain('他對我有意思嗎');
+    document.getElementById('ly-edit-question').click();
+    expect(document.querySelector('#ly-stepper [data-step="1"]').getAttribute('aria-selected')).toBe('true');
+    expect(document.getElementById('ly-question-stage').hidden).toBe(false);
+  });
+
+  it('SF4：主題卡與快捷熱區 >= 44px 且尊重 reduced-motion', () => {
+    const cardCss = css.match(/\.ly-topic-card\s*\{[^}]*\}/)?.[0] || '';
+    expect(cardCss).toMatch(/min-height:\s*96px/);
+    const ctxCss = css.match(/\.ly-cast-context\s*\{[^}]*\}/)?.[0] || '';
+    expect(ctxCss).toMatch(/min-height:\s*56px/);
+    expect(css).toContain('prefers-reduced-motion');
+    expect(html).not.toMatch(/onkeydown="/);
+  });
+
+  it('SF5：完整表單切換還原原有欄位', () => {
+    document.getElementById('ly-mode-toggle').click();
+    expect(document.getElementById('ly-topic-grid').closest('#ly-topic-stage').hidden).toBe(true);
+    expect(document.getElementById('ly-scenario-group').hidden).toBe(false);
+    expect(document.getElementById('ly-item-group').hidden).toBe(false);
+    document.getElementById('ly-mode-toggle').click();
+    expect(document.querySelector('#ly-stepper').hidden).toBe(false);
+  });
+});
+
+// ===== Round 2 退回：可見性與選擇器 =====
+describe('SF1–SF5 Round 2｜1a/1b 可見性與防呆', () => {
+  it('1a 幕顯示熱門範例晶片、隱藏進階區，1b 反之', () => {
+    document.getElementById('ly-change-topic').click();
+    expect(document.getElementById('ly-topic-stage').hidden).toBe(false);
+    expect(document.querySelector('[data-target="liuyao"].quick-question-chips').hidden).toBe(false);
+    expect(document.getElementById('ly-advanced-details').hidden).toBe(true);
+    document.querySelector('#ly-topic-grid [data-topic-id="career"]').click();
+    expect(document.querySelector('[data-target="liuyao"].quick-question-chips').hidden).toBe(true);
+    expect(document.getElementById('ly-advanced-details').hidden).toBe(false);
+  });
+
+  it('1b 導引模式不重複顯示場景下拉', () => {
+    expect(document.getElementById('ly-scenario-group').hidden).toBe(true);
+    document.getElementById('ly-mode-toggle').click();
+    expect(document.getElementById('ly-scenario-group').hidden).toBe(false);
+    document.getElementById('ly-mode-toggle').click();
+  });
+
+  it('非感情場景 1b 隱藏性別快捷與下拉，切 love 顯示快捷', () => {
+    const scenario = document.getElementById('ly-scenario');
+    scenario.value = 'career';
+    scenario.dispatchEvent(new window.Event('change', { bubbles: true }));
+    expect(document.getElementById('ly-gender-quick').hidden).toBe(true);
+    expect(document.getElementById('ly-gender-group').style.display).toBe('none');
+    scenario.value = 'love';
+    scenario.dispatchEvent(new window.Event('change', { bubbles: true }));
+    expect(document.getElementById('ly-gender-quick').hidden).toBe(false);
+    document.getElementById('ly-mode-toggle').click();
+    expect(document.getElementById('ly-gender-group').style.display).toBe('');
+    expect(document.getElementById('ly-gender-quick').hidden).toBe(true);
+    document.getElementById('ly-mode-toggle').click();
+  });
+
+  it('點 Step 1 回到 1a，Step 2 隱藏 .ly-intro', () => {
+    document.querySelector('#ly-stepper [data-step="2"]').click();
+    expect(document.querySelector('[data-panel="liuyao"] .ly-intro').hidden).toBe(true);
+    document.querySelector('#ly-stepper [data-step="1"]').click();
+    expect(document.getElementById('ly-topic-stage').hidden).toBe(false);
+    expect(document.querySelector('[data-panel="liuyao"] .ly-intro').hidden).toBe(false);
+  });
+
+  it('CSS 無未定義的 var(--text-primary)', () => {
+    expect(css).not.toContain('var(--text-primary)');
+  });
+});
+
+// ===== Round 3｜DOM 平衡與標題可見性 =====
+describe('SF1/SF5 Round 3｜DOM 平衡與完整表單展開', () => {
+  it('liuyao 面板 div 開閉平衡，#ly-result-area 位於面板內', () => {
+    const panelIdx = html.indexOf('data-panel="liuyao"');
+    const nextPanel = html.indexOf('data-panel="chart"', panelIdx);
+    const panelHtml = html.slice(panelIdx, nextPanel > 0 ? nextPanel : undefined);
+    const opens = (panelHtml.match(/<div\b/g) || []).length;
+    const closes = (panelHtml.match(/<\/div>/g) || []).length;
+    expect(opens, `div open=${opens}, close=${closes}`).toBe(closes);
+    expect(document.querySelector('[data-panel="liuyao"] #ly-result-area')).toBeTruthy();
+    expect(document.querySelector('[data-panel="chart"]')).toBeTruthy();
+  });
+
+  it('1a 顯示標題、1b 隱藏標題', () => {
+    document.getElementById('ly-change-topic').click();
+    expect(document.getElementById('ly-topic-chips-caption').hidden).toBe(false);
+    document.querySelector('#ly-topic-grid [data-topic-id="career"]').click();
+    expect(document.getElementById('ly-topic-chips-caption').hidden).toBe(true);
+  });
+
+  it('切換完整表單時 #ly-advanced-details 自動展開', () => {
+    document.getElementById('ly-mode-toggle').click();
+    expect(document.getElementById('ly-advanced-details').open).toBe(true);
+    document.getElementById('ly-mode-toggle').click();
+    expect(document.getElementById('ly-advanced-details').open).toBe(false);
   });
 });
 

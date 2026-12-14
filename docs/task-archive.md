@@ -120,3 +120,12 @@
 - [x] **IB4｜紫微斗數「十二時辰互動點選盤＋生辰雙向同步」（`index.html`、`js/app.js`、`js/persona.js`、`js/chart-overlay.js`、`css/style.css`）**：以 12 格原生按鈕取代靜態換算文字（支援早子時 `0`、`autoFillChartForm` 預填同步、清空清除高亮與「不確定以午時參考」），同步覆蓋人物 Modal Step 2 並強化十二宮三方四正回饋。
 - [x] **IB5｜梅花快占「互動精修＋即時防呆與空狀態事件委派」（`index.html`、`js/app.js`、`css/style.css`、`build.mjs`）**：新增隨機報兩數與 `#mh-time-error` / `#mh-number-error` / `#mh-text-error` 獨立分流清除，去重 `.placeholder`、`#result-area` 事件委派點 `meihua-now` 強制切回 `#type-time` 成卦，移除 `build.mjs` 重複鍵並以 code-splitting 將 `dist/bundle.js` 壓在 `777.9 KB < 800 KB`。
 - [x] **IB6｜方案 B 自動化驗收與 Build Gate（`tests/smoke-interactive-b.test.js`、`npm run verify`）**：新增 33 項 JSDOM 實測與靜態護欄，全專案 **21 files / 780 tests 全綠通過**。
+
+
+## v5.7 文王六爻 3 幕漸進單焦點互動流（Round 3 達標：9.40 / 10.0）
+
+- [x] **SF1｜第 1 幕（選主題）與熱門範例直達搖卦（`index.html`、`js/liuyao-ui.js`、`css/style.css`）**：導引模式下將 Step 1 拆為 `1a`（選主題）與 `1b`（寫問題），動態產生 10 大主題原生按鈕網格（手機 2 欄、桌機 3 欄），點主題切 1b、點熱門範例 1 鍵直達 Step 2 銅錢舞台；保留既有 DOM 順序與完整表單相容性。
+- [x] **SF2｜第 2 幕（寫問題定念）與角落進階微調（`index.html`、`js/liuyao-ui.js`、`css/style.css`）**：1b 僅呈現主題膠囊＋`← 換主題`、單行問事輸入框（支援 `Enter` 進 Step 2、空問題不阻擋）、僅感情場景顯示的男/女快捷二選一膠囊與主 CTA「開始搖卦 →」，細項與代占收合於 `#ly-advanced-details`。
+- [x] **SF3｜第 3 幕（全屏銅錢主舞台）與雙軌切換（`index.html`、`js/liuyao-ui.js`、`css/style.css`）**：Step 2 頂部顯示定念摘要條 `#ly-cast-context`（附 `← 修改問題` 回 1b）並隱藏 `.ly-intro`；點頂部 Step 1 回到 1a；切至完整表單時自動展開 `#ly-advanced-details` 還原所有欄位。
+- [x] **SF4｜黑金工藝與動效打磨（`css/style.css`）**：嚴守 `var(--text)` / `var(--accent)` 等 Token、4/8px 間距與 >= 44px 熱區，加入支援 `prefers-reduced-motion` 的微淡入過渡。
+- [x] **SF5｜自動化驗收測試與 DOM 平衡守門（`tests/smoke-interactive-b.test.js`、`npm run verify`）**：新增 14 項 3 幕流、可見性、DOM `<div>` 開閉平衡（`185:185`）與 Build Gate 測試，全站 **21 files / 797 tests 全綠通過**、`dist/bundle.js` **781.5 KB < 800 KB**。

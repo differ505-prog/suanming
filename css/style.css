@@ -5675,3 +5675,44 @@ input.has-error:focus-visible {
     font-size: 0.75rem;
   }
 }
+
+/* ===== SF1–SF5：3 幕漸進單焦點互動流 ===== */
+.ly-topic-stage, .ly-question-stage { padding: 8px 0; animation: ly-stage-in 260ms ease-out both; }
+.ly-topic-stage-title, .ly-question-stage-label { font-size: 0.9375rem; font-weight: 600; color: var(--accent); margin-bottom: 12px; }
+.ly-topic-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (min-width: 640px) { .ly-topic-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.ly-topic-card {
+  min-height: 96px;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+  padding: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  text-align: left;
+  transition: border-color 160ms ease, background 160ms ease, transform 160ms ease;
+}
+.ly-topic-card:hover { border-color: var(--accent); background: var(--accent-glow); }
+.ly-topic-card:active { transform: translateY(1px); }
+.ly-topic-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ly-topic-icon { font-size: 1.25rem; color: var(--accent); line-height: 1; }
+.ly-topic-label { font-size: 0.875rem; font-weight: 600; }
+.ly-topic-hint { font-size: 0.75rem; color: var(--text-muted); line-height: 1.4; }
+.ly-topic-chips-caption { margin-top: 16px; font-size: 0.75rem; color: var(--text-dim); }
+.ly-question-stage-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.ly-topic-capsule { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 999px; background: var(--accent-glow); color: var(--accent); font-size: 0.8125rem; }
+.ly-change-topic { min-height: 44px; }
+.ly-gender-quick { display: flex; gap: 8px; margin-top: 8px; }
+.ly-gender-quick .quick-chip { min-height: 44px; }
+.ly-gender-quick .quick-chip.active { border-color: var(--accent); color: var(--accent); }
+.ly-advanced-details { margin-top: 12px; }
+.ly-advanced-details summary { min-height: 44px; display: flex; align-items: center; font-size: 0.75rem; color: var(--text-muted); cursor: pointer; }
+.ly-cast-context { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 56px; padding: 8px 12px; margin-bottom: 8px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; }
+.ly-cast-context-topic { color: var(--accent); font-size: 0.8125rem; font-weight: 600; }
+.ly-cast-context-question { flex: 1 1 180px; min-width: 0; font-size: 0.8125rem; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ly-edit-question { min-height: 44px; font-size: 0.75rem; }
+@keyframes ly-stage-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .ly-topic-stage, .ly-question-stage { animation: none; }
+  .ly-topic-card { transition: none; }
+}
