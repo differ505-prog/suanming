@@ -41,7 +41,7 @@ import { animatePanelEnter } from './animations.js';
 import { trackEvent } from './analytics.js';
 
 // ===== 全域狀態 =====
-let currentMode = 'today';
+let currentMode = 'liuyao';
 let currentResult = null;
 let latestEnergySnapshot = null; // 今日能量卡快照（供 9:16 限動圖卡使用，不與占卜結果互覆）
 let userBirthData = null; // 命宮主星資料
@@ -317,10 +317,11 @@ function recommendEngine(text = '') {
       };
     }
   }
-  // 短句偏即時直覺；較長／完整句子偏深度分析
-  return normalized.length <= 12
-    ? { mode: 'decision', reason: '問題簡短、是當下直覺判斷，先用梅花快占看大方向。' }
-    : { mode: 'liuyao', reason: '問題包含較多背景，用文王六爻能看細節與前因後果。' };
+  // 預設以正統文王六爻起卦，資訊最細緻
+  return {
+    mode: 'liuyao',
+    reason: '預設以正統文王六爻起卦（看用神旺衰與事件細節最準）；若只想 3 秒快看方向可改用梅花快占。'
+  };
 }
 
 function getIntentAlternate(mode) {
@@ -1397,8 +1398,8 @@ window.handleVibeCheckIn = handleVibeCheckIn;
 
 // ===== Decision Journal 3天後提醒 =====
 function showReflectionReminder(reminder) {
-  // 只在今日面板或決策面板顯示
-  if (currentMode !== 'today' && currentMode !== 'decision') return;
+  // 只在今日、決策或六爻面板顯示
+  if (currentMode !== 'today' && currentMode !== 'decision' && currentMode !== 'liuyao') return;
 
   const panel = document.querySelector(`[data-panel="${currentMode}"]`);
   if (!panel) return;

@@ -69,6 +69,20 @@ function activeMode() {
 
 // ===== IB1 =====
 describe('IB1｜首屏一句話起占智慧分流', () => {
+  it('初始進站預設停在「文王六爻」分頁', () => {
+    const initialDoc = new JSDOM(html).window.document;
+    expect(initialDoc.querySelector('.nav-btn.active')?.dataset.mode).toBe('liuyao');
+    expect(initialDoc.querySelector('[data-panel="liuyao"]').classList.contains('hidden')).toBe(false);
+    expect(initialDoc.querySelector('[data-panel="today"]').classList.contains('hidden')).toBe(true);
+  });
+
+  it('短一般問句預設推薦並導向文王六爻', () => {
+    setInput('today-intent-input', '最近運勢如何？');
+    click('today-intent-go');
+    expect(activeMode()).toBe('liuyao');
+    expect(document.getElementById('ly-question').value).toContain('最近運勢如何');
+  });
+
   it('具備輸入框、4 顆生活痛點快選與主 CTA（皆為原生 button type=button）', () => {
     const section = document.querySelector('.today-quick-section');
     expect(section).toBeTruthy();
@@ -438,6 +452,12 @@ describe('IB6｜Build Gate 與靜態保安護欄', () => {
       .map(m => parseFloat(m[1]))
       .filter(v => v < 0.75);
     expect(violations).toEqual([]);
+  });
+
+  it('手機斷點 .quick-question-chips 採 2 欄網格且 #ly-step-next 位於代占折疊之前', () => {
+    expect(css).toMatch(/\.quick-question-chips\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+    expect(css).not.toMatch(/\.quick-question-chips\s*\{[^}]*flex-wrap:\s*nowrap/);
+    expect(html.indexOf('id="ly-step-next"')).toBeLessThan(html.indexOf('id="ly-proxy-details"'));
   });
 
   it('JSDOM 執行期無未捕捉錯誤', () => {
