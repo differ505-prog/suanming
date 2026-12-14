@@ -211,6 +211,8 @@ function setSubStep(step) {
   // 方案 C：導引模式隱藏舊 4 顆全域膠囊與標題，消滅 1a 視覺雜訊
   setHidden('ly-topic-chips-caption', true);
   setHidden('ly-question-stage', !isGuide || !isQuestion);
+  // PA5：進入 1b 幕已顯示完整提問卡，隱藏首屏副說明避免重複
+  setHidden('ly-question-sub', isQuestion);
   // 導引模式已有自由輸入智慧分類＋主題膠囊，不重複顯示場景下拉
   setHidden('ly-scenario-group', isGuide);
   // #ly-question-group 在 1a、1b、完整表單一律保留，隨時可直接打字
@@ -460,9 +462,35 @@ function initLiuYaoGuide() {
 
   document.getElementById('ly-step-next')?.addEventListener('click', proceedFromQuestionStep);
 
+  // PA5：依輸入有無即時切換主 CTA 文案（空值「直接搖卦 →」／有字「帶著問題搖卦 →」）
+  const questionInput = document.getElementById('ly-question');
+  const syncStepNextLabel = () => {
+    const btn = document.getElementById('ly-step-next');
+    if (!btn) return;
+    btn.textContent = questionInput?.value?.trim() ? '帶著問題搖卦 →' : '直接搖卦 →';
+  };
+  questionInput?.addEventListener('input', syncStepNextLabel);
+  syncStepNextLabel();
+
   window.addEventListener('ly:goto-step', (e) => {
     const step = Number(e.detail?.step);
     if (Number.isInteger(step)) gotoLiuYaoStep(step);
+  });
+
+  // PA3：匯出後「再問下一件事」→ 重置回 1a、清空問題、捲回並聚焦輸入框
+  window.addEventListener('ly:next-cast', () => {
+    handleReset();
+    const q = document.getElementById('ly-question');
+    if (q) {
+      q.value = '';
+      // 同步清除舊推薦列並更新動態 CTA 文案
+      q.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    setSubStep('topic');
+    gotoLiuYaoStep(1, { scroll: true });
+    document.querySelector('.ly-ask-block')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    q?.focus?.({ preventScroll: true });
+    document.querySelector('.ai-prompt-section[data-target="liuyao"] .ai-next-cast-banner')?.remove();
   });
 
   bindLiuYaoEmptyActions();
@@ -1156,7 +1184,7 @@ function handleToss(delay = 620) {
       state.tossing = false;
       if (tossBtn) {
         tossBtn.disabled = false;
-        tossBtn.textContent = state.lines.length >= 6 ? '已完成六爻' : '搖一爻';
+        tossBtn.textContent = tossLabel(state.lines.length);
       }
     }
   }, waitMs);
@@ -1174,12 +1202,11 @@ async function handleAutoToss() {
     return;
   }
 
-  // 若已有部分爻，先清空以確保六爻連貫
-  if (state.lines.length > 0) {
-    state.lines = [];
-    state.coinRecords = [];
-    renderProgress();
-    renderLines();
+  // PA6：保留已搖出的前 N 爻，僅補搖剩餘 6-N 次
+  const remaining = 6 - state.lines.length;
+  if (remaining <= 0) {
+    toast('六爻已成，請按「重新起卦」後再連搖', 'info');
+    return;
   }
 
   state.autoRunning = true;
@@ -1188,7 +1215,7 @@ async function handleAutoToss() {
   const INTERVAL = 180;
 
   try {
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < remaining; i++) {
       if (!state.autoRunning) break;
 
       // 等待上一爻完成（handleToss 會在動畫結束後釋放 tossing 旗標）
@@ -1256,7 +1283,10 @@ function setAutoBtnState(running) {
   const autoBtn = document.getElementById('ly-auto-btn');
   if (!autoBtn) return;
   autoBtn.disabled = running;
-  autoBtn.textContent = running ? '連搖中…' : '一鍵連搖六次';
+  const n = state.lines.length;
+  autoBtn.textContent = running
+    ? '連搖中…'
+    : (n >= 1 && n <= 5 ? `一鍵搖完剩下 ${6 - n} 次` : '一鍵連搖六次 · 約 1 秒');
   autoBtn.setAttribute('aria-busy', running ? 'true' : 'false');
 }
 
@@ -1287,7 +1317,7 @@ function handleReset() {
   }
 
   const tossBtn = document.getElementById('ly-toss-btn');
-  if (tossBtn) tossBtn.textContent = '搖一爻';
+  if (tossBtn) tossBtn.textContent = '搖第 1 次（共 6 次）';
 
   document.querySelectorAll('#ly-coins .ly-coin').forEach(c => {
     c.classList.remove('is-back', 'is-tossing');
@@ -1308,19 +1338,43 @@ function renderProgress() {
 
   dots.forEach((dot, i) => {
     const pos = i + 1;
-    dot.classList.toggle('done', state.lines.length >= pos);
+    const done = state.lines.length >= pos;
+    dot.classList.toggle('done', done);
     dot.classList.toggle('current', state.lines.length + 1 === pos);
+    dot.textContent = done ? '✓' : String(pos);
   });
 
   if (label) {
-    if (state.lines.length === 0) {
-      label.textContent = '尚未起卦 · 請搖第一爻（初爻）';
-    } else if (state.lines.length < 6) {
-      label.textContent = `已搖 ${state.lines.length} 爻 · 接下來是${POSITION_NAMES[state.lines.length]}`;
+    const n = state.lines.length;
+    if (n === 0) {
+      label.textContent = '文王六爻需連搖 6 次成卦 · 請搖第 1 次（也可一鍵連搖）';
+    } else if (n < 6) {
+      label.textContent = `已完成 ${n} / 6 次 · 再搖 ${6 - n} 次自動揭曉解讀`;
     } else {
-      label.textContent = '六爻已成 · 卦象已定';
+      label.textContent = '已完成 6 / 6 次 · 卦象已定';
     }
   }
+
+  // PA6：主按鈕倒數與副按鈕剩餘次數
+  const tossBtn = document.getElementById('ly-toss-btn');
+  if (tossBtn && !state.tossing) tossBtn.textContent = tossLabel(state.lines.length);
+  const autoBtn = document.getElementById('ly-auto-btn');
+  if (autoBtn && !state.autoRunning) {
+    const n = state.lines.length;
+    autoBtn.textContent = n >= 1 && n <= 5 ? `一鍵搖完剩下 ${6 - n} 次` : '一鍵連搖六次 · 約 1 秒';
+  }
+}
+
+/**
+ * PA6：依已搖爻數回傳主按鈕文案
+ * @param {number} n 已搖爻數 0–6
+ * @returns {string}
+ */
+function tossLabel(n) {
+  if (n >= 6) return '已完成六爻';
+  if (n === 0) return '搖第 1 次（共 6 次）';
+  if (n === 5) return '搖最後 1 次・立即出解讀';
+  return `繼續搖第 ${n + 1} / 6 次（剩 ${6 - n} 次出解讀）`;
 }
 
 /**
@@ -2270,6 +2324,7 @@ async function handleLiuYaoAiPrompt(result, question) {
       hexagram: result.hexagram.name,
       method: result.method
     });
+    window.showAiNextCastBanner?.(document.querySelector('.ai-prompt-section[data-target="liuyao"]'), 'liuyao');
   } else {
     console.warn('剪貼簿複製失敗，改用備援方案');
     showPromptFallback(text);
@@ -2386,6 +2441,7 @@ async function handleLiuYaoAiQuickLink(result, question, target) {
     hexagram: result.hexagram.name,
     method: result.method
   });
+  window.showAiNextCastBanner?.(document.querySelector('.ai-prompt-section[data-target="liuyao"]'), 'liuyao');
 }
 
 /**

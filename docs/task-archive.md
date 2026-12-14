@@ -129,3 +129,17 @@
 - [x] **SF3｜第 3 幕（全屏銅錢主舞台）與雙軌切換（`index.html`、`js/liuyao-ui.js`、`css/style.css`）**：Step 2 頂部顯示定念摘要條 `#ly-cast-context`（附 `← 修改問題` 回 1b）並隱藏 `.ly-intro`；點頂部 Step 1 回到 1a；切至完整表單時自動展開 `#ly-advanced-details` 還原所有欄位。
 - [x] **SF4｜黑金工藝與動效打磨（`css/style.css`）**：嚴守 `var(--text)` / `var(--accent)` 等 Token、4/8px 間距與 >= 44px 熱區，加入支援 `prefers-reduced-motion` 的微淡入過渡。
 - [x] **SF5｜自動化驗收測試與 DOM 平衡守門（`tests/smoke-interactive-b.test.js`、`npm run verify`）**：新增 14 項 3 幕流、可見性、DOM `<div>` 開閉平衡（`185:185`）與 Build Gate 測試，全站 **21 files / 797 tests 全綠通過**、`dist/bundle.js` **781.5 KB < 800 KB**。
+
+---
+
+## v5.8｜方案 A（戰情室雙口徑＋匯出後二刷引導）＋首屏主問事聚光卡＋新手 6 次搖卦引導（`PA1`–`PA6`，Round 2 驗收 **9.45 / 10.0**）
+
+- **驗收日期**：2026-12-14
+- **最終總分**：**9.45 / 10.0**（核心價值 1.95 / 視覺工藝 1.85 / 微互動適配 1.90 / 極端邊界 1.90 / 商業細節 1.85）
+- **靜態門禁**：`npm run verify`（21 測試檔 / 813 測試全綠、`dist/bundle.js` 788.1 KB < 800 KB、硬編碼網域 0 處、`index.html` `<div>` 187:187 平衡）
+- [x] **PA1｜`/api/traffic` 補算 `postCastExportRate` 與前後期趨勢（`api/traffic.js`）**
+- [x] **PA2｜戰情室第 3 張卡雙口徑呈現與前期對齊，消除分母錯覺（`dashboard.html`）**
+- [x] **PA3｜AI 匯出成功後輕量「再問下一件事 →」二刷引導（`js/liuyao-ui.js`、`js/app.js`、`css/style.css`）**
+- [x] **PA4｜`PA1`–`PA3` 自動化測試與 Build Gate（`tests/traffic-api.test.js`、`tests/smoke-interactive-b.test.js`）**
+- [x] **PA5｜首屏主問事聚光卡（Hero Ask Card），反轉主次視覺並移除「選填」（`index.html`、`js/liuyao-ui.js`、`css/style.css`）**
+- [x] **PA6｜新手零困惑 6 次搖卦即時倒數、步驟數字圓點與中途保留前爻續搖（`index.html`、`js/liuyao-ui.js`、`css/style.css`）**

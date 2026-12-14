@@ -102,6 +102,10 @@ function computeWindowMetrics(raw, days) {
   const castPerVisitor = castDoneVisitors > 0
     ? Math.round((castDoneCount / castDoneVisitors) * 10) / 10
     : (visitors > 0 ? Math.round((castDoneCount / visitors) * 10) / 10 : 0);
+  // 起卦後匯出率：已起卦訪客中，實際匯出 AI 提示的比例（零起卦人時安全回傳 0）
+  const postCastExportRate = castDoneVisitors > 0
+    ? Math.min(100, Math.round((aiExportVisitors / castDoneVisitors) * 1000) / 10)
+    : 0;
 
   return {
     visitors,
@@ -113,7 +117,8 @@ function computeWindowMetrics(raw, days) {
     castPerVisitor,
     aiExportCount,
     aiExportVisitors,
-    aiExportConversionRate
+    aiExportConversionRate,
+    postCastExportRate
   };
 }
 
@@ -175,6 +180,7 @@ export async function fetchVercelTraffic(options = {}) {
       castDone: null,
       aiExport: null,
       aiExportConversionRate: null,
+      postCastExportRate: null,
       previous: null,
       trends: null
     };
@@ -288,6 +294,7 @@ export async function fetchVercelTraffic(options = {}) {
         castCount: prev.castDoneCount,
         aiExportVisitors: prev.aiExportVisitors,
         aiExportConversionRate: prev.aiExportConversionRate,
+        postCastExportRate: prev.postCastExportRate,
         castPerVisitor: prev.castPerVisitor
       };
       trends = {
@@ -295,6 +302,7 @@ export async function fetchVercelTraffic(options = {}) {
         pageviews: calcTrendDelta(cur.pageviews, prev.pageviews),
         casters: calcTrendDelta(cur.castDoneVisitors, prev.castDoneVisitors),
         conversionRate: calcTrendDelta(cur.aiExportConversionRate, prev.aiExportConversionRate, { mode: 'pp' }),
+        postCastExportRate: calcTrendDelta(cur.postCastExportRate, prev.postCastExportRate, { mode: 'pp' }),
         depth: calcTrendDelta(cur.castPerVisitor, prev.castPerVisitor)
       };
     }
@@ -321,6 +329,7 @@ export async function fetchVercelTraffic(options = {}) {
         visitors: cur.aiExportVisitors
       },
       aiExportConversionRate: cur.aiExportConversionRate,
+      postCastExportRate: cur.postCastExportRate,
       previous,
       trends,
       fetchedAt: new Date(now).toISOString()

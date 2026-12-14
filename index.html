@@ -423,10 +423,11 @@
 
           <!-- 自由輸入置頂：心裡有事可直接輸入並直達搖卦，不必先分類 -->
           <div class="form-group ly-question-group" id="ly-question-group">
-            <label class="form-label" for="ly-question">此刻你想問什麼？（可不選分類直接問，或選填）</label>
+            <label class="form-label" for="ly-question">✦ 此刻心裡最想問的一件事</label>
+            <p class="ly-question-sub" id="ly-question-sub">直接打字即可搖卦，系統自動配對最準用神</p>
             <div class="ly-question-input-row">
               <input type="text" id="ly-question" placeholder="直接輸入任何想問的事（例：這週適合提離職嗎？）" maxlength="60">
-              <button type="button" class="btn-primary ly-step-next" id="ly-step-next">開始搖卦 →</button>
+              <button type="button" class="btn-primary ly-step-next" id="ly-step-next">直接搖卦 →</button>
             </div>
             <!-- v5.2 V52-2：問句關鍵字智慧推薦（輸入問句時即時分析，一鍵切換對應場景）-->
             <div class="ly-recommend-row" id="ly-recommend-row" hidden>
@@ -455,7 +456,7 @@
 
           <!-- SF1 第 1a 幕：或依 10 大主題挑選 -->
           <div class="ly-topic-stage" id="ly-topic-stage">
-            <div class="ly-topic-stage-title">或先選一個問事主題</div>
+            <div class="ly-topic-stage-title">還沒想好怎麼問？從主題開始</div>
             <div class="ly-topic-grid" id="ly-topic-grid" role="group" aria-label="十大問事主題"></div>
           </div>
 
@@ -519,14 +520,14 @@
         <!-- 進度指示 -->
         <div class="ly-progress">
           <div class="ly-progress-dots" id="ly-progress-dots" role="status" aria-live="polite">
-            <span class="ly-dot" data-pos="1"></span>
-            <span class="ly-dot" data-pos="2"></span>
-            <span class="ly-dot" data-pos="3"></span>
-            <span class="ly-dot" data-pos="4"></span>
-            <span class="ly-dot" data-pos="5"></span>
-            <span class="ly-dot" data-pos="6"></span>
+            <span class="ly-dot" data-pos="1">1</span>
+            <span class="ly-dot" data-pos="2">2</span>
+            <span class="ly-dot" data-pos="3">3</span>
+            <span class="ly-dot" data-pos="4">4</span>
+            <span class="ly-dot" data-pos="5">5</span>
+            <span class="ly-dot" data-pos="6">6</span>
           </div>
-          <div class="ly-progress-label" id="ly-progress-label">尚未起卦 · 請搖第一爻（初爻）</div>
+          <div class="ly-progress-label" id="ly-progress-label">文王六爻需連搖 6 次成卦 · 請搖第 1 次（也可一鍵連搖）</div>
         </div>
 
         <!-- 銅錢區（外圓內方雙面古銅錢） -->
@@ -627,7 +628,7 @@
         <div class="ly-coins-status" id="ly-coins-status" aria-live="polite"></div>
 
         <div class="ly-actions">
-          <button type="button" id="ly-toss-btn" class="btn-primary">搖一爻</button>
+          <button type="button" id="ly-toss-btn" class="btn-primary">搖第 1 次（共 6 次）</button>
           <button type="button" id="ly-auto-btn" class="btn-secondary ly-auto-btn">一鍵連搖六次 · 約 1 秒</button>
         </div>
 

@@ -2384,17 +2384,30 @@ body { transition: background-color 0.4s ease; }
   margin-bottom: 8px;
 }
 .ly-dot {
-  flex: 1;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--border);
-  transition: background 0.3s ease, box-shadow 0.3s ease;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text-muted);
+  background: var(--bg-card-hover);
+  border: 1px solid var(--border);
+  transition: background 0.3s ease, box-shadow 0.3s ease, color 0.3s ease, border-color 0.3s ease;
 }
 .ly-dot.done {
   background: var(--accent);
+  border-color: var(--accent);
+  color: #111110;
   box-shadow: 0 0 8px var(--accent-glow);
 }
 .ly-dot.current {
+  color: var(--accent);
+  border-color: var(--accent);
   background: var(--accent-dim);
   animation: ly-dot-pulse 1.4s ease-in-out infinite;
 }
@@ -5677,10 +5690,42 @@ input.has-error:focus-visible {
 }
 
 /* ===== SF1–SF5：3 幕漸進單焦點互動流 ===== */
-.ly-question-group { margin-bottom: 12px; }
+.ly-question-group {
+  margin-bottom: 12px;
+  /* PA5：首屏主問事聚光卡 */
+  background: var(--bg-card);
+  border: 1px solid var(--border-accent);
+  border-top: 2px solid var(--accent);
+  padding: 16px;
+  border-radius: var(--radius);
+  animation: ly-hero-in 300ms ease-out both;
+}
+.ly-question-group > .form-label {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+.ly-question-sub {
+  margin: 4px 0 10px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
 .ly-question-input-row { display: flex; flex-direction: column; gap: 8px; }
 .ly-question-input-row input { width: 100%; min-width: 0; }
+.ly-question-group #ly-question {
+  min-height: 48px;
+  font-size: 1rem;
+  border-color: var(--border-accent);
+}
+.ly-question-group #ly-question::placeholder { color: var(--text-muted); opacity: 1; }
+.ly-question-group #ly-question:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px #c9a84c26;
+}
 .ly-question-input-row .ly-step-next { margin-top: 0; }
+@keyframes ly-hero-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .ly-question-group { animation: none; } }
 @media (min-width: 640px) {
   .ly-question-input-row { flex-direction: row; align-items: stretch; }
   .ly-question-input-row input { flex: 1 1 auto; }
@@ -5688,7 +5733,9 @@ input.has-error:focus-visible {
 }
 .ly-topic-stage { margin-top: 16px; padding: 4px 0; animation: ly-stage-in 260ms ease-out both; }
 .ly-question-stage { padding: 4px 0; animation: ly-stage-in 260ms ease-out both; }
-.ly-topic-stage-title, .ly-question-stage-label { font-size: 0.875rem; font-weight: 600; color: var(--accent); margin-bottom: 10px; }
+.ly-topic-stage-title { display: flex; align-items: center; gap: 10px; font-size: 0.8125rem; font-weight: 500; color: var(--text-muted); margin-bottom: 10px; }
+.ly-topic-stage-title::before, .ly-topic-stage-title::after { content: ''; flex: 1 1 auto; height: 1px; background: var(--border); }
+.ly-question-stage-label { font-size: 0.875rem; font-weight: 600; color: var(--accent); margin-bottom: 10px; }
 .ly-topic-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 @media (min-width: 640px) { .ly-topic-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .ly-topic-card {
@@ -5762,4 +5809,48 @@ input.has-error:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .ly-topic-stage, .ly-question-stage { animation: none; }
   .ly-topic-card { transition: none; }
+}
+
+/* ===== PA3：AI 匯出後「順便問下一件事」二刷引導 ===== */
+.ai-next-cast-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-accent);
+  border-radius: 8px;
+  animation: ai-next-in 260ms ease-out both;
+}
+.ai-next-cast-text {
+  flex: 1 1 180px;
+  min-width: 0;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+.ai-next-cast-btn {
+  min-height: 44px;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+.ai-prompt-section .ai-next-cast-btn {
+  width: auto;
+  flex: 0 0 auto;
+}
+.ai-next-cast-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@keyframes ai-next-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .ai-next-cast-banner { animation: none; }
+}
+
+/* PA3：手機版二刷引導按鈕為主行動，佔滿整行 */
+@media (max-width: 640px) {
+  .ai-prompt-section .ai-next-cast-btn { width: 100%; }
 }

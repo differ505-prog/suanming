@@ -1,32 +1,38 @@
-# 上市產品成熟度驗收儀表板（文王六爻 3 幕漸進單焦點互動流 `SF1`–`SF5`）
+# 上市產品成熟度驗收儀表板（方案 A＋首屏聚光卡＋新手 6 次搖卦引導 `PA1`–`PA6`）
 
-- **當前輪次**：Round 3 最終驗收通過（結案）
-- **最新總分**：**9.40 / 10.0**（目標 `>= 9.0 / 10.0`，所有維度 `>= 1.7 / 2.0`，零上市紅線）
-- **上市紅線狀態**：🟢 零上市紅線（`npm run verify` **21 檔 / 797 項測試全綠通過**、`dist/bundle.js` **781.5 KB < 800 KB**、全頁 `<div>` 開閉平衡 `185:185`、硬編碼網域 **0 處**）
+- **當前輪次**：Round 2 最終驗收通過（結案）
+- **最新總分**：**9.45 / 10.0**（目標 `>= 9.0 / 10.0`，所有維度 `>= 1.7 / 2.0`，零上市紅線）
+- **上市紅線狀態**：🟢 零上市紅線（`npm run verify` **21 檔 / 813 項測試全綠通過**、`dist/bundle.js` **788.1 KB < 800 KB**、全頁 `<div>` 開閉平衡 `187:187`、硬編碼網域 **0 處**）
 - **五維度最終評分**：
-  1. 核心價值與業務閉環：`1.90 / 2.0`（1a 十大主題卡＋熱門範例 1 鍵直達搖卦、1b 單焦點問事、Step 2 定念摘要條＋沉浸搖銅錢）
-  2. 視覺工藝與品牌信任感：`1.85 / 2.0`（嚴守 `docs/DESIGN_SYSTEM.md` 黑金 Token、4/8px 網格、全站字級 >= `0.75rem`、微淡入過渡）
-  3. 微互動與多端適配體驗：`1.85 / 2.0`（手機 2 欄／桌機 3 欄卡片、>= 44px 熱區、`Enter` 直進搖卦、點 Step 1 回 1a、無障礙支援 `prefers-reduced-motion`）
-  4. 極端邊界與防呆韌性：`1.90 / 2.0`（非感情場景隱藏性別快捷、空問題不阻擋、「切換完整表單」雙軌自動展開進階設定）
-  5. 商業細節與上市合規度：`1.90 / 2.0`（全繁體台灣決策輔助微文案、零新增 npm 套件、原生 `<button type="button">` 無新增 inline `onkeydown`）
+  1. 核心價值與業務閉環：`1.95 / 2.0`（首屏主問事聚光卡、6 次搖卦倒數與續搖、匯出後二刷引導、戰情室雙口徑校正全鏈路打通）
+  2. 視覺工藝與品牌信任感：`1.85 / 2.0`（黑金聚光卡主次明確、次要主題細線降權、24px 數字圓點與高對比 `✓`、二刷橫幅桌機橫排／手機滿版）
+  3. 微互動與多端適配體驗：`1.90 / 2.0`（輸入框 48px / `1rem`、動態 CTA 文案切換、主按鈕即時倒數、副按鈕保留前爻續搖、全數尊重 `prefers-reduced-motion`）
+  4. 極端邊界與防呆韌性：`1.90 / 2.0`（零起卦人安全回傳 `0`、無 Token 安全降級、重複匯出不堆疊、重置同步清除舊推薦列、1b 幕隱藏重複說明）
+  5. 商業細節與上市合規度：`1.85 / 2.0`（移除「或選填」與爻位術語、零新增 npm 套件、無 inline `onkeydown`、全站字級 `>= 0.75rem`）
 
 ---
 
-## 最終【上市成熟度驗收報告】（文王六爻 3 幕漸進單焦點｜v5.7 結案）
+## 最終【上市成熟度驗收報告】（方案 A＋PA5/PA6｜v5.8 結案）
 
-- **結案歸檔**：`SF1`–`SF5` 完整紀錄已歸檔至 [docs/task-archive.md](file:///Users/liangzhiwei/Documents/VIbe%20Coding/%E7%AE%97%E5%91%BD/docs/task-archive.md)。
-- **自動化驗證**：`npm run verify`（`vitest run` **21 files, 797 passed**、`dist/bundle.js` **781.5 KB**、`dist/sw-bundle.js` **1.7 KB**、Gate 1 **100%**）全數通過。
+- **結案歸檔**：`PA1`–`PA6` 完整紀錄已歸檔至 [docs/task-archive.md](file:///Users/liangzhiwei/Documents/VIbe%20Coding/%E7%AE%97%E5%91%BD/docs/task-archive.md)。
+- **自動化驗證**：`npm run verify`（`vitest run` **21 files, 813 passed**、`dist/bundle.js` **788.1 KB**、`dist/sw-bundle.js` **1.7 KB**、Gate 1 **100%**）全數通過。
 
-- [x] **SF1｜第 1 幕（選主題）：10 大主題大卡片網格＋點範例 1 鍵直達搖卦（`index.html`、`js/liuyao-ui.js`、`css/style.css`）**
-- [x] **SF2｜第 2 幕（寫問題定念）：單焦點輸入＋感情性別快捷二選一＋角落進階微調（`index.html`、`js/liuyao-ui.js`、`css/style.css`）**
-- [x] **SF3｜第 3 幕（全屏銅錢主舞台）：頂部定念摘要條＋隱藏干擾＋沉浸搖卦（`index.html`、`js/liuyao-ui.js`、`css/style.css`）**
-- [x] **SF4｜視覺與多端工藝打磨：黑金 Token、4/8px 網格、>= 44px 熱區與 `prefers-reduced-motion`（`css/style.css`）**
-- [x] **SF5｜自動化驗收測試＋DOM 平衡守門＋Build Gate（`tests/smoke-interactive-b.test.js`、`npm run verify`）**
+- [x] **PA1｜`/api/traffic` 補算「起卦後匯出率」與前後期趨勢（`api/traffic.js`）**
+- [x] **PA2｜戰情室第 3 張卡雙口徑呈現與前期對齊，消除分母錯覺（`dashboard.html`）**
+- [x] **PA3｜AI 匯出成功後輕量「再問下一件事 →」二刷引導（`js/liuyao-ui.js`、`js/app.js`、`css/style.css`）**
+- [x] **PA4｜`PA1`–`PA3` 自動化測試與 Build Gate（`tests/traffic-api.test.js`、`tests/smoke-interactive-b.test.js`）**
+- [x] **PA5｜首屏主問事聚光卡（Hero Ask Card），解決「此刻你想問什麼」被略過（`index.html`、`js/liuyao-ui.js`、`css/style.css`）**
+- [x] **PA6｜新手零困惑「6 次搖卦即時倒數＋步驟數字圓點＋中途續搖」（`index.html`、`js/liuyao-ui.js`、`css/style.css`）**
 
 ---
 
 ## 已歸檔基礎基線（保留供 `generate-status.mjs` 階段統計用）
 
+- [x] **SF1｜第 1 幕（選主題）：10 大主題大卡片網格＋點範例 1 鍵直達搖卦**
+- [x] **SF2｜第 2 幕（寫問題定念）：單焦點輸入＋感情性別快捷二選一＋角落進階微調**
+- [x] **SF3｜第 3 幕（全屏銅錢主舞台）：頂部定念摘要條＋隱藏干擾＋沉浸搖卦**
+- [x] **SF4｜視覺與多端工藝打磨：黑金 Token、4/8px 網格、>= 44px 熱區與 `prefers-reduced-motion`**
+- [x] **SF5｜自動化驗收測試＋DOM 平衡守門＋Build Gate**
 - [x] **IB1｜首屏「一句話起占」智慧分流入口＋跨頁推薦橫幅**
 - [x] **IB2｜文王六爻「三步單屏焦點引導（Stepper）」＋熟手雙軌切換**
 - [x] **IB3｜六爻結果頁「互動漸進揭曉＋點爻即解」**
@@ -36,9 +42,9 @@
 - [x] **B1｜狀態引擎升級方案 B 黃金門檻（`scripts/generate-status.mjs`）**
 - [x] **B2｜戰情室預設門檻與「目標實際起卦人數」欄位（`dashboard.html`）**
 - [x] **B3｜首屏 4 卡對稱排版、關卡驗真與 Umami `castDepth` 同步（`dashboard.html`）**
-- [x] **B4｜跨裝置免污染測試連結 `?ignore_self=1`、`cleanUrl` 與失敗可選取降級框（`index.html`、`js/analytics.js`、`dashboard.html`）**
-- [x] **B5｜戰情室 375px 多端適配與 `/api/traffic` 降級引導打磨（`dashboard.html`）**
-- [x] **B6｜補齊 4 欄排版、cleanUrl、`computeEffectiveStatus` 執行期測試與 Static Build Gate（`tests/roadmap-b-funnel.test.js`）**
+- [x] **B4｜跨裝置免污染測試連結 `?ignore_self=1`、`cleanUrl` 與失敗可選取降級框**
+- [x] **B5｜戰情室 375px 多端適配與 `/api/traffic` 降級引導打磨**
+- [x] **B6｜補齊 4 欄排版、cleanUrl、`computeEffectiveStatus` 執行期測試與 Static Build Gate**
 - [x] **CS1｜修復本機舊資料自癒斷層與 14 主星主題完整覆蓋**
 - [x] **CS2｜零後端隱私安全「跨裝置同步連結（`#sync=`）＋ 離線 SVG QR 碼（`uqr`）」**
 - [x] **CS3｜同步入口 UI 整合＋「紀錄頁 JSON 匯入還原」補齊閉環**

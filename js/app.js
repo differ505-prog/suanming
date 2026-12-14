@@ -59,6 +59,45 @@ function track(event, properties = {}) {
   trackEvent(event, properties);
 }
 
+// ===== PA3：AI 匯出成功後的「順便問下一件事」二刷引導 =====
+// 同一區塊內重複匯出時更新而非重複插入，尊重 prefers-reduced-motion
+function showAiNextCastBanner(sectionEl, engine = 'meihua') {
+  if (!sectionEl) return;
+  let banner = sectionEl.querySelector('.ai-next-cast-banner');
+  if (!banner) {
+    banner = document.createElement('div');
+    banner.className = 'ai-next-cast-banner';
+    banner.setAttribute('role', 'status');
+    banner.innerHTML = `
+      <span class="ai-next-cast-text">✓ 已複製卦盤，貼給 AI 後還有別的事想問嗎？</span>
+      <button type="button" class="btn-secondary ai-next-cast-btn">再問下一件事 →</button>`;
+    sectionEl.appendChild(banner);
+  }
+  banner.dataset.engine = engine;
+  const btn = banner.querySelector('.ai-next-cast-btn');
+  if (btn && btn.dataset.bound !== '1') {
+    btn.dataset.bound = '1';
+    btn.addEventListener('click', () => handleNextCast(engine, sectionEl));
+  }
+}
+
+function handleNextCast(engine, sectionEl) {
+  if (engine === 'liuyao') {
+    track('next_cast_after_export', { engine: 'liuyao' });
+    window.dispatchEvent(new CustomEvent('ly:next-cast'));
+  } else {
+    track('next_cast_after_export', { engine: 'meihua' });
+    const q = document.getElementById('div-question');
+    if (q) q.value = '';
+    sectionEl?.querySelector('.ai-next-cast-banner')?.remove();
+    const target = document.querySelector('[data-panel="decision"] .input-section');
+    target?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    q?.focus?.({ preventScroll: true });
+  }
+}
+
+window.showAiNextCastBanner = showAiNextCastBanner;
+
 // 讀取埋點數據（供儀表板顯示）
 function getEventStats() {
   try {
@@ -1586,6 +1625,7 @@ window.copyAiPrompt = async function() {
   if (ok) {
     toast('已複製完整卦盤，貼進 ChatGPT / Gemini 即可續聊', 'success');
     track('copy_ai_prompt', { engine: 'meihua', target: 'clipboard', hexagram: currentResult.hexagram.name, method: currentResult?.method });
+    showAiNextCastBanner(document.querySelector('.ai-prompt-section[data-target="meihua"]'), 'meihua');
   } else {
     console.warn('剪貼簿複製失敗，改用備援方案');
     showPromptFallback(text);
@@ -1657,6 +1697,7 @@ async function handleMeihuaAiQuickLink(target) {
     toast(`已複製卦盤，若未自動跳轉請手動開啟 ${label} 貼上`, 'info');
   }
   track('copy_ai_prompt', { engine: 'meihua', hexagram: currentResult.hexagram.name, method: currentResult?.method, target });
+  showAiNextCastBanner(document.querySelector('.ai-prompt-section[data-target="meihua"]'), 'meihua');
 }
 
 /**

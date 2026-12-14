@@ -1807,6 +1807,22 @@ function render(rawData) {
     const convTrend = !isManualConv ? formatTrendBadge(trends?.conversionRate, '%') : null;
     const depthTrend = formatTrendBadge(trends?.depth, ' 次');
 
+    // 起卦後匯出率趨勢：僅在已起卦且有趨勢時採用，避免新流量湧入誤亮假紅字
+    const postCastRate = liveTraffic?.postCastExportRate;
+    const hasPostCastBase = (castDone?.visitors ?? 0) > 0;
+    const postCastTrend = (!isManualConv && hasPostCastBase && trends?.postCastExportRate)
+      ? (() => {
+        const t = formatTrendBadge(trends.postCastExportRate, '%');
+        if (!t) return null;
+        const allTrend = formatTrendBadge(trends?.conversionRate, '%');
+        return {
+          cls: t.cls,
+          text: `起卦後 ${t.text}`,
+          prevText: `起卦後 ${trends.postCastExportRate.previous}% → ${trends.postCastExportRate.current}%｜全站 ${allTrend?.prevText || '無前期'}` 
+        };
+      })()
+      : null;
+
     const tPeople = meta.activeTargets.people;
     const tCasters = meta.activeTargets.casters;
     const tDepth = meta.activeTargets.depth;
@@ -1846,10 +1862,10 @@ function render(rawData) {
       isManualConv
         ? `本機試算模擬｜目標 ${tConv}%`
         : (meta.vercelConnected
-          ? `匯出 ${aiExport?.visitors ?? 0} 人 / 訪客 ${liveTraffic.visitors} 人｜目標 ${tConv}%${convTrend ? `｜${convTrend.prevText}` : ''}`
+          ? `起卦後匯出 ${postCastRate ?? 0}%（${aiExport?.visitors ?? 0}/${castDone?.visitors ?? 0} 人）｜全站 ${aiExport?.visitors ?? 0}/${liveTraffic.visitors} 人｜目標 ${tConv}%${postCastTrend ? `｜前 ${days} 日起卦後 ${trends.postCastExportRate.previous}%` : (convTrend ? `｜${convTrend.prevText}` : '')}`
           : `目標 >= ${tConv}%`),
       conv != null && conv >= tConv ? 'is-ok' : (conv != null ? 'is-warn' : ''),
-      convTrend
+      postCastTrend || convTrend
     );
 
     const depth = meta.castPerVisitor;

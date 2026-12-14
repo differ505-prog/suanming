@@ -621,6 +621,108 @@ describe('SF1/SF5 Round 3｜DOM 平衡與完整表單展開', () => {
   });
 });
 
+// ===== PA3 =====
+describe('PA3｜AI 匯出後「再問下一件事」二刷引導', () => {
+  it('showAiNextCastBanner 於同一區塊重複呼叫不堆疊，且含原生 button', () => {
+    const section = document.createElement('div');
+    section.className = 'ai-prompt-section';
+    section.dataset.target = 'liuyao';
+    document.body.appendChild(section);
+    window.showAiNextCastBanner(section, 'liuyao');
+    window.showAiNextCastBanner(section, 'liuyao');
+    expect(section.querySelectorAll('.ai-next-cast-banner').length).toBe(1);
+    const btn = section.querySelector('.ai-next-cast-btn');
+    expect(btn?.tagName).toBe('BUTTON');
+    expect(btn?.getAttribute('type')).toBe('button');
+    expect(section.textContent).toContain('已複製卦盤');
+    section.remove();
+  });
+
+  it('CSS 具備 >= 44px 觸控熱區、focus-visible 與 reduced-motion 尊重', () => {
+    expect(css).toMatch(/\.ai-next-cast-btn\s*\{[^}]*min-height:\s*44px/);
+    expect(css).toMatch(/\.ai-next-cast-btn:focus-visible/);
+    expect(css).toMatch(/prefers-reduced-motion[^}]*\}?[\s\S]*?\.ai-next-cast-banner\s*\{\s*animation:\s*none/);
+  });
+
+  it('ly:next-cast 事件重置六爻回 Step 1a 並清空問題', async () => {
+    window.dispatchEvent(new window.CustomEvent('ly:goto-step', { detail: { step: 2 } }));
+    expect(document.querySelector('#ly-stepper [data-step="2"]').getAttribute('aria-selected')).toBe('true');
+    document.getElementById('ly-question').value = '舊問題';
+    window.dispatchEvent(new window.CustomEvent('ly:next-cast'));
+    await new Promise(r => setTimeout(r, 20));
+    expect(document.getElementById('ly-question').value).toBe('');
+    expect(document.getElementById('ly-topic-stage').hidden).toBe(false);
+    expect(document.getElementById('ly-question-stage').hidden).toBe(true);
+  });
+});
+
+// ===== PA5 =====
+describe('PA5｜首屏主問事聚光卡', () => {
+  it('提問卡為首屏主視覺且無「或選填」降權文案', () => {
+    const group = document.getElementById('ly-question-group');
+    expect(group).toBeTruthy();
+    expect(group.querySelector('.form-label').textContent).toContain('此刻心裡最想問的一件事');
+    expect(group.textContent).not.toContain('或選填');
+    expect(document.getElementById('ly-question-sub')).toBeTruthy();
+    // 動線：寫問題卡在主題卡之前
+    expect(html.indexOf('id="ly-question-group"')).toBeLessThan(html.indexOf('id="ly-topic-stage"'));
+  });
+
+  it('主 CTA 依輸入即時切換文案', () => {
+    const q = document.getElementById('ly-question');
+    const btn = document.getElementById('ly-step-next');
+    q.value = '';
+    q.dispatchEvent(new window.Event('input', { bubbles: true }));
+    expect(btn.textContent).toContain('直接搖卦');
+    q.value = '我該換工作嗎';
+    q.dispatchEvent(new window.Event('input', { bubbles: true }));
+    expect(btn.textContent).toContain('帶著問題搖卦');
+    q.value = '';
+    q.dispatchEvent(new window.Event('input', { bubbles: true }));
+  });
+
+  it('進入 1b 幕時隱藏首屏副說明', () => {
+    document.querySelector('#ly-topic-grid .ly-topic-card')?.click();
+    expect(document.getElementById('ly-question-sub').hidden).toBe(true);
+    document.getElementById('ly-change-topic')?.click();
+    expect(document.getElementById('ly-question-sub').hidden).toBe(false);
+  });
+});
+
+// ===== PA6 =====
+describe('PA6｜6 次搖卦即時倒數與數字圓點', () => {
+  it('主按鈕顯示「共 6 次」，搖一爻後倒數至 2 / 6', async () => {
+    click('ly-reset-btn');
+    document.querySelector('#ly-stepper .ly-step-pill[data-step="2"]')?.click();
+    const tossBtn = document.getElementById('ly-toss-btn');
+    expect(tossBtn.textContent).toContain('共 6 次');
+    tossBtn.click();
+    await new Promise(r => setTimeout(r, 1200));
+    expect(tossBtn.textContent).toContain('2 / 6');
+    expect(document.getElementById('ly-progress-label').textContent).toContain('再搖 5 次');
+  });
+
+  it('副按鈕顯示剩餘次數，且續搖保留已搖前爻', async () => {
+    const before = document.querySelectorAll('#ly-lines .ly-line').length;
+    const autoBtn = document.getElementById('ly-auto-btn');
+    expect(autoBtn.textContent).toContain('一鍵搖完剩下 5 次');
+    autoBtn.click();
+    await new Promise(r => setTimeout(r, 2500));
+    expect(document.querySelectorAll('#ly-lines .ly-line').length).toBe(6);
+    expect(before).toBeGreaterThan(0);
+  });
+
+  it('數字圓點顯示編號，完成態顯示 ✓', () => {
+    const dots = document.querySelectorAll('#ly-progress-dots .ly-dot');
+    expect(dots[0].textContent).toBe('✓');
+    expect(dots[5].textContent).toBe('✓');
+    click('ly-reset-btn');
+    const fresh = document.querySelectorAll('#ly-progress-dots .ly-dot');
+    expect(fresh[0].textContent).toBe('1');
+    expect(fresh[5].textContent).toBe('6');
+  });
+});
+
 // ===== IB6 =====
 describe('IB6｜Build Gate 與靜態保安護欄', () => {
   it('dist/bundle.js 嚴格小於 800 KB', () => {
