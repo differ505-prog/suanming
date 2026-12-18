@@ -10,7 +10,7 @@
  */
 
 import { normalizeDiZhi } from './ziwei.js';
-import { inferUseGodFromQuestion, detectDecisionQuestion } from './liuyao-scenarios.js';
+import { inferUseGodFromQuestion, detectDecisionQuestion, extractDecisionIntent } from './liuyao-scenarios.js';
 
 // 建置期閉環稽核開關（僅私密部署開啟 ENABLE_LLM_AUDIT_LOOP=true；正式版由 esbuild tree-shake 完全移除）
 const ENABLE_LLM_AUDIT_LOOP = typeof __ENABLE_LLM_AUDIT_LOOP__ !== 'undefined' && __ENABLE_LLM_AUDIT_LOOP__ === true;
@@ -241,21 +241,28 @@ function buildLiuYaoPrompt(ctx) {
       ? `自動偵測主題｜主用神：${qMapping.primary.relative}（關鍵字：${qMapping.primary.matched.join('、')}）${qMapping.secondary ? `｜副用神：${qMapping.secondary.relative}（關鍵字：${qMapping.secondary.matched.join('、')}）` : ''}`
       : scenarioLabel(scenario));
 
-  // 二選一／要不要決策型提問偵測 ＋ 引擎預綁定「方案風險映射」
+  // 二選一／要不要決策型提問偵測 ＋ 引擎預綁定「方案風險映射」（依領域動態切換標籤）
+  const intent = question ? extractDecisionIntent(question) : null;
   const decisionInfo = detectDecisionQuestion(question);
   const brokenOrHarm = (result.yaoList || []).filter(l => l.moving && ((l.states || []).includes('月破') || (result.changeRelations || []).some(r => r.position === l.position && ['相害', '化洩', '伏吟', '回頭剋'].includes(r.type))));
   const optAAnchors = [
     ...brokenOrHarm.map(l => `${l.position}爻${l.branch}${l.relative}${l.states?.includes('月破') ? '（月破）' : ''}`),
+    result.useGod?.isHidden ? `伏神${result.useGod.branch}${result.useGod.relative}（藏於${result.useGod.hiddenHost}爻下）` : '',
     result.shiYao ? `世爻${result.shiYao.position}爻${result.shiYao.branch}${result.shiYao.kong ? '（空日合受沖）' : ''}` : ''
   ].filter(Boolean).join('、') || '動爻與世爻承壓狀態';
   const optBAnchors = [
     result.advanced?.sixClashCombine?.hasPattern ? `${result.advanced.sixClashCombine.pattern}` : '',
-    result.useGod ? `主用神${result.useGod.position}爻${result.useGod.branch}（${result.useGod.strength?.level || '平'}）` : '',
+    result.useGod ? `主用神${result.useGod.isHidden ? `伏神${result.useGod.branch}（${result.useGod.relative}）` : `${result.useGod.position}爻${result.useGod.branch}`}（${result.useGod.strength?.level || '平'}）` : '',
+    result.yingYao ? `應爻${result.yingYao.position}爻${result.yingYao.branch}${result.yingYao.relative}` : '',
     result.shiYao?.kong ? `世爻${result.shiYao.position}爻${result.shiYao.branch}假空等待成本` : ''
   ].filter(Boolean).join('、') || '本卦格局與主用神根基';
 
   const decisionRiskMap = decisionInfo.isDecision
-    ? `\n【方案風險映射（預綁定，避免解讀時爻位飄移）】\n  ・${decisionInfo.optionA}（積極／趕工／照做）→ 預綁定風險爻位：${optAAnchors}\n  ・${decisionInfo.optionB}（保守／常規／緩衝）→ 預綁定依據：${optBAnchors}`
+    ? `\n【方案風險映射（預綁定，避免解讀時爻位飄移）】\n  ・${decisionInfo.optionA}（${decisionInfo.optionALabel}）→ 預綁定風險爻位：${optAAnchors}\n  ・${decisionInfo.optionB}（${decisionInfo.optionBLabel}）→ 預綁定依據：${optBAnchors}`
+    : '';
+
+  const intentBlock = intent && decisionInfo.isDecision
+    ? `【意圖剖析與決策標的】背景場景：${intent.contextScene || '（未另述）'}｜核心決策：${intent.decisionClause}｜領域：${intent.decisionDomain}${intent.targetEntity ? `｜對象：${intent.targetEntity}` : ''}\n`
     : '';
 
   const decisionSection = decisionInfo.isDecision
@@ -311,6 +318,7 @@ ${ctx.ziweiResult.dataNote ? `　※ 資料註記：${ctx.ziweiResult.dataNote}\
 18. **資訊不足要明說**：若使用者問的內容完全不在卦象資料範圍內（例如問具體人名、問工資數字、問股票代號），直接說明「卦象未直接給出這個資訊」，不可繞道編造。
 
 # 卦象資料（唯一事實來源）
+【分析模式】${ziweiCrossRef ? '雙引擎（六爻＋紫微本命，尺度限制見下）' : '單引擎（僅六爻，未附第二命理系統）'}
 【本卦】${result.hexagram.name}（${result.hexagram.palace}宮${result.hexagram.element}·${result.hexagram.type}卦）
 【世爻】第 ${result.hexagram.shi} 爻　【應爻】第 ${result.hexagram.ying} 爻
 【變卦】${changedText}
@@ -339,7 +347,7 @@ ${yingQiText}
 ${simpleSummary || '  （無）'}
 
 # 提問情境
-【情境】${scenarioDisplay}
+${intentBlock}【情境】${scenarioDisplay}
 ${question ? `【使用者提問】${question}` : '【使用者提問】（使用者未指定具體問題，請針對上述情境給出整體指引）'}
 ${personaName ? `【求卦者】${personaName}` : ''}
 ${ziweiCrossRef}

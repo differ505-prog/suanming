@@ -321,11 +321,13 @@ const USE_GOD_KEYWORDS = {
   },
   妻財: {
     scenarioId: 'consumption',
-    hint: '金錢、報價、預算、收入成本與伴侶關係',
+    hint: '金錢、報價、預算、收入成本與異性對象／伴侶關係',
     keywords: [
       '報價', '金錢', '薪資', '薪水', '收入', '預算', '成本', '價格', '費用',
       '花錢', '買賣', '投資', '獲利', '賠償', '房租', '貸款', '錢', '財',
-      '太太', '老婆', '妻子', '伴侶', '女朋友', '女友'
+      '太太', '老婆', '妻子', '伴侶', '女朋友', '女友',
+      '聯繫方式', '聯絡方式', '加微信', '微信', 'line', 'ig', '電話', '號碼',
+      '女同學', '女生', '女孩', '美女', '搭話', '搭訕', '告白', '約出來', '要電話', '要聯絡', '要聯繫'
     ]
   },
   官鬼: {
@@ -334,10 +336,82 @@ const USE_GOD_KEYWORDS = {
     keywords: [
       '加班趕工', '趕工', '加班',
       '審核', '審查', '考核', '壓力', '主管', '上司', '老闆', '升遷', '官司',
-      '訴訟', '處分', '責任', '風險', '故障', '延誤', '規定', '面試', '求職', '職位'
+      '訴訟', '處分', '責任', '風險', '故障', '延誤', '規定', '面試', '求職', '職位',
+      '男同學', '男生', '男朋友', '男友'
     ]
   }
 };
+
+/**
+ * 將提問拆分為「背景場景」與「核心決策子句」（防止背景詞劫持主用神與方案文案）
+ * @param {string} question
+ * @returns {{ contextScene: string, decisionClause: string, decisionVerb: string, targetEntity: string, decisionDomain: string, optionALabel: string, optionBLabel: string }}
+ */
+export function extractDecisionIntent(question) {
+  const raw = typeof question === 'string' ? question.trim() : '';
+  const text = raw ? (toTraditionalList([raw])[0] || raw) : '';
+  if (!text) {
+    return {
+      contextScene: '', decisionClause: '', decisionVerb: '', targetEntity: '',
+      decisionDomain: 'general', optionALabel: '積極／照做', optionBLabel: '保守／暫緩'
+    };
+  }
+
+  let decisionClause = '';
+  let contextScene = '';
+  const decisionMatch = text.match(/(?:在考慮|猶豫|想問|請問)?((?:要不要|該不該|應不應該|值不值得|適不適合|能不能|是否[要該]|[^\s，。！？；（）()]{1,20}還是)[^，。！？；（）()]{1,36})/);
+  if (decisionMatch) {
+    decisionClause = decisionMatch[1].trim();
+    contextScene = text.replace(decisionMatch[0], ' ').replace(/\s*[，。、；]\s*/g, '、').replace(/（\s*）/g, '').replace(/^[，。、；\s]+|[，。、；\s]+$/g, '').trim();
+  } else {
+    decisionClause = text;
+  }
+
+  const dcLower = decisionClause.toLowerCase();
+  const isSocial = /(聯繫方式|聯絡方式|微信|line|ig|電話|號碼|搭話|搭訕|告白|女同學|男同學|女生|男生|約會|約出來|認識|曖昧|復合|對象|女友|男友)/.test(dcLower);
+  const isDeadline = /(加班|趕工|板子|修完|期限|交件|如期|通宵|熬夜)/.test(dcLower);
+  const isFinance = /(買|賣|投資|花錢|報價|漲跌|借錢|簽約|預算|股票|基金)/.test(dcLower);
+  const isCareer = /(離職|轉職|升遷|面試|offer|主管|老闆|工作|換工作)/i.test(dcLower);
+  const isStudy = /(考試|證照|畢業|報告|論文|進修|報名)/.test(dcLower);
+
+  let decisionDomain = 'general';
+  let optionALabel = '積極／照做';
+  let optionBLabel = '保守／暫緩';
+  if (isSocial) {
+    decisionDomain = 'social';
+    optionALabel = '主動出擊／開口試探';
+    optionBLabel = '暫緩／順其自然維持互動';
+  } else if (isDeadline) {
+    decisionDomain = 'deadline';
+    optionALabel = '積極／趕工／照做';
+    optionBLabel = '保守／常規／緩衝';
+  } else if (isFinance) {
+    decisionDomain = 'finance';
+    optionALabel = '投入／出手';
+    optionBLabel = '觀望／保留現金';
+  } else if (isCareer) {
+    decisionDomain = 'career';
+    optionALabel = '推進／異動';
+    optionBLabel = '留守／先觀望';
+  } else if (isStudy) {
+    decisionDomain = 'study';
+    optionALabel = '全力衝刺／報名';
+    optionBLabel = '調整節奏／延後';
+  }
+
+  const verbMatch = decisionClause.match(/(要聯繫方式|要聯絡方式|加微信|加line|要電話|搭訕|告白|約出來|加班[^\s，。]*|離職|轉職|告白|買|賣|簽|報名)/i);
+  const targetMatch = decisionClause.match(/(?:跟|向|找|給)([^，。！？]{1,18}?)(?:要|加|問|談|告白|約|$)/);
+
+  return {
+    contextScene,
+    decisionClause,
+    decisionVerb: verbMatch ? verbMatch[1] : '',
+    targetEntity: targetMatch ? targetMatch[1].trim() : '',
+    decisionDomain,
+    optionALabel,
+    optionBLabel
+  };
+}
 
 /**
  * 依使用者提問自動推導主用神與副用神（避免明確提問仍落回「整體形勢」）
@@ -346,51 +420,83 @@ const USE_GOD_KEYWORDS = {
  */
 export function inferUseGodFromQuestion(question) {
   if (typeof question !== 'string' || !question.trim()) return null;
-  const text = toTraditionalList([question.trim().toLowerCase()])[0] || question.trim().toLowerCase();
+  const intent = extractDecisionIntent(question);
+  const coreText = toTraditionalList([intent.decisionClause.toLowerCase()])[0] || intent.decisionClause.toLowerCase();
+  const bgText = toTraditionalList([(intent.contextScene || '').toLowerCase()])[0] || (intent.contextScene || '').toLowerCase();
+  const fullText = toTraditionalList([question.trim().toLowerCase()])[0] || question.trim().toLowerCase();
+
+  const scoreAgainst = (srcText, weight) => {
+    const map = {};
+    if (!srcText) return map;
+    // 跨六親統一由長至短消耗多字詞（例如「女同學」先歸妻財，不再讓「同學」重複誤計為兄弟）
+    const allEntries = [];
+    for (const [relative, cfg] of Object.entries(USE_GOD_KEYWORDS)) {
+      for (const kw of cfg.keywords) {
+        const normKw = toTraditionalList([kw.toLowerCase()])[0] || kw.toLowerCase();
+        if (normKw) allEntries.push({ relative, kw, normKw });
+      }
+    }
+    allEntries.sort((a, b) => b.normKw.length - a.normKw.length);
+
+    let residual = srcText;
+    for (const { relative, kw, normKw } of allEntries) {
+      if (normKw.length === 1) {
+        if (map[relative]?.matched?.some(m => m.length >= 2 && m.includes(normKw))) continue;
+      }
+      if (residual.includes(normKw)) {
+        if (!map[relative]) map[relative] = { score: 0, matched: [] };
+        map[relative].score += (normKw.length >= 3 ? 4 : (normKw.length === 2 ? 3 : 1)) * weight;
+        map[relative].matched.push(kw);
+        if (normKw.length >= 2) residual = residual.split(normKw).join(' ');
+      }
+    }
+    return map;
+  };
+
+  // 核心決策子句權重 2x，背景場景權重 1x（防止背景詞劫持核心問題，亦保留「修3張板子」等實質工作量）
+  const hasSplit = Boolean(intent.contextScene && intent.decisionClause && intent.contextScene !== intent.decisionClause);
+  const coreMap = hasSplit ? scoreAgainst(coreText, 2) : scoreAgainst(fullText, 1);
+  const bgMap = hasSplit ? scoreAgainst(bgText, 1) : {};
 
   const hits = [];
   for (const [relative, cfg] of Object.entries(USE_GOD_KEYWORDS)) {
-    let score = 0;
-    const matched = [];
-    // 由長到短匹配，避免子字串（如「課」與「課程」、「修」與「修復」）過度重複加分
-    const sortedKws = [...cfg.keywords].sort((a, b) => b.length - a.length);
-    let residual = text;
-    for (const kw of sortedKws) {
-      const normKw = toTraditionalList([kw.toLowerCase()])[0] || kw.toLowerCase();
-      if (!normKw) continue;
-      // 若單字關鍵字已被同組更長關鍵字涵蓋（如「修」已含於「修復」），不重複列入
-      if (normKw.length === 1 && matched.some(m => m.length >= 2 && m.includes(normKw))) continue;
-      if (residual.includes(normKw)) {
-        score += normKw.length >= 3 ? 4 : (normKw.length === 2 ? 3 : 1);
-        matched.push(kw);
-        if (normKw.length >= 2) {
-          residual = residual.split(normKw).join(' ');
-        }
-      }
-    }
-    if (score > 0) {
-      hits.push({
-        relative,
-        scenarioId: cfg.scenarioId,
-        hint: cfg.hint,
-        score,
-        matched
-      });
-    }
+    const c = coreMap[relative];
+    const b = bgMap[relative];
+    const score = (c?.score || 0) + (b?.score || 0);
+    if (score <= 0) continue;
+    const matched = [...new Set([...(c?.matched || []), ...(b?.matched || [])])];
+    hits.push({
+      relative,
+      scenarioId: cfg.scenarioId,
+      hint: cfg.hint,
+      score,
+      inDecision: Boolean(c),
+      matched
+    });
   }
 
   if (!hits.length) return null;
 
-  // 若同時命中「畢業／課程」（父母）與「作品／修復」（子孫），父母（結果／結業）為主、子孫（過程／產出）為副
-  hits.sort((a, b) => {
-    if (b.score !== a.score) return b.score - a.score;
-    const priority = { 父母: 5, 官鬼: 4, 妻財: 3, 子孫: 2, 兄弟: 1 };
-    return (priority[b.relative] || 0) - (priority[a.relative] || 0);
-  });
+  // 若決策領域為社交試探（如「要不要跟女同學要聯繫方式」），且已命中妻財／官鬼，優先排除純背景子孫詞
+  if (intent.decisionDomain === 'social' && hits.some(h => h.relative === '妻財' || h.relative === '官鬼')) {
+    hits.sort((a, b) => {
+      if (a.inDecision !== b.inDecision) return (b.inDecision ? 1 : 0) - (a.inDecision ? 1 : 0);
+      if (b.score !== a.score) return b.score - a.score;
+      const priority = { 妻財: 5, 官鬼: 4, 父母: 3, 兄弟: 2, 子孫: 1 };
+      return (priority[b.relative] || 0) - (priority[a.relative] || 0);
+    });
+  } else {
+    hits.sort((a, b) => {
+      if (a.inDecision !== b.inDecision) return (b.inDecision ? 1 : 0) - (a.inDecision ? 1 : 0);
+      if (b.score !== a.score) return b.score - a.score;
+      const priority = { 父母: 5, 官鬼: 4, 妻財: 3, 子孫: 2, 兄弟: 1 };
+      return (priority[b.relative] || 0) - (priority[a.relative] || 0);
+    });
+  }
 
-  // 針對「課程＋畢業」同時出現時確保主用神優先取父母
+  // 若非社交題且同時含「畢業＋課程」，結果標的為父母（能否如期結業）
   const parentHit = hits.find(h => h.relative === '父母');
-  if (parentHit && parentHit.matched.includes('畢業') && parentHit.matched.some(k => k.includes('課'))) {
+  if (intent.decisionDomain !== 'social' && parentHit && parentHit.matched.includes('畢業') && parentHit.matched.some(k => k.includes('課'))) {
     const idx = hits.indexOf(parentHit);
     if (idx > 0) {
       hits.splice(idx, 1);
@@ -398,9 +504,16 @@ export function inferUseGodFromQuestion(question) {
     }
   }
 
+  // 若僅剩背景詞命中的副用神且與核心領域無關（如社交題的背景「修復」），不硬列副用神
+  let secondary = hits[1] || null;
+  if (secondary && intent.decisionDomain === 'social' && !secondary.inDecision && secondary.relative === '子孫') {
+    secondary = null;
+  }
+
   return {
     primary: hits[0] || null,
-    secondary: hits[1] || null,
+    secondary,
+    intent,
     candidates: hits
   };
 }
@@ -408,50 +521,64 @@ export function inferUseGodFromQuestion(question) {
 /**
  * 偵測提問是否為二選一／要不要的決策型問題
  * @param {string} question
- * @returns {{ isDecision: boolean, type: 'yes_no'|'choice'|null, trigger: string|null, optionA: string|null, optionB: string|null }}
+ * @returns {{ isDecision: boolean, type: 'yes_no'|'choice'|null, trigger: string|null, optionA: string|null, optionB: string|null, domain: string, optionALabel: string, optionBLabel: string }}
  */
 export function detectDecisionQuestion(question) {
   if (typeof question !== 'string' || !question.trim()) {
-    return { isDecision: false, type: null, trigger: null, optionA: null, optionB: null };
+    return {
+      isDecision: false, type: null, trigger: null, optionA: null, optionB: null,
+      domain: 'general', optionALabel: '積極／照做', optionBLabel: '保守／暫緩'
+    };
   }
   const text = toTraditionalList([question.trim()])[0] || question.trim();
+  const intent = extractDecisionIntent(question);
 
-  const choiceMatch = text.match(/([^，。！？（）()\s]{1,16})\s*還是\s*([^，。！？（）()\s]{1,16})/);
+  const choiceMatch = text.match(/([^，。！？（）()\s]{1,20})\s*還是\s*([^，。！？（）()\s]{1,24})/);
   if (choiceMatch) {
     return {
       isDecision: true,
       type: 'choice',
       trigger: '還是',
       optionA: `方案 A：${choiceMatch[1].replace(/^(要|先|該|選|去)/, '').trim() || choiceMatch[1]}`,
-      optionB: `方案 B：${choiceMatch[2].trim()}`
+      optionB: `方案 B：${choiceMatch[2].trim()}`,
+      domain: intent.decisionDomain,
+      optionALabel: intent.optionALabel,
+      optionBLabel: intent.optionBLabel
     };
   }
 
   const yesNoPatterns = [
-    { re: /要不要([^，。！？（）()]{1,14})/, label: '要不要' },
-    { re: /該不該([^，。！？（）()]{1,14})/, label: '該不該' },
-    { re: /應不應該([^，。！？（）()]{1,14})/, label: '應不應該' },
-    { re: /值不值得([^，。！？（）()]{1,14})/, label: '值不值得' },
-    { re: /適不適合([^，。！？（）()]{1,14})/, label: '適不適合' },
-    { re: /是否[要該]([^，。！？（）()]{1,14})/, label: '是否要／該' },
-    { re: /能不能([^，。！？（）()]{1,14})/, label: '能不能' }
+    { re: /要不要([^，。！？（）()]{1,36})/, label: '要不要' },
+    { re: /該不該([^，。！？（）()]{1,36})/, label: '該不該' },
+    { re: /應不應該([^，。！？（）()]{1,36})/, label: '應不應該' },
+    { re: /值不值得([^，。！？（）()]{1,36})/, label: '值不值得' },
+    { re: /適不適合([^，。！？（）()]{1,36})/, label: '適不適合' },
+    { re: /是否[要該]([^，。！？（）()]{1,36})/, label: '是否要／該' },
+    { re: /能不能([^，。！？（）()]{1,36})/, label: '能不能' }
   ];
 
   for (const p of yesNoPatterns) {
     const m = text.match(p.re);
     if (m) {
       const action = (m[1] || '').trim();
+      const shortAction = action.length > 26 ? `${action.slice(0, 26)}…` : action;
       return {
         isDecision: true,
         type: 'yes_no',
         trigger: p.label,
-        optionA: action ? `方案 A：執行「${action}」` : '方案 A：採取行動',
-        optionB: action ? `方案 B：暫不「${action}」（改按常規節奏）` : '方案 B：維持常規／暫不執行'
+        optionA: shortAction ? `方案 A：執行「${shortAction}」` : '方案 A：採取行動',
+        optionB: shortAction ? `方案 B：暫不「${shortAction}」` : '方案 B：維持現狀／暫不執行',
+        domain: intent.decisionDomain,
+        optionALabel: intent.optionALabel,
+        optionBLabel: intent.optionBLabel
       };
     }
   }
 
-  return { isDecision: false, type: null, trigger: null, optionA: null, optionB: null };
+  return {
+    isDecision: false, type: null, trigger: null, optionA: null, optionB: null,
+    domain: intent.decisionDomain, optionALabel: intent.optionALabel, optionBLabel: intent.optionBLabel
+  };
 }
 
 /**

@@ -467,13 +467,14 @@ function buildSummary(ctx) {
       衰: '力量偏弱，需要外部協助'
     }[strength.level] || '';
 
-    const hiddenNote = useGod.isHidden
-      ? `（伏神・藏於第 ${useGod.hiddenHost} 爻下，飛伏關係：${useGod.hiddenRelation === '剋' ? '飛神剋伏神' : (useGod.hiddenRelation === '生' ? '伏神生飛神' : '比和')}。${useGod.emergeReason || ''}）`
-      : '';
+    const hiddenHostLine = useGod.isHidden ? yaoList.find(l => l.position === useGod.hiddenHost) : null;
+    const posDesc = useGod.isHidden
+      ? `伏神${useGod.stem || ''}${useGod.branch}（${useGod.element}）藏於第${useGod.hiddenHost}爻${hiddenHostLine?.beast || ''}飛神${hiddenHostLine?.stem || ''}${hiddenHostLine?.branch || ''}（${hiddenHostLine?.element || ''}）之下（飛伏關係：${useGod.hiddenRelation === '剋' ? '飛神剋伏神' : (useGod.hiddenRelation === '生' ? '飛神生伏神' : '比和')}${hiddenHostLine?.kong ? '；飛神落旬空暫緩壓制' : ''}。${useGod.emergeReason || ''}）`
+      : `用神落${useGod.position}爻${useGod.branch}（${useGod.element}），${useGod.beast}臨${stateText}`;
 
     paras.push({
       title: `用神狀態（${scenarioCfg.label}）`,
-      text: `以${scenarioCfg.relative}為用神（${scenarioCfg.hint}）。用神落${useGod.position}爻${useGod.branch}（${useGod.element}），${useGod.beast}臨${stateText}${hiddenNote}。` +
+      text: `以${scenarioCfg.relative}為用神（${scenarioCfg.hint}）。${posDesc}。` +
         `以${dayGanZhi}日推之，${strengthDesc}（${strength.desc || '無明顯生剋'}）。` +
         (useGod.kong ? '需注意：用神逢空亡，此事可能落空或延後，別把希望全押在這一項。' : '') +
         (useGod.states?.includes('日沖') ? '用神受日沖，容易生變或被迫調整，時程上要留彈性。' : '') +
@@ -613,7 +614,7 @@ function buildAdvice({ scenario, hexagram, useGod, strength, movingLines, change
     } else if (s === '衰') {
       parts.push(`用神偏弱，${base}單靠你推會吃力。務必先找助力或降低目標，硬扛只會消耗自己。`);
     } else {
-      parts.push(`用神平和，${base}可做可不做，取捨關鍵在「你願不願意花這個時間」，而不是「能不能成」。`);
+      parts.push(`用神力量中性（平），${base}未見一面倒優勢，宜依實際條件與風險承擔決定節奏。`);
     }
     if (useGod.kong) {
       parts.push(`用神逢空，${base}短期內可能看不到實際回報。把焦點放在「把流程走完」而不是「立刻看到結果」。`);

@@ -798,35 +798,46 @@ export function buildInteractions(ctx) {
 
   const moving = yaoList.filter(l => l.moving);
 
-  // ===== 1. 日辰層（對世爻、用神、副用神、原神與關鍵動爻）=====
+  // ===== 1. 日辰層（對世爻、用神、副用神、原神、關鍵動爻、應爻與日破爻）=====
   if (dayBranch) {
     for (const t of targets) {
       if (!t.line) continue;
       const dayJudge = judgeDayRelation(dayBranch, t.line);
       const kongNote = (t.line.states || []).includes('空') ? '（且此爻落旬空，狀態尚未完全落實）' : '';
       const mbNote = (t.line.states || []).includes('月破') ? '；本爻同時逢月破，屬月破得日辰介入' : '';
+      const hiddenTag = t.line.isHidden ? '（伏神）' : '';
       push(
         '日辰',
         `日辰 ${dayGanZhi || dayBranch}`,
         `${t.label} ${t.line.stem}${t.line.branch}`,
         dayJudge.relation,
         dayJudge.effect,
-        `日辰${dayGanZhi || dayBranch}對第${t.line.position}爻${t.label}${t.line.stem}${t.line.branch}${dayJudge.detail}${mbNote}${kongNote}。`
+        `日辰${dayGanZhi || dayBranch}對第${t.line.position}爻${t.label}${hiddenTag}${t.line.stem}${t.line.branch}${dayJudge.detail}${mbNote}${kongNote}。`
       );
     }
 
-    for (const mv of moving) {
-      if (targets.some(t => t.line && !t.line.isHidden && t.line.position === mv.position)) continue;
-      const dayJudge = judgeDayRelation(dayBranch, mv);
-      const roleTag = mv.isYing ? '（應爻）' : (mv.isShi ? '（世爻）' : '');
-      const mbNote = (mv.states || []).includes('月破') ? '；本爻同時逢月破，屬月破得日辰介入' : '';
+    const extraDayLines = yaoList.filter(l =>
+      l.moving ||
+      l.isYing ||
+      (l.states || []).includes('日破')
+    );
+    for (const lv of extraDayLines) {
+      if (targets.some(t => t.line && !t.line.isHidden && t.line.position === lv.position)) continue;
+      const dayJudge = judgeDayRelation(dayBranch, lv);
+      const roleTags = [
+        lv.isYing ? '應爻' : '',
+        lv.isShi ? '世爻' : '',
+        lv.moving ? '動爻' : '',
+        (lv.states || []).includes('日破') ? '日破' : ''
+      ].filter(Boolean).join('・');
+      const mbNote = (lv.states || []).includes('月破') ? '；本爻同時逢月破，屬月破得日辰介入' : '';
       push(
         '日辰',
         `日辰 ${dayGanZhi || dayBranch}`,
-        `動爻 第${mv.position}爻${mv.stem}${mv.branch}`,
+        `第${lv.position}爻${lv.stem}${lv.branch}`,
         dayJudge.relation,
         dayJudge.effect,
-        `日辰${dayGanZhi || dayBranch}對第${mv.position}爻動爻${mv.stem}${mv.branch}${roleTag}${dayJudge.detail}${mbNote}。`
+        `日辰${dayGanZhi || dayBranch}對第${lv.position}爻${lv.stem}${lv.branch}${roleTags ? `（${roleTags}）` : ''}${dayJudge.detail}${mbNote}。`
       );
     }
   }
@@ -952,12 +963,30 @@ export function buildInteractions(ctx) {
     }
   }
 
-  // ===== 5. 伏神層 =====
+  // ===== 5. 伏神層（排除自我迴圈，並補齊飛神對伏神的生剋與出伏狀態）=====
   const hiddenHosts = yaoList.filter(l => l.hiddenLine);
   for (const hh of hiddenHosts) {
     const h = hh.hiddenLine;
+    // 5a. 飛神 → 伏神生剋（關鍵正統規則：飛壓伏 vs 飛生伏 vs 飛空不壓伏）
+    const flyRel = relationOf(hh.element, h.element);
+    const flyKong = (hh.states || []).includes('空') || (Array.isArray(kongBranches) && kongBranches.includes(hh.branch));
+    if (flyRel !== 'null') {
+      const flyEffect = flyRel === '生' ? 'positive' : (flyRel === '剋' ? (flyKong ? 'neutral' : 'negative') : 'neutral');
+      const flyDetail = flyRel === '剋'
+        ? `飛神${hh.stem}${hh.branch}（${hh.element}）剋伏神${h.stem}${h.branch}（${h.element}）${flyKong ? '，但飛神落旬空、壓制暫緩（待飛神出空仍防受制）' : '，壓制伏神難以出伏'}`
+        : (flyRel === '生'
+          ? `飛神${hh.stem}${hh.branch}（${hh.element}）生扶伏神${h.stem}${h.branch}（${h.element}），利於出伏`
+          : `飛神${hh.stem}${hh.branch}與伏神${h.stem}${h.branch}五行比和`);
+      push('伏神', `飛神 ${hh.stem}${hh.branch}`, `伏神 ${h.stem}${h.branch}`, flyRel, flyEffect,
+        `第${hh.position}爻${flyDetail}。${h.emergeReason ? `（${h.emergeReason}）` : ''}`);
+    }
+
+    // 5b. 伏神對其他目標角色的作用（嚴格排除伏神對自身的自我迴圈！）
     for (const t of targets) {
       if (!t.line) continue;
+      const isSameHidden = t.line.isHidden && t.line.position === hh.position && t.line.branch === h.branch;
+      const isSameHost = !t.line.isHidden && t.line.position === hh.position;
+      if (isSameHidden || isSameHost) continue;
       const rel = relationOf(h.element, t.line.element);
       if (rel === 'null') continue;
       const effect = rel === '生' ? 'positive' : (rel === '剋' ? 'negative' : 'neutral');
@@ -1051,8 +1080,17 @@ export function buildNetImpactLedger(ctx = {}) {
       if (isClash) drags.push(`${mv.position}爻${mv.branch}動沖`);
     }
 
-    // 自身狀態折扣、本位變爻作用與跨爻變爻參考
+    // 自身狀態折扣、飛伏壓制（若為伏神）、本位變爻作用與跨爻變爻參考
     if ((line.states || []).includes('空')) discounts.push('旬空（待填實／沖實）');
+    if (line.isHidden) {
+      const host = yaoList.find(l => l.position === (line.hiddenHost || line.position));
+      const hostKong = host && (host.states || []).includes('空');
+      if (host && line.hiddenRelation === '剋') {
+        discounts.push(`伏藏受飛神${host.branch}剋${hostKong ? '（飛神落空暫緩）' : ''}`);
+      } else {
+        discounts.push('伏藏未透（待出伏）');
+      }
+    }
     const ownCr = (changeRelations || []).filter(r => r.position === line.position);
     for (const cr of ownCr) {
       if (cr.effect === 'positive') helps.push(`變爻${cr.type}`);

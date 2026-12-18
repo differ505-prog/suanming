@@ -267,7 +267,7 @@ export function analyzeAllTripleHarmonies(branches = [], ctx = {}) {
     const centerNotes = [];
     if (centerMonthBreak) centerNotes.push(`中神${centerBranch}逢月破`);
     else if (centerOnMonth) centerNotes.push(`中神${centerBranch}臨月建當令`);
-    else centerNotes.push(`中神${centerBranch}未逢月破`);
+    else centerNotes.push(`中神${centerBranch}不逢月破（無月破）`);
     if (centerVoid) centerNotes.push(`中神${centerBranch}落旬空`);
 
     const participantNotes = [];
@@ -577,19 +577,20 @@ export function analyzeVoid(ctx = {}) {
     plainText = `旬空${voids.join('、')}，本卦六爻皆未落空，無需按空亡減力論。`;
     effect = 'neutral';
   } else {
-    const hasSupport = voidLines.some(l =>
-      l.moving ||
-      l.strength?.level === '旺' ||
-      l.strength?.level === '相' ||
-      (db && BRANCH_COMBINE[l.branch] === db) ||
-      (db && BRANCH_CLASH[l.branch] === db) ||
-      (mb && BRANCH_COMBINE[l.branch] === mb)
-    );
+    const supportReasons = [];
+    for (const l of voidLines) {
+      if (l.moving) supportReasons.push(`${l.position}爻動`);
+      if (l.strength?.level === '旺' || l.strength?.level === '相') supportReasons.push(`${l.position}爻旺相（${l.strength.level}）`);
+      if (db && BRANCH_COMBINE[l.branch] === db) supportReasons.push(`${l.position}爻逢日辰${db}合`);
+      if (db && BRANCH_CLASH[l.branch] === db) supportReasons.push(`${l.position}爻逢日辰${db}沖起`);
+      if (mb && BRANCH_COMBINE[l.branch] === mb) supportReasons.push(`${l.position}爻逢月建${mb}合`);
+    }
+    const hasSupport = supportReasons.length > 0;
     const lineSummary = voidLines.length ? voidLines.map(describeLine).join('、') : `空支${voids.join('、')}`;
 
     if (voidLines.length && hasSupport) {
       type = '假空';
-      plainText = `旬空${voids.join('、')}，涉事爻：${lineSummary}。判定理由：雖未臨月建／日辰且仍處旬空，但具「動／旺／日合／沖起」等保留條件，屬假空（暫時懸空、待出空填實或逢沖後可落實；若同時衰弱或合中帶剋，力道仍偏弱）。`;
+      plainText = `旬空${voids.join('、')}，涉事爻：${lineSummary}。判定理由：雖未臨月建／日辰且仍處旬空，但實際命中保留條件「${[...new Set(supportReasons)].join('、')}」，屬假空（暫時懸空、待出空填實或逢沖後可落實；若同時衰弱或合中帶剋，力道仍偏弱）。`;
       effect = 'neutral';
     } else if (voidLines.length) {
       type = '偏真空';
@@ -805,7 +806,12 @@ export function estimateYingQi(ctx = {}) {
     pattern = '藥弱忌旺';
     target = taboo.branch;
     targetLabel = '忌神';
-    plainText = `用神${god.branch}休囚無力（藥弱）、忌神${taboo.position}爻${taboo.branch}有氣或發動（病重）${originNote}：阻力為主，宜待忌神受制或用神逢生扶之時方見轉機。`;
+    const tabooState = [
+      taboo.moving ? '發動' : '靜爻',
+      `旺衰：${taboo.strength?.level || '平'}`
+    ].join('・');
+    const godDesc = god?.isHidden ? `伏神${god.branch}（旺衰：${god.strength?.level || '平'}，尚未出伏）` : `${god.branch}（旺衰：${god.strength?.level || '平'}）`;
+    plainText = `用神${godDesc}（藥弱）、忌神${taboo.position}爻${taboo.branch}（${tabooState}，病重）${originNote}：阻力為主，宜待忌神受制或用神逢生扶之時方見轉機。`;
     effect = 'negative';
   } else if (godStrong && originStrong) {
     pattern = '藥旺有源';
@@ -833,6 +839,10 @@ export function estimateYingQi(ctx = {}) {
   // 變卦參考：變爻地支亦可作為應期參考點
   const changedBranch = changedHexagram?.name ? null : null;
 
+  const windows = buildYingQiWindows(target, monthBranch, dayBranch, targetLabel);
+  // 若有核心值日／沖日時窗，直接寫進 plainText 避免 LLM 缺具體地支應期
+  const keyWinText = windows.slice(0, 3).map(w => w.type === '值日' ? `約${w.daysLater}日後${w.branch}日` : (w.type === '沖日' ? `${w.branch}日沖` : (w.type === '合日' ? `${w.branch}日合` : ''))).filter(Boolean).join('／');
+
   return {
     pattern,
     targetBranch: target,
@@ -846,9 +856,9 @@ export function estimateYingQi(ctx = {}) {
     isVolatile,
     volatileReasons,
     hasExplicitUseGod,
-    plainText,
+    plainText: keyWinText ? `${plainText} 參考時窗：${keyWinText}。` : plainText,
     effect,
-    windows: buildYingQiWindows(target, monthBranch, dayBranch, targetLabel)
+    windows
   };
 }
 

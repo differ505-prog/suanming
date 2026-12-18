@@ -301,3 +301,55 @@ describe('Phase 2（方案 2）｜閉環評分模組僅存本機文件／腳本�
     expect(buildSrc).toContain('noindex,nofollow');
   });
 });
+
+describe('回歸案例 #2｜澤雷隨（靜卦・伏神庚午）＋ 社交試探意圖解析', () => {
+  const SOCIAL_QUESTION = '家具修復課，我在考慮要不要跟會跟我主動搭話的漂亮女同學要聯繫方式';
+  const castSui = (extra = {}) => castLiuYao({
+    year: 2026,
+    month: 12,
+    day: 19,
+    hour: 3,
+    castMethod: 'manual',
+    manualValues: [7, 8, 8, 7, 7, 8], // 澤雷隨（下震100、上兌011，六爻皆靜）
+    scenario: 'general',
+    question: SOCIAL_QUESTION,
+    ...extra
+  });
+
+  it('意圖剖析不被背景詞「修復」劫持：主用神為妻財，完整保留「要聯繫方式」且切換為 social 標籤', () => {
+    const r = castSui();
+    expect(r.hexagram.name).toBe('澤雷隨');
+    expect(r.useGod.relative).toBe('妻財');
+    expect(r.scenarioConfig.secondaryRelative).toBeNull();
+
+    const prompt = buildLiuYaoPrompt({ result: r, scenario: r.scenario, question: SOCIAL_QUESTION });
+    expect(prompt).toContain('【分析模式】單引擎（僅六爻，未附第二命理系統）');
+    expect(prompt).toContain('【意圖剖析與決策標的】');
+    expect(prompt).toContain('領域：social');
+    expect(prompt).toContain('要聯繫方式');
+    expect(prompt).toContain('主動出擊／開口試探');
+    expect(prompt).not.toContain('趕工');
+    expect(prompt).not.toContain('改按常規節奏');
+  });
+
+  it('伏神自我迴圈排除、飛伏生剋補齊、日辰涵蓋應爻與日破、三合「不逢月破」無歧義', () => {
+    const r = castSui({ scenario: 'general', useGodRelative: '子孫' });
+    expect(r.useGod.isHidden).toBe(true);
+    expect(r.useGod.branch).toBe('午');
+
+    const prompt = buildLiuYaoPrompt({ result: r, scenario: 'general', question: '測試伏神子孫' });
+    expect(prompt).not.toContain('伏神庚午（子孫）暗中牽制用神');
+    expect(prompt).toContain('飛神丁亥（水）剋伏神庚午（火）');
+    expect(prompt).toContain('飛神落旬空');
+    expect(prompt).toContain('丁酉（日破）');
+    expect(prompt).toContain('丁未（應爻）');
+    expect(prompt).not.toContain('中神卯未逢月破');
+    expect(prompt).toContain('不逢月破（無月破）');
+    expect(prompt).toContain('藏於第4爻白虎飛神丁亥');
+    expect(prompt).not.toContain('用神落4爻午（火），白虎臨');
+    expect(prompt).toContain('實際命中保留條件');
+    expect(prompt).not.toContain('具「動／旺／日合／沖起」等保留條件');
+    expect(prompt).not.toContain('有氣或發動');
+    expect(prompt).toContain('參考時窗：');
+  });
+});
