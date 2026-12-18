@@ -10,7 +10,7 @@
  */
 
 import { normalizeDiZhi } from './ziwei.js';
-import { inferUseGodFromQuestion, detectDecisionQuestion, extractDecisionIntent } from './liuyao-scenarios.js';
+import { inferUseGodFromQuestion, detectDecisionQuestion, extractDecisionIntent, detectIntradayHour } from './liuyao-scenarios.js';
 
 // 建置期閉環稽核開關（僅私密部署開啟 ENABLE_LLM_AUDIT_LOOP=true；正式版由 esbuild tree-shake 完全移除）
 const ENABLE_LLM_AUDIT_LOOP = typeof __ENABLE_LLM_AUDIT_LOOP__ !== 'undefined' && __ENABLE_LLM_AUDIT_LOOP__ === true;
@@ -215,7 +215,11 @@ function buildLiuYaoPrompt(ctx) {
     ? Object.entries(roleCounts).map(([k, v]) => `${k}${v}爻`).join('、')
     : '（無）';
 
-  // v5.3 V53-2：應期時窗
+  // 當日流時換算（五鼠遁：針對「今天6點後」類提問）
+  const intradayHour = detectIntradayHour(question, result.dayStem, result.dayBranch, result.yaoList);
+  const intradayLine = intradayHour
+    ? `\n  ・當日流時窗口：${intradayHour.hour}:00 落「${intradayHour.ganZhi}」（${intradayHour.note}）`
+    : '';
   const yingQiText = result.advanced?.yingQi
     ? `  ・${result.advanced.yingQi.plainText}`
     : '  （卦象未直接給出應期線索）';
@@ -346,11 +350,11 @@ ${changeRelationText}
 ${interactionText}
 　※ 口徑說明：京房主流論變爻主作用本位動爻，上方【變爻】層另列跨爻趨勢參考，解讀時以【變爻作用】為優先。${ledgerText ? `\n【主要角色淨作用結算表】${ledgerText}` : ''}${decisionRiskMap}
 【應期時窗】
-${yingQiText}
+${yingQiText}${intradayLine}
 【六親意涵】
-  父母＝文件、證照、權限、長輩與上司
+  父母＝文件、證照、權限、長輩與上司${decisionInfo.domain === 'study' || decisionInfo.domain === 'deadline' ? '（本題指向課程／結業憑證）' : ''}
   兄弟＝同輩、夥伴、競爭者
-  子孫＝子女、作品、成果、快樂與解厄
+  子孫＝子女、作品、成果、快樂與解厄${decisionInfo.domain === 'study' || decisionInfo.domain === 'deadline' ? '（本題指向作品／修復進度）' : ''}
   妻財＝金錢、財物、實質收入${decisionInfo.domain === 'social' ? '（本題指向異性對象／互動關係）' : ''}
   官鬼＝壓力、責任、疾病、官方與制約
 【本站已產生的白話摘要（僅供你對齊語氣與結論方向，不可原文照抄）】

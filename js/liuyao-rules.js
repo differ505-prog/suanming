@@ -544,12 +544,21 @@ export function computeChangeRelations(ctx) {
     });
   }
 
-  // ===== 化破 =====
+  // ===== 化破（月沖）=====
   if (monthBranch && BRANCH_CLASH[changed.branch] === monthBranch) {
     relations.push({
       type: '化破',
       effect: 'negative',
       plainText: `變出的${changed.branch}爻逢月建沖而破，變化被環境阻力壓碎。`
+    });
+  }
+
+  // ===== 變爻逢日沖（變爻日破／受阻）=====
+  if (dayBranch && BRANCH_CLASH[changed.branch] === dayBranch) {
+    relations.push({
+      type: '變爻日沖',
+      effect: 'negative',
+      plainText: `變出的${changed.branch}爻遭日辰${dayBranch}相沖，當下進氣受阻、效果打折（不宜無條件看漲）。`
     });
   }
 
@@ -896,7 +905,7 @@ export function buildInteractions(ctx) {
         actionText = `欲輸送資源給${t.label}`;
       } else if (rel === '剋') {
         effect = 'negative';
-        actionText = `主動衝撞／施加壓力給${t.label}`;
+        actionText = `主動剋制／施加壓力給${t.label}`;
       } else if (isXie) {
         relLabel = '洩';
         effect = 'negative';
@@ -1135,6 +1144,10 @@ export function buildNetImpactLedger(ctx = {}) {
         drags.push(`${mv.position}爻${mv.branch}動洩`);
       }
       if (isClash) drags.push(`${mv.position}爻${mv.branch}動沖`);
+    }
+    // 靜爻世應相沖亦計入阻力欄，與白話摘要對齊
+    if (line.isShi && yingYao && !yingYao.moving && BRANCH_CLASH[line.branch] === yingYao.branch) {
+      drags.push(`應爻${yingYao.position}爻${yingYao.branch}靜沖`);
     }
 
     // 自身狀態折扣、飛伏壓制（若為伏神）、本位變爻作用與跨爻變爻參考

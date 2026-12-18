@@ -279,8 +279,10 @@ export function analyzeAllTripleHarmonies(branches = [], ctx = {}) {
     if (brokenParticipants.length) participantNotes.push(`參與支「${brokenParticipants.join('、')}」逢月破`);
     if (lines.length && present.length === 3) {
       if (movingCount === 0) participantNotes.push('三支皆靜，合勢待引動');
-      else if (movingCount < 3) participantNotes.push(`共 ${movingCount} 支發動（${movingCount === 2 ? '兩動帶一靜／空' : '靜多動少'}，非全動真合）`);
-      else participantNotes.push('三支全動，合局力道強勁');
+      else if (movingCount < 3) {
+        const staticTag = voidParticipants.length ? '兩動帶一空' : '兩動帶一靜';
+        participantNotes.push(`共 ${movingCount} 支發動（${movingCount === 2 ? staticTag : '靜多動少'}，非全動真合）`);
+      } else participantNotes.push('三支全動，合局力道強勁');
     }
 
     let kind;
@@ -408,20 +410,25 @@ export function analyzeAllPunishments(branches = [], ctx = {}) {
     }
   }
 
-  // 無禮之刑（子卯相刑：本卦兩支或本卦動變出另一支）
+  // 無禮之刑（子卯相刑：本卦兩支、本卦動變出另一支，或卦中有子且臨卯日）
   const hexAndChanged = [...hexList, ...changedList];
   const ziMao = ['子', '卯'].filter(b => hexAndChanged.includes(b));
-  if (ziMao.length === 2) {
-    const isFromChanged = !(['子', '卯'].every(b => hexList.includes(b)));
+  const dayBr = pillarList.length >= 3 ? pillarList[2] : null;
+  const ziMaoWithDay = ziMao.length === 1 && dayBr && ((ziMao[0] === '子' && dayBr === '卯') || (ziMao[0] === '卯' && dayBr === '子'));
+  if (ziMao.length === 2 || ziMaoWithDay) {
+    const label = ziMao.length === 2
+      ? (['子', '卯'].every(b => hexList.includes(b)) ? '無禮之刑' : '無禮之刑（動變子卯刑）')
+      : '無禮之刑（卦與日辰子卯刑）';
+    const hitPair = ziMao.length === 2 ? ziMao : ['子', '卯'];
     results.push({
-      type: isFromChanged ? '無禮之刑（動變子卯刑）' : '無禮之刑',
+      type: label,
       baseType: '無禮之刑',
       branches: ['子', '卯'],
-      present: ziMao,
+      present: hitPair,
       missingBranches: [],
       isHalf: false,
       complete: true,
-      plainText: `涉事兩支：${describeBranchHits(ziMao)}，犯${isFromChanged ? '動變子卯相刑（無禮之刑）' : '無禮之刑'}：互動易因越矩、失禮或界線不清而生摩擦，宜謹言慎行。`,
+      plainText: `涉事兩支：${describeBranchHits(hitPair)}，犯${label}：互動易因越矩、失禮或界線不清而生摩擦，宜謹言慎行。`,
       effect: 'negative'
     });
   }
@@ -732,7 +739,8 @@ export function estimateYingQi(ctx = {}) {
     dayBranch = null,
     changedHexagram = null,
     sixClashCombine = null,
-    shiPosition = null
+    shiPosition = null,
+    changeRelations = []
   } = ctx;
 
   const lines = Array.isArray(yaoList) ? yaoList : [];
@@ -802,7 +810,12 @@ export function estimateYingQi(ctx = {}) {
   const monthBreakNote = (line) => ((line?.states || []).includes('月破') ? '・月破' : '');
   const onMonthNote = (line) => (line && monthBranch && BRANCH_ELEMENT[monthBranch] === line.element && line.strength?.level === '相' ? '（臨月建當令，日洩記相）' : '');
 
-  const tabooStateTag = (taboo) => (taboo?.states?.includes('日破') ? '・日破力散' : (taboo?.states?.includes('月破') ? '・月破' : ''));
+  const useGodBackOvercome = Boolean(
+    hasExplicitUseGod &&
+    Array.isArray(changeRelations) &&
+    changeRelations.some(r => r.position === god.position && r.type === '回頭剋')
+  );
+  const tabooStateTag = (tb) => (tb?.states?.includes('日破') ? '・日破力散' : (tb?.states?.includes('月破') ? '・月破' : ''));
   if (!hasExplicitUseGod || !hasRoles) {
     // 獨立分支：未指定單一用神（例如閒神6爻），嚴禁套用用神／忌神平局模板
     target = shiYao?.branch || dayBranch;
@@ -817,6 +830,11 @@ export function estimateYingQi(ctx = {}) {
       const shiDesc = shiYao ? `世爻第${shiYao.position}爻${shiYao.branch}` : '世爻';
       plainText = `本卦未指定單一用神，改以${shiDesc}旺衰與動靜為主觀察，不套用用神／忌神平局判斷。`;
     }
+  } else if (godStrong && useGodBackOvercome) {
+    pattern = '藥旺化回頭剋';
+    target = god.branch;
+    plainText = `用神${god.branch}爻雖有氣，但本位動而化回頭剋（自損根基）${originNote}：整體不宜視為根基穩健，須防中途返工或自我消耗；應期宜看制住回頭剋變爻或用神逢生扶之時${isVolatile ? `（兼見${volatileReasons.join('、')}）` : ''}。`;
+    effect = 'negative';
   } else if (godStrong && !tabooThreat) {
     pattern = '藥旺病輕';
     target = god.branch;
@@ -880,16 +898,23 @@ export function estimateYingQi(ctx = {}) {
   if (hasExplicitUseGod && dayBranch && normBranch(god.branch) === normBranch(dayBranch)) {
     keyWinParts.push(`今日（${dayBranch}日）即${targetLabel}值日`);
   }
+  const conflictTag = (br, isCombine) => {
+    if (!hasExplicitUseGod || !br) return '';
+    if (OVERCOMES[BRANCH_ELEMENT[br]] === god.element) {
+      return isCombine ? `（合絆帶剋：${BRANCH_ELEMENT[br]}剋用神${god.element}）` : `（注意：${br}${BRANCH_ELEMENT[br]}同時剋用神${god.element}）`;
+    }
+    return '';
+  };
   for (const w of windows) {
     if (w.type === '值日') keyWinParts.push(`約${w.daysLater}日後${w.branch}日（${targetLabel}值日）`);
     else if (w.type === '合日' && w.branch !== tabooBranchNorm) {
       const d = daysUntilBranch(dayBranch, w.branch);
-      keyWinParts.push(`${d ? `約${d}日後` : ''}${w.branch}日（合${targetLabel}）`);
+      keyWinParts.push(`${d ? `約${d}日後` : ''}${w.branch}日（合${targetLabel}${conflictTag(w.branch, true)}）`);
     }
   }
   if (shiYao?.kong && dayBranch) {
     const sd = daysUntilBranch(dayBranch, shiYao.branch);
-    if (sd) keyWinParts.push(`約${sd}日後${shiYao.branch}日（世爻出空填實）`);
+    if (sd) keyWinParts.push(`約${sd}日後${shiYao.branch}日（世爻出空填實${conflictTag(shiYao.branch, false)}）`);
   }
   const winSentence = keyWinParts.length ? ` 轉機觀察時窗：${keyWinParts.join('／')}。` : '';
   const cautionSentence = cautionWindowText ? ` ${cautionWindowText}` : '';
@@ -1469,7 +1494,8 @@ export function buildAdvancedAnalysis(ctx = {}) {
     yaoList = [], hexagram = null, changedHexagram = null, lines = [], changedLines = [],
     movingLines = [],
     useGod = null, shiPosition = null, dayBranch = null, monthBranch = null,
-    dayStem = null, yearBranch = null, hourBranch = null, kongBranches = []
+    dayStem = null, yearBranch = null, hourBranch = null, kongBranches = [],
+    changeRelations = []
   } = ctx;
 
   const branches = (Array.isArray(yaoList) ? yaoList : []).map(l => l.branch).filter(Boolean);
@@ -1491,7 +1517,8 @@ export function buildAdvancedAnalysis(ctx = {}) {
     dayBranch,
     changedHexagram,
     sixClashCombine,
-    shiPosition
+    shiPosition,
+    changeRelations
   });
   const twelveStages = analyzeTwelveStages({ yaoList, useGod, dayBranch, monthBranch, shiPosition });
   const shenSha = computeShenSha({ dayStem, dayBranch, monthBranch, yearBranch });

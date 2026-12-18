@@ -359,7 +359,7 @@ export function extractDecisionIntent(question) {
 
   let decisionClause = '';
   let contextScene = '';
-  const decisionMatch = text.match(/(?:在考慮|猶豫|想問|請問)?((?:要不要|該不該|應不應該|值不值得|適不適合|能不能|是否[要該]|[^\s，。！？；（）()]{1,20}還是)[^，。！？；（）()]{1,36})/);
+  const decisionMatch = text.match(/(?:在考慮|猶豫|想問|請問)?((?:要不要|該不該|應不應該|值不值得|適不適合|能不能|是否[要該]|[^\s，。！？；（）()]{1,20}還是)[^，。！？；（）()]{1,36}|要[^，。！？；（）()]{1,10}嗎)/);
   if (decisionMatch) {
     decisionClause = decisionMatch[1].replace(/[呢嗎啊嘛呀啦？?\s]+$/g, '').trim();
     contextScene = text.replace(decisionMatch[0], ' ').replace(/\s*[，。、；]\s*/g, '、').replace(/（\s*）/g, '').replace(/^[，。、；\s]+|[，。、；呢嗎？?\s]+$/g, '').trim();
@@ -367,7 +367,7 @@ export function extractDecisionIntent(question) {
     decisionClause = text;
   }
 
-  const dcLower = decisionClause.toLowerCase();
+  const dcLower = (decisionClause.length <= 4 ? text : decisionClause).toLowerCase();
   const isSocial = /(聯繫方式|聯絡方式|微信|line|ig|電話|號碼|搭話|搭訕|告白|女同學|男同學|女生|男生|約會|約出來|認識|曖昧|復合|對象|女友|男友)/.test(dcLower);
   const isDeadline = /(加班|趕工|板子|修完|期限|交件|如期|通宵|熬夜)/.test(dcLower);
   const isFinance = /(買|賣|投資|花錢|報價|漲跌|借錢|簽約|預算|股票|基金)/.test(dcLower);
@@ -559,7 +559,8 @@ export function detectDecisionQuestion(question) {
     { re: /值不值得([^，。！？（）()]{1,36})/, label: '值不值得' },
     { re: /適不適合([^，。！？（）()]{1,36})/, label: '適不適合' },
     { re: /是否[要該]([^，。！？（）()]{1,36})/, label: '是否要／該' },
-    { re: /能不能([^，。！？（）()]{1,36})/, label: '能不能' }
+    { re: /能不能([^，。！？（）()]{1,36})/, label: '能不能' },
+    { re: /要([^，。！？（）()]{1,10})嗎/, label: '要…嗎' }
   ];
 
   for (const p of yesNoPatterns) {
@@ -584,6 +585,32 @@ export function detectDecisionQuestion(question) {
     isDecision: false, type: null, trigger: null, optionA: null, optionB: null,
     domain: intent.decisionDomain, optionALabel: intent.optionALabel, optionBLabel: intent.optionBLabel
   };
+}
+
+/**
+ * 偵測當日指定鐘點並以五鼠遁推算流時干支（供「今天6點後」類題型對齊時間尺度）
+ */
+export function detectIntradayHour(question, dayStem, dayBranch, yaoList = []) {
+  if (typeof question !== 'string' || !dayStem) return null;
+  const m = question.match(/(?:今天|今日|今晚|晚上|下午|傍晚|明天)?\s*(\d{1,2})\s*點(?:後|以後|多|鐘)?/);
+  if (!m) return null;
+  let hour = Number(m[1]);
+  if (!Number.isFinite(hour) || hour < 0 || hour > 24) return null;
+  if (hour >= 1 && hour <= 11 && /(今晚|晚上|下午|傍晚|點後|下課|下班|加班|拼)/.test(question)) hour += 12;
+  const BRANCHES = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
+  const STEMS = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'];
+  const ZI_START = { 甲: 0, 己: 0, 乙: 2, 庚: 2, 丙: 4, 辛: 4, 丁: 6, 壬: 6, 戊: 8, 癸: 8 };
+  const start = ZI_START[dayStem];
+  if (start === undefined) return null;
+  const bIdx = Math.floor(((hour + 1) % 24) / 2);
+  const hBranch = BRANCHES[bIdx];
+  const hStem = STEMS[(start + bIdx) % 10];
+  const CLASH = { 子: '午', 午: '子', 丑: '未', 未: '丑', 寅: '申', 申: '寅', 卯: '酉', 酉: '卯', 辰: '戌', 戌: '辰', 巳: '亥', 亥: '巳' };
+  const notes = [];
+  if (dayBranch && CLASH[hBranch] === dayBranch) notes.push(`沖日辰${dayBranch}`);
+  const hitChanged = (yaoList || []).filter(l => l.changedLine?.branch === hBranch);
+  if (hitChanged.length) notes.push(`值變爻${hitChanged.map(l => `${l.position}爻變${hBranch}`).join('、')}`);
+  return { hour, ganZhi: `${hStem}${hBranch}時`, branch: hBranch, note: notes.join('、') || '無明顯日變沖合' };
 }
 
 /**

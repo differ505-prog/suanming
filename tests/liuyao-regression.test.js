@@ -203,7 +203,7 @@ describe('Phase 1-5 & 1-6 & 1-7｜提問映射、摘要清理、雙引擎尺度�
     expect(prompt).toContain('・【暗動】（無暗動爻）');
     expect(prompt).toContain('辰戌相沖');
     expect(prompt).toContain('動而洩耗用神之氣');
-    expect(prompt).toContain('主動衝撞／施加壓力給原神');
+    expect(prompt).toContain('主動剋制／施加壓力給原神');
     expect(prompt).toContain('需耗力應對日辰');
     expect(prompt).toContain('【主要角色淨作用結算表】');
 
@@ -445,5 +445,48 @@ describe('回歸案例 #4｜地山謙（靜卦・伏神丁卯・伏生飛・亥�
     expect(prompt).toContain('【意圖剖析與決策標的】');
     expect(prompt).not.toContain('【副用神（子孫）】');
     expect(prompt).not.toContain('贏了道理輸了關係');
+  });
+});
+
+describe('回歸案例 #5｜震為雷 → 澤地萃（無伏吟誤植・回頭剋應期衝突・變爻日沖・要拼嗎＋流時己酉時）', () => {
+  const Q5 = '今天6點後家具修復課要拼嗎，剩三張板子怕沒如期畢業';
+  const castCui = () => castLiuYao({
+    year: 2026,
+    month: 12,
+    day: 19,
+    hour: 3,
+    castMethod: 'manual',
+    manualValues: [9, 8, 8, 7, 6, 8], // 震為雷 1爻(9→乙未) 5爻(6→丁酉) → 澤地萃
+    scenario: 'general',
+    question: Q5
+  });
+
+  it('不誤印伏吟、應期偵測回頭剋並標忌神衝突、補變爻日沖與流時己酉時、抓出要拼嗎', () => {
+    const r = castCui();
+    expect(r.hexagram.name).toBe('震為雷');
+    expect(r.changedHexagram.name).toBe('澤地萃');
+
+    const prompt = buildLiuYaoPrompt({ result: r, scenario: r.scenario, question: Q5 });
+    // P0-1：無伏吟不得誤印「變爻見伏吟」
+    expect(prompt).not.toContain('變爻見伏吟');
+    expect(prompt).toContain('變爻見回頭剋');
+
+    // P0-2：應期不得稱藥旺病輕／根基較穩，且標出戌/丑剋水衝突
+    expect(r.advanced.yingQi.pattern).toBe('藥旺化回頭剋');
+    expect(prompt).toContain('合絆帶剋');
+    expect(prompt).toContain('戌土同時剋用神水');
+
+    // P1：變爻丁酉日沖、結算表含應爻3爻辰靜沖、要拼嗎、流時己酉時
+    expect(prompt).toContain('變爻日沖');
+    expect(prompt).toContain('應爻3爻辰靜沖');
+    expect(prompt).toContain('【方案風險映射');
+    expect(prompt).toContain('己酉時');
+    expect(prompt).toContain('沖日辰卯');
+    expect(prompt).toContain('值變爻5爻變酉');
+
+    // P2：子卯相刑、清除兩動帶一靜／空斜線、無「主動衝撞」混稱剋、study 六親補充
+    expect(prompt).toContain('無禮之刑');
+    expect(prompt).not.toContain('兩動帶一靜／空');
+    expect(prompt).toContain('本題指向課程／結業憑證');
   });
 });

@@ -336,7 +336,8 @@ function castLiuYao(options = {}) {
     dayStem,
     yearBranch: pillars.yearBranch,
     hourBranch: pillars.hourBranch,
-    kongBranches: kong
+    kongBranches: kong,
+    changeRelations
   });
 
   // ===== 15. 主要角色淨作用結算表（整合應爻、三合局與變爻跨爻參考）=====
@@ -443,12 +444,13 @@ function buildSummary(ctx) {
     keyInteractions = [], changeRelations = [], netImpactLedger = []
   } = ctx;
 
-  // 統計實際逆風訊號，避免只看單一用神臨月建而過度樂觀錨定
+    // 統計實際逆風訊號（嚴格依實際命中類型列出，禁止寫死「伏吟／耗損」聯集字串）
   const headwinds = [];
   if (yaoList.some(l => l.role === '忌神' && l.moving)) headwinds.push('忌神發動剋用神');
   if (shiYao?.kong) headwinds.push('世爻落旬空');
   if (yaoList.some(l => l.moving && (l.states || []).includes('月破'))) headwinds.push('動爻逢月破');
-  if (changeRelations.some(r => ['伏吟', '回頭剋', '化洩', '相害'].includes(r.type))) headwinds.push('變爻見伏吟／耗損');
+  const hitCrTypes = [...new Set(changeRelations.filter(r => ['伏吟', '回頭剋', '化洩', '相害'].includes(r.type)).map(r => r.type))];
+  if (hitCrTypes.length) headwinds.push(`變爻見${hitCrTypes.join('、')}`);
   const hasHeadwinds = headwinds.length > 0;
 
   const paras = [];
