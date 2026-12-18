@@ -819,7 +819,8 @@ export function buildInteractions(ctx) {
     const extraDayLines = yaoList.filter(l =>
       l.moving ||
       l.isYing ||
-      (l.states || []).includes('日破')
+      (l.states || []).includes('日破') ||
+      (l.states || []).includes('日合')
     );
     for (const lv of extraDayLines) {
       if (targets.some(t => t.line && !t.line.isHidden && t.line.position === lv.position)) continue;
@@ -828,7 +829,8 @@ export function buildInteractions(ctx) {
         lv.isYing ? '應爻' : '',
         lv.isShi ? '世爻' : '',
         lv.moving ? '動爻' : '',
-        (lv.states || []).includes('日破') ? '日破' : ''
+        (lv.states || []).includes('日破') ? '日破' : '',
+        (lv.states || []).includes('日合') ? '日合' : ''
       ].filter(Boolean).join('・');
       const mbNote = (lv.states || []).includes('月破') ? '；本爻同時逢月破，屬月破得日辰介入' : '';
       push(
@@ -910,6 +912,30 @@ export function buildInteractions(ctx) {
     if (!matchedTarget) {
       push('動爻', `動爻 ${mv.stem}${mv.branch}`, '全局', '發動', 'neutral',
         `第${mv.position}爻${mv.stem}${mv.branch}發動${mod}。`);
+    }
+  }
+
+  // ===== 3b. 動爻對動爻作用（雙動合剋／相沖）=====
+  for (let i = 0; i < moving.length; i += 1) {
+    for (let j = i + 1; j < moving.length; j += 1) {
+      const a = moving[i];
+      const b = moving[j];
+      const isComb = BRANCH_COMBINE[a.branch] === b.branch;
+      const isClash = BRANCH_CLASH[a.branch] === b.branch;
+      const aOverB = OVERCOMES[a.element] === b.element;
+      const bOverA = OVERCOMES[b.element] === a.element;
+      if (!isComb && !isClash) continue;
+      if (isComb) {
+        const keNote = aOverB
+          ? `（合中帶剋：${a.element}剋${b.element}）`
+          : (bOverA ? `（合中帶剋：${b.element}剋${a.element}）` : '');
+        push('動爻', `動爻 ${a.stem}${a.branch}`, `動爻 ${b.stem}${b.branch}`, keNote ? '合中帶剋' : '六合',
+          keNote ? 'negative' : 'neutral',
+          `雙動爻互動：第${a.position}爻${a.stem}${a.branch}與第${b.position}爻${b.stem}${b.branch}${a.branch}${b.branch}相合${keNote}，兩股動能相互牽絆。`);
+      } else if (isClash) {
+        push('動爻', `動爻 ${a.stem}${a.branch}`, `動爻 ${b.stem}${b.branch}`, '六沖', 'negative',
+          `雙動爻互動：第${a.position}爻${a.stem}${a.branch}與第${b.position}爻${b.stem}${b.branch}${a.branch}${b.branch}相沖，兩股力量正面拉扯。`);
+      }
     }
   }
 
@@ -1010,6 +1036,7 @@ export function buildNetImpactLedger(ctx = {}) {
     yaoList = [],
     useGod = null,
     shiYao = null,
+    yingYao = null,
     secondaryRelative = null,
     monthBranch = null,
     dayBranch = null,
@@ -1034,6 +1061,7 @@ export function buildNetImpactLedger(ctx = {}) {
   }
   const originLine = yaoList.find(l => l.role === '原神');
   pushActor(originLine, '原神');
+  pushActor(yingYao, '應爻');
 
   const moving = yaoList.filter(l => l.moving);
 
@@ -1115,16 +1143,22 @@ export function buildNetImpactLedger(ctx = {}) {
       .filter(th => (th.present || []).includes(line.branch))
       .map(th => `${th.displayKind || th.kind}（${th.name}）`);
 
-    // 淨偏向評定
+    // 淨偏向評定（嚴格區分「動沖」與「動剋」，禁止無沖時誤標「受沖」）
     let verdict;
     const isBroken = discounts.includes('月破');
     const isVoid = discounts.some(d => d.startsWith('旬空'));
-    const hasHardDrag = drags.some(d => d.includes('動剋') || d.includes('動沖') || d.includes('合中帶剋'));
+    const hasClashDrag = drags.some(d => d.includes('動沖') || d.includes('日沖'));
+    const hasKeDrag = drags.some(d => d.includes('動剋') || d.includes('合中帶剋') || d.includes('日剋'));
+    const hasHardDrag = hasClashDrag || hasKeDrag;
     const net = helps.length - drags.length - discounts.length;
 
     if (isBroken) verdict = helps.length ? '破而微救（輸出打折）' : '月破受損';
-    else if (isVoid) verdict = hasHardDrag ? '空而受沖剋（落實遲緩）' : '懸空待實';
-    else if (net >= 1 && !hasHardDrag) verdict = '偏強';
+    else if (isVoid) {
+      if (hasClashDrag && hasKeDrag) verdict = '空而受沖剋（落實遲緩）';
+      else if (hasClashDrag) verdict = '空而逢沖（落實遲緩）';
+      else if (hasKeDrag) verdict = '空而受剋（落實遲緩）';
+      else verdict = '懸空待實';
+    } else if (net >= 1 && !hasHardDrag) verdict = '偏強';
     else if (net >= 0 && hasHardDrag) verdict = '底子在但受牽制';
     else if (net <= -1) verdict = '偏弱受制';
     else verdict = '持平偏緊';
@@ -1155,21 +1189,31 @@ export function buildNetImpactLedger(ctx = {}) {
 export function pickKeyInteractions(interactions, limit = 3) {
   if (!Array.isArray(interactions) || interactions.length === 0) return [];
 
-  const weight = (i) => {
+  const score = (i) => {
     let w = 0;
-    if (i.effect === 'positive') w += 3;
-    else if (i.effect === 'negative') w += 2;
+    if (i.effect === 'negative') w += 3;
+    else if (i.effect === 'positive') w += 2.5;
     else w += 1;
     if (i.layer === '日辰' && i.toLabel?.startsWith('世爻')) w += 2;
-    if (i.toLabel?.startsWith('用神')) w += 2;
-    w += i.step * 0.1;
+    if (i.toLabel?.includes('用神')) w += 2.5;
+    if (i.toLabel?.startsWith('世爻')) w += 1.5;
+    if (i.layer === '動爻' || i.layer === '伏神') w += 0.5;
     return w;
   };
 
-  return [...interactions]
-    .sort((a, b) => weight(b) - weight(a))
-    .slice(0, limit)
-    .sort((a, b) => a.step - b.step);
+  // 正反平衡選取：優先各取最具代表性的負面阻力與正面助力，再補第 3 條
+  const sorted = [...interactions].sort((a, b) => score(b) - score(a));
+  const picked = [];
+  const topNeg = sorted.find(i => i.effect === 'negative');
+  const topPos = sorted.find(i => i.effect === 'positive');
+  if (topNeg && picked.length < limit) picked.push(topNeg);
+  if (topPos && picked.length < limit) picked.push(topPos);
+  for (const item of sorted) {
+    if (picked.length >= limit) break;
+    if (!picked.includes(item)) picked.push(item);
+  }
+
+  return picked.sort((a, b) => a.step - b.step);
 }
 
 /**

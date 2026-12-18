@@ -290,11 +290,13 @@ function castLiuYao(options = {}) {
   let useGod = foundUseGod || null;
   let useGodCandidates = candidates;
 
-  // 本卦無用神 → 自動取伏神作為用神
+  // 本卦無用神 → 自動取伏神作為用神（同步計算旺衰與月破／日沖／日合等狀態，保持單一事實源）
   if (!useGod && scenarioCfg.relative !== '世爻') {
     const hidden = fallbackToHiddenUseGod(yaoList, scenarioCfg.relative);
     if (hidden) {
-      useGod = { ...hidden, strength: judgeStrength(monthBranch, dayBranch, hidden) };
+      const hStrength = judgeStrength(monthBranch, dayBranch, hidden);
+      const { states: hStates, flags: hFlags } = getLineStates({ ...hidden, strength: hStrength }, { kongBranches: kong, monthBranch, dayBranch });
+      useGod = { ...hidden, strength: hStrength, states: hStates, flags: hFlags, kong: hFlags.kong };
     }
   }
 
@@ -337,11 +339,12 @@ function castLiuYao(options = {}) {
     kongBranches: kong
   });
 
-  // ===== 15. 主要角色淨作用結算表（整合三合局與變爻跨爻參考）=====
+  // ===== 15. 主要角色淨作用結算表（整合應爻、三合局與變爻跨爻參考）=====
   const netImpactLedger = buildNetImpactLedger({
     yaoList,
     useGod,
     shiYao,
+    yingYao,
     secondaryRelative: scenarioCfg.secondaryRelative || null,
     monthBranch,
     dayBranch,

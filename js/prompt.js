@@ -245,10 +245,20 @@ function buildLiuYaoPrompt(ctx) {
   const intent = question ? extractDecisionIntent(question) : null;
   const decisionInfo = detectDecisionQuestion(question);
   const brokenOrHarm = (result.yaoList || []).filter(l => l.moving && ((l.states || []).includes('月破') || (result.changeRelations || []).some(r => r.position === l.position && ['相害', '化洩', '伏吟', '回頭剋'].includes(r.type))));
+  // 嚴格依據世爻真實狀態與結算表阻力組標籤，禁止寫死「空日合受沖」
+  const shiLedger = (result.netImpactLedger || []).find(a => a.label === '世爻');
+  const shiTagParts = [];
+  if (result.shiYao?.kong) shiTagParts.push('空');
+  if (result.shiYao?.states?.includes('日合')) shiTagParts.push('日合');
+  if (shiLedger?.drags?.some(d => d.includes('洩'))) shiTagParts.push('日洩');
+  if (shiLedger?.drags?.some(d => d.includes('動沖') || d.includes('日沖'))) shiTagParts.push('受沖');
+  if (shiLedger?.drags?.some(d => d.includes('動剋'))) shiTagParts.push('受動剋');
+  const shiTagText = shiTagParts.length ? `（${shiTagParts.join('・')}）` : '';
+
   const optAAnchors = [
     ...brokenOrHarm.map(l => `${l.position}爻${l.branch}${l.relative}${l.states?.includes('月破') ? '（月破）' : ''}`),
-    result.useGod?.isHidden ? `伏神${result.useGod.branch}${result.useGod.relative}（藏於${result.useGod.hiddenHost}爻下）` : '',
-    result.shiYao ? `世爻${result.shiYao.position}爻${result.shiYao.branch}${result.shiYao.kong ? '（空日合受沖）' : ''}` : ''
+    result.useGod?.isHidden ? `伏神${result.useGod.branch}${result.useGod.relative}${result.useGod.states?.length ? `（${result.useGod.states.join('、')}・藏於${result.useGod.hiddenHost}爻下）` : `（藏於${result.useGod.hiddenHost}爻下）`}` : '',
+    result.shiYao ? `世爻${result.shiYao.position}爻${result.shiYao.branch}${shiTagText}` : ''
   ].filter(Boolean).join('、') || '動爻與世爻承壓狀態';
   const optBAnchors = [
     result.advanced?.sixClashCombine?.hasPattern ? `${result.advanced.sixClashCombine.pattern}` : '',
@@ -341,7 +351,7 @@ ${yingQiText}
   父母＝文件、證照、權限、長輩與上司
   兄弟＝同輩、夥伴、競爭者
   子孫＝子女、作品、成果、快樂與解厄
-  妻財＝金錢、財物、實質收入
+  妻財＝金錢、財物、實質收入${decisionInfo.domain === 'social' ? '（本題指向異性對象／互動關係）' : ''}
   官鬼＝壓力、責任、疾病、官方與制約
 【本站已產生的白話摘要（僅供你對齊語氣與結論方向，不可原文照抄）】
 ${simpleSummary || '  （無）'}

@@ -350,6 +350,55 @@ describe('回歸案例 #2｜澤雷隨（靜卦・伏神庚午）＋ 社交試探
     expect(prompt).toContain('實際命中保留條件');
     expect(prompt).not.toContain('具「動／旺／日合／沖起」等保留條件');
     expect(prompt).not.toContain('有氣或發動');
-    expect(prompt).toContain('參考時窗：');
+    expect(prompt).toContain('轉機觀察時窗：');
+  });
+});
+
+describe('回歸案例 #3｜水火既濟 → 風天小畜（轉機時窗互斥・世爻無沖・雙動合剋・子卯動變刑）', () => {
+  const Q3 = '家具修復課，我在考慮要不要跟主動搭話的女同學要聯繫方式呢';
+  const castJiJi = () => castLiuYao({
+    year: 2026,
+    month: 12,
+    day: 19,
+    hour: 3,
+    castMethod: 'manual',
+    manualValues: [7, 6, 7, 8, 7, 6],
+    scenario: 'general',
+    question: Q3
+  });
+
+  it('不將忌神子日當成轉機時窗、世爻不誤標日合受沖、用神同步顯示月破', () => {
+    const r = castJiJi();
+    expect(r.hexagram.name).toBe('水火既濟');
+    expect(r.changedHexagram.name).toBe('風天小畜');
+    expect(r.useGod.isHidden).toBe(true);
+    expect(r.useGod.branch).toBe('午');
+    expect(r.useGod.states).toContain('月破');
+
+    const prompt = buildLiuYaoPrompt({ result: r, scenario: r.scenario, question: Q3 });
+    // P0-1：轉機觀察時窗指向午日（約3日後），子日明確標為忌神警戒日
+    const yq = prompt.split('【應期時窗】')[1].split('【六親意涵】')[0];
+    expect(yq).toContain('約3日後午日');
+    expect(yq).toContain('忌神警戒日：約9日後子日');
+    expect(yq).not.toContain('參考時窗：約9日後子日');
+    expect(yq).toContain('臨月建當令，日洩記相');
+
+    // P0-2：世爻 3爻亥 無巳沖、非日合
+    expect(prompt).not.toContain('空日合受沖');
+    expect(prompt).not.toContain('空而受沖剋');
+    expect(prompt).toContain('空而受剋');
+
+    // P1：用神同步月破、卯戌日合、雙動子丑合剋、動變子卯刑
+    const useGodLine = prompt.split('【用神】')[1].split('\n')[0];
+    expect(useGodLine).toContain('月破');
+    expect(prompt).toContain('戊戌（日合）');
+    expect(prompt).toContain('丑子相合（合中帶剋');
+    expect(prompt).toContain('無禮之刑');
+
+    // P2：結算表含應爻、去尾綴「呢」、social 補充妻財感情意涵
+    const ledger = prompt.split('【主要角色淨作用結算表】')[1].split('【方案風險映射')[0];
+    expect(ledger).toContain('應爻（6爻戊子');
+    expect(prompt).not.toContain('要聯繫方式呢」');
+    expect(prompt).toContain('本題指向異性對象／互動關係');
   });
 });

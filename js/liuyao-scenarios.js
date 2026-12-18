@@ -361,8 +361,8 @@ export function extractDecisionIntent(question) {
   let contextScene = '';
   const decisionMatch = text.match(/(?:在考慮|猶豫|想問|請問)?((?:要不要|該不該|應不應該|值不值得|適不適合|能不能|是否[要該]|[^\s，。！？；（）()]{1,20}還是)[^，。！？；（）()]{1,36})/);
   if (decisionMatch) {
-    decisionClause = decisionMatch[1].trim();
-    contextScene = text.replace(decisionMatch[0], ' ').replace(/\s*[，。、；]\s*/g, '、').replace(/（\s*）/g, '').replace(/^[，。、；\s]+|[，。、；\s]+$/g, '').trim();
+    decisionClause = decisionMatch[1].replace(/[呢嗎啊嘛呀啦？?\s]+$/g, '').trim();
+    contextScene = text.replace(decisionMatch[0], ' ').replace(/\s*[，。、；]\s*/g, '、').replace(/（\s*）/g, '').replace(/^[，。、；\s]+|[，。、；呢嗎？?\s]+$/g, '').trim();
   } else {
     decisionClause = text;
   }
@@ -560,7 +560,7 @@ export function detectDecisionQuestion(question) {
   for (const p of yesNoPatterns) {
     const m = text.match(p.re);
     if (m) {
-      const action = (m[1] || '').trim();
+      const action = (m[1] || '').replace(/[呢嗎啊嘛呀啦？?\s]+$/g, '').trim();
       const shortAction = action.length > 26 ? `${action.slice(0, 26)}…` : action;
       return {
         isDecision: true,

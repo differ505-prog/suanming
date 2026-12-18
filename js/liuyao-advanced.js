@@ -359,22 +359,25 @@ export const BRANCH_PUNISHMENTS = {
  * @param {string[]} branches
  * @returns {object|null}
  */
-export function analyzePunishment(branches = [], ctx = {}) {
-  const { pillarBranches = [], yaoList = [] } = ctx;
+export function analyzeAllPunishments(branches = [], ctx = {}) {
+  const { pillarBranches = [], changedBranches = [], yaoList = [] } = ctx;
   const hexList = (Array.isArray(branches) ? branches : []).map(normBranch).filter(Boolean);
+  const changedList = (Array.isArray(changedBranches) ? changedBranches : []).map(normBranch).filter(Boolean);
   const pillarList = (Array.isArray(pillarBranches) ? pillarBranches : []).map(normBranch).filter(Boolean);
-  const combined = [...hexList, ...pillarList];
-  if (hexList.length < 2 && combined.length < 2) return null;
+  const combined = [...hexList, ...changedList, ...pillarList];
+  if (hexList.length < 2 && combined.length < 2) return [];
 
+  const results = [];
   const lines = Array.isArray(yaoList) ? yaoList : [];
   const describeBranchHits = (hitBranches) => hitBranches.map(b => {
     const lineHits = lines.filter(l => normBranch(l.branch) === b).map(l => `${l.position}爻${l.stem || ''}${b}`);
+    const inChanged = changedList.includes(b);
     const inPillar = pillarList.includes(b);
-    const locs = [...lineHits, inPillar ? '四柱' : ''].filter(Boolean);
+    const locs = [...lineHits, inChanged ? '變爻' : '', inPillar ? '四柱' : ''].filter(Boolean);
     return locs.length ? `${b}（${locs.join('、')}）` : b;
   }).join('、');
 
-  // 三刑類（含三支）：檢查卦中與四柱是否集齊三支；缺支時明確標註為半刑
+  // 三刑類（含三支）：檢查卦中與四柱／變爻是否集齊三支；缺支時明確標註為半刑
   for (const [name, trio] of Object.entries(BRANCH_PUNISHMENTS)) {
     if (name === '自刑') continue;
     if (trio.length === 3) {
@@ -386,8 +389,8 @@ export function analyzePunishment(branches = [], ctx = {}) {
         const label = complete ? name : `${name}（半刑・缺${missing.join('、')}）`;
         const plainText = complete
           ? `涉事三支俱全：${describeBranchHits(allHit)}，成完整${name}（${trio.join('、')}）：彼此消耗、合作易生摩擦，宜留退路、把規則講明。`
-          : `涉事兩支：${describeBranchHits(allHit)}；${pillarList.length ? '四柱與本卦' : '本卦'}皆缺「${missing.join('、')}」，屬不完整「半刑」，力道弱於完整${name}（${trio.join('、')}），宜防磨擦但勿按全刑重論。`;
-        return {
+          : `涉事兩支：${describeBranchHits(allHit)}；${pillarList.length ? '四柱與本變卦' : '本卦'}皆缺「${missing.join('、')}」，屬不完整「半刑」，力道弱於完整${name}（${trio.join('、')}），宜防磨擦但勿按全刑重論。`;
+        results.push({
           type: label,
           baseType: name,
           branches: trio,
@@ -397,32 +400,34 @@ export function analyzePunishment(branches = [], ctx = {}) {
           complete,
           plainText,
           effect: complete ? 'negative' : 'neutral'
-        };
+        });
       }
     }
   }
 
-  // 無禮之刑（子卯相刑，僅兩支）
-  const ziMao = ['子', '卯'].filter(b => hexList.includes(b));
+  // 無禮之刑（子卯相刑：本卦兩支或本卦動變出另一支）
+  const hexAndChanged = [...hexList, ...changedList];
+  const ziMao = ['子', '卯'].filter(b => hexAndChanged.includes(b));
   if (ziMao.length === 2) {
-    return {
-      type: '無禮之刑',
+    const isFromChanged = !(['子', '卯'].every(b => hexList.includes(b)));
+    results.push({
+      type: isFromChanged ? '無禮之刑（動變子卯刑）' : '無禮之刑',
       baseType: '無禮之刑',
       branches: ['子', '卯'],
       present: ziMao,
       missingBranches: [],
       isHalf: false,
       complete: true,
-      plainText: `涉事兩支：${describeBranchHits(ziMao)}，犯無禮之刑：上下失序、易因越矩或溝通失禮生變，宜謹言慎行。`,
+      plainText: `涉事兩支：${describeBranchHits(ziMao)}，犯${isFromChanged ? '動變子卯相刑（無禮之刑）' : '無禮之刑'}：互動易因越矩、失禮或界線不清而生摩擦，宜謹言慎行。`,
       effect: 'negative'
-    };
+    });
   }
 
   // 自刑（同一地支於卦中出現兩次或以上）
   for (const b of BRANCH_PUNISHMENTS['自刑']) {
     const count = hexList.filter(x => x === b).length;
     if (count >= 2) {
-      return {
+      results.push({
         type: '自刑',
         baseType: '自刑',
         branches: [b, b],
@@ -432,11 +437,16 @@ export function analyzePunishment(branches = [], ctx = {}) {
         complete: true,
         plainText: `卦中${b}${b}重複自刑：耗於內耗、反覆拖延，宜決斷切割、換個作法。`,
         effect: 'negative'
-      };
+      });
     }
   }
 
-  return null;
+  return results;
+}
+
+export function analyzePunishment(branches = [], ctx = {}) {
+  const all = analyzeAllPunishments(branches, ctx);
+  return all.length ? all[0] : null;
 }
 
 // ==========================================================================
@@ -774,6 +784,20 @@ export function estimateYingQi(ctx = {}) {
   let plainText;
   let effect;
   let targetLabel = hasExplicitUseGod ? '用神' : '世爻';
+  let cautionWindowText = '';
+
+  const daysUntilBranch = (fromB, toB) => {
+    const fi = branchIndex(fromB);
+    const ti = branchIndex(toB);
+    if (fi < 0 || ti < 0) return null;
+    for (let step = 1; step <= 12; step += 1) {
+      if ((fi + step) % 12 === ti) return step;
+    }
+    return null;
+  };
+
+  const monthBreakNote = (line) => ((line?.states || []).includes('月破') ? '・月破' : '');
+  const onMonthNote = (line) => (line && monthBranch && BRANCH_ELEMENT[monthBranch] === line.element && line.strength?.level === '相' ? '（臨月建當令，日洩記相）' : '');
 
   if (!hasExplicitUseGod || !hasRoles) {
     // 獨立分支：未指定單一用神（例如閒神6爻），嚴禁套用用神／忌神平局模板
@@ -798,20 +822,27 @@ export function estimateYingQi(ctx = {}) {
     pattern = tabooMoving ? '藥旺忌動' : '藥旺忌重';
     target = god.branch;
     const threatDesc = tabooMoving
-      ? `忌神${taboo.position}爻${taboo.branch}（旺衰：${taboo.strength?.level || '平'}）發動剋用神（有阻礙）`
-      : `忌神${taboo.position}爻${taboo.branch}（旺衰：${taboo.strength?.level || '平'}）形成阻力`;
+      ? `忌神${taboo.position}爻${taboo.branch}（旺衰：${taboo.strength?.level || '平'}${onMonthNote(taboo)}）發動剋用神（有阻礙）`
+      : `忌神${taboo.position}爻${taboo.branch}（旺衰：${taboo.strength?.level || '平'}${onMonthNote(taboo)}）形成阻力`;
     plainText = `用神${god.branch}爻雖有氣（藥旺），但${threatDesc}${originNote}：過程並非一路順遂，須防忌神掣肘；應期宜看忌神受制／用神逢生扶或值日之時${isVolatile ? `（兼見${volatileReasons.join('、')}）` : ''}。`;
     effect = 'neutral';
   } else if (!godStrong && tabooThreat) {
     pattern = '藥弱忌旺';
-    target = taboo.branch;
-    targetLabel = '忌神';
+    // 重要修正：轉機觀察支必須綁定「用神填實／沖散忌神」，絕不可把忌神本支放進轉機時窗！
+    target = god.branch;
+    targetLabel = '用神';
     const tabooState = [
       taboo.moving ? '發動' : '靜爻',
-      `旺衰：${taboo.strength?.level || '平'}`
+      `旺衰：${taboo.strength?.level || '平'}${onMonthNote(taboo)}`
     ].join('・');
-    const godDesc = god?.isHidden ? `伏神${god.branch}（旺衰：${god.strength?.level || '平'}，尚未出伏）` : `${god.branch}（旺衰：${god.strength?.level || '平'}）`;
-    plainText = `用神${godDesc}（藥弱）、忌神${taboo.position}爻${taboo.branch}（${tabooState}，病重）${originNote}：阻力為主，宜待忌神受制或用神逢生扶之時方見轉機。`;
+    const godDesc = god?.isHidden
+      ? `伏神${god.branch}（旺衰：${god.strength?.level || '平'}${monthBreakNote(god)}，尚未出伏）`
+      : `${god.branch}（旺衰：${god.strength?.level || '平'}${monthBreakNote(god)}）`;
+    const tabooDays = daysUntilBranch(dayBranch, taboo.branch);
+    if (tabooDays) {
+      cautionWindowText = `忌神警戒日：約${tabooDays}日後${taboo.branch}日（忌神臨值壓力偏重，非轉機）。`;
+    }
+    plainText = `用神${godDesc}（藥弱）、忌神${taboo.position}爻${taboo.branch}（${tabooState}，病重）${originNote}：阻力為主，宜待忌神受制或用神逢生扶／填實之時方見轉機。`;
     effect = 'negative';
   } else if (godStrong && originStrong) {
     pattern = '藥旺有源';
@@ -840,8 +871,18 @@ export function estimateYingQi(ctx = {}) {
   const changedBranch = changedHexagram?.name ? null : null;
 
   const windows = buildYingQiWindows(target, monthBranch, dayBranch, targetLabel);
-  // 若有核心值日／沖日時窗，直接寫進 plainText 避免 LLM 缺具體地支應期
-  const keyWinText = windows.slice(0, 3).map(w => w.type === '值日' ? `約${w.daysLater}日後${w.branch}日` : (w.type === '沖日' ? `${w.branch}日沖` : (w.type === '合日' ? `${w.branch}日合` : ''))).filter(Boolean).join('／');
+  // 若有核心值日／合日時窗，明確標示；避免把與忌神同支之「沖用神」當成轉機
+  const tabooBranchNorm = taboo ? normBranch(taboo.branch) : null;
+  const keyWinParts = [];
+  for (const w of windows) {
+    if (w.type === '值日') keyWinParts.push(`約${w.daysLater}日後${w.branch}日（${targetLabel}值日）`);
+    else if (w.type === '合日' && w.branch !== tabooBranchNorm) {
+      const d = daysUntilBranch(dayBranch, w.branch);
+      keyWinParts.push(`${d ? `約${d}日後` : ''}${w.branch}日（合${targetLabel}）`);
+    }
+  }
+  const winSentence = keyWinParts.length ? ` 轉機觀察時窗：${keyWinParts.join('／')}。` : '';
+  const cautionSentence = cautionWindowText ? ` ${cautionWindowText}` : '';
 
   return {
     pattern,
@@ -856,7 +897,7 @@ export function estimateYingQi(ctx = {}) {
     isVolatile,
     volatileReasons,
     hasExplicitUseGod,
-    plainText: keyWinText ? `${plainText} 參考時窗：${keyWinText}。` : plainText,
+    plainText: `${plainText}${winSentence}${cautionSentence}`,
     effect,
     windows
   };
@@ -1422,12 +1463,14 @@ export function buildAdvancedAnalysis(ctx = {}) {
   } = ctx;
 
   const branches = (Array.isArray(yaoList) ? yaoList : []).map(l => l.branch).filter(Boolean);
+  const changedBranches = (Array.isArray(yaoList) ? yaoList : []).map(l => l.changedLine?.branch).filter(Boolean);
   const pillarBranches = [yearBranch, monthBranch, dayBranch, hourBranch].filter(Boolean);
 
   const sixClashCombine = analyzeSixClashCombine({ hexagram, changedHexagram, movingLines });
   const tripleHarmonies = analyzeAllTripleHarmonies(branches, { monthBranch, dayBranch, yaoList, kongBranches });
   const tripleHarmony = tripleHarmonies[0] || null;
-  const punishment = analyzePunishment(branches, { pillarBranches, yaoList });
+  const punishments = analyzeAllPunishments(branches, { pillarBranches, changedBranches, yaoList });
+  const punishment = punishments[0] || null;
   const fanyin = analyzeFanyin({ hexagram, changedHexagram, lines, changedLines });
   const voidInfo = analyzeVoid({ kongBranches, dayBranch, monthBranch, useGod, yaoList });
   const tomb = analyzeTomb({ yaoList, dayBranch, monthBranch, useGod });
@@ -1468,13 +1511,15 @@ export function buildAdvancedAnalysis(ctx = {}) {
       });
     }
   }
-  if (punishment) {
-    patterns.push(punishment.type);
-    patternDetails.push({
-      name: punishment.type,
-      detail: punishment.plainText,
-      effect: punishment.effect
-    });
+  if (punishments.length) {
+    for (const pm of punishments) {
+      patterns.push(pm.type);
+      patternDetails.push({
+        name: pm.type,
+        detail: pm.plainText,
+        effect: pm.effect
+      });
+    }
   }
   if (fanyin.kind) {
     patterns.push(fanyin.kind);
