@@ -252,7 +252,10 @@ export function analyzeAllTripleHarmonies(branches = [], ctx = {}) {
             ml.isShi ? '世' : '',
             ml.isYing ? '應' : '',
             voids.includes(b) ? '空' : '',
-            (ml.states || []).includes('月破') ? '月破' : ''
+            (ml.states || []).includes('月破') ? '月破' : '',
+            (ml.states || []).includes('日破') ? '日破' : '',
+            (ml.states || []).includes('月合') ? '月合' : '',
+            (ml.states || []).includes('日合') ? '日合' : ''
           ].filter(Boolean).join('・');
           sources.push(`${ml.position}爻${ml.stem || ''}${b}（${tags}）`);
           if (ml.moving) movingCount += 1;
@@ -799,6 +802,7 @@ export function estimateYingQi(ctx = {}) {
   const monthBreakNote = (line) => ((line?.states || []).includes('月破') ? '・月破' : '');
   const onMonthNote = (line) => (line && monthBranch && BRANCH_ELEMENT[monthBranch] === line.element && line.strength?.level === '相' ? '（臨月建當令，日洩記相）' : '');
 
+  const tabooStateTag = (taboo) => (taboo?.states?.includes('日破') ? '・日破力散' : (taboo?.states?.includes('月破') ? '・月破' : ''));
   if (!hasExplicitUseGod || !hasRoles) {
     // 獨立分支：未指定單一用神（例如閒神6爻），嚴禁套用用神／忌神平局模板
     target = shiYao?.branch || dayBranch;
@@ -822,8 +826,8 @@ export function estimateYingQi(ctx = {}) {
     pattern = tabooMoving ? '藥旺忌動' : '藥旺忌重';
     target = god.branch;
     const threatDesc = tabooMoving
-      ? `忌神${taboo.position}爻${taboo.branch}（旺衰：${taboo.strength?.level || '平'}${onMonthNote(taboo)}）發動剋用神（有阻礙）`
-      : `忌神${taboo.position}爻${taboo.branch}（旺衰：${taboo.strength?.level || '平'}${onMonthNote(taboo)}）形成阻力`;
+      ? `忌神${taboo.position}爻${taboo.branch}（旺衰：${taboo.strength?.level || '平'}${onMonthNote(taboo)}${tabooStateTag(taboo)}）發動剋用神（有阻礙）`
+      : `忌神${taboo.position}爻${taboo.branch}（旺衰：${taboo.strength?.level || '平'}${onMonthNote(taboo)}${tabooStateTag(taboo)}）形成阻力`;
     plainText = `用神${god.branch}爻雖有氣（藥旺），但${threatDesc}${originNote}：過程並非一路順遂，須防忌神掣肘；應期宜看忌神受制／用神逢生扶或值日之時${isVolatile ? `（兼見${volatileReasons.join('、')}）` : ''}。`;
     effect = 'neutral';
   } else if (!godStrong && tabooThreat) {
@@ -833,7 +837,7 @@ export function estimateYingQi(ctx = {}) {
     targetLabel = '用神';
     const tabooState = [
       taboo.moving ? '發動' : '靜爻',
-      `旺衰：${taboo.strength?.level || '平'}${onMonthNote(taboo)}`
+      `旺衰：${taboo.strength?.level || '平'}${onMonthNote(taboo)}${tabooStateTag(taboo)}`
     ].join('・');
     const godDesc = god?.isHidden
       ? `伏神${god.branch}（旺衰：${god.strength?.level || '平'}${monthBreakNote(god)}，尚未出伏）`
@@ -871,15 +875,21 @@ export function estimateYingQi(ctx = {}) {
   const changedBranch = changedHexagram?.name ? null : null;
 
   const windows = buildYingQiWindows(target, monthBranch, dayBranch, targetLabel);
-  // 若有核心值日／合日時窗，明確標示；避免把與忌神同支之「沖用神」當成轉機
   const tabooBranchNorm = taboo ? normBranch(taboo.branch) : null;
   const keyWinParts = [];
+  if (hasExplicitUseGod && dayBranch && normBranch(god.branch) === normBranch(dayBranch)) {
+    keyWinParts.push(`今日（${dayBranch}日）即${targetLabel}值日`);
+  }
   for (const w of windows) {
     if (w.type === '值日') keyWinParts.push(`約${w.daysLater}日後${w.branch}日（${targetLabel}值日）`);
     else if (w.type === '合日' && w.branch !== tabooBranchNorm) {
       const d = daysUntilBranch(dayBranch, w.branch);
       keyWinParts.push(`${d ? `約${d}日後` : ''}${w.branch}日（合${targetLabel}）`);
     }
+  }
+  if (shiYao?.kong && dayBranch) {
+    const sd = daysUntilBranch(dayBranch, shiYao.branch);
+    if (sd) keyWinParts.push(`約${sd}日後${shiYao.branch}日（世爻出空填實）`);
   }
   const winSentence = keyWinParts.length ? ` 轉機觀察時窗：${keyWinParts.join('／')}。` : '';
   const cautionSentence = cautionWindowText ? ` ${cautionWindowText}` : '';

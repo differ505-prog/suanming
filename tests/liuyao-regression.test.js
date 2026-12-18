@@ -402,3 +402,48 @@ describe('回歸案例 #3｜水火既濟 → 風天小畜（轉機時窗互斥�
     expect(prompt).toContain('本題指向異性對象／互動關係');
   });
 });
+
+describe('回歸案例 #4｜地山謙（靜卦・伏神丁卯・伏生飛・亥與月建子同氣非臨月建）', () => {
+  const Q4 = '家具修復課的漂亮女同學，我有機會跟她要到聯繫方式嗎';
+  const castQian = () => castLiuYao({
+    year: 2026,
+    month: 12,
+    day: 19,
+    hour: 3,
+    castMethod: 'manual',
+    manualValues: [8, 8, 7, 8, 8, 8], // 地山謙（下艮001、上坤000，六爻皆靜）
+    scenario: 'general',
+    question: Q4
+  });
+
+  it('正確判讀伏生飛洩氣、亥為同氣非臨月建子、日破非催動、今日值日與世爻出空填實日、三合狀態標籤與意圖保留', () => {
+    const r = castQian();
+    expect(r.hexagram.name).toBe('地山謙');
+    expect(r.useGod.isHidden).toBe(true);
+    expect(r.useGod.branch).toBe('卯');
+
+    const prompt = buildLiuYaoPrompt({ result: r, scenario: r.scenario, question: Q4 });
+    // P0-1：飛伏關係不得誤標比和
+    expect(prompt).toContain('伏神生飛神（伏生飛・洩氣）');
+    expect(prompt).not.toContain('飛伏關係：比和');
+    expect(prompt).toContain('【伏神】');
+    expect(prompt).toContain('飛神逢月破壓制大減');
+
+    // P0-2：5爻亥不得標臨月建子
+    const shiRow = prompt.split('・世爻（5爻癸亥')[1].split('\n')[0];
+    expect(shiRow).toContain('與月建子同氣（月扶）');
+    expect(shiRow).not.toContain('臨月建子');
+
+    // P1：日破非催動、今日值日＋世爻出空填實日、三合含日破/月合標籤
+    expect(prompt).toContain('非暗動催動');
+    expect(prompt).toContain('今日（卯日）即用神值日');
+    expect(prompt).toContain('約8日後亥日（世爻出空填實）');
+    expect(prompt).toContain('日破');
+    expect(prompt).toContain('月合');
+
+    // P2：非要不要問句仍保留意圖剖析、剔除背景修復副用神、移除合作談判模板
+    expect(prompt).toContain('【意圖剖析與決策標的】');
+    expect(prompt).not.toContain('【副用神（子孫）】');
+    expect(prompt).not.toContain('贏了道理輸了關係');
+  });
+});

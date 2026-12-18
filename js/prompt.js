@@ -271,7 +271,7 @@ function buildLiuYaoPrompt(ctx) {
     ? `\n【方案風險映射（預綁定，避免解讀時爻位飄移）】\n  ・${decisionInfo.optionA}（${decisionInfo.optionALabel}）→ 預綁定風險爻位：${optAAnchors}\n  ・${decisionInfo.optionB}（${decisionInfo.optionBLabel}）→ 預綁定依據：${optBAnchors}`
     : '';
 
-  const intentBlock = intent && decisionInfo.isDecision
+  const intentBlock = intent && (decisionInfo.isDecision || intent.decisionDomain !== 'general')
     ? `【意圖剖析與決策標的】背景場景：${intent.contextScene || '（未另述）'}｜核心決策：${intent.decisionClause}｜領域：${intent.decisionDomain}${intent.targetEntity ? `｜對象：${intent.targetEntity}` : ''}\n`
     : '';
 

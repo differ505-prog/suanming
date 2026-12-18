@@ -504,9 +504,14 @@ export function inferUseGodFromQuestion(question) {
     }
   }
 
-  // 若僅剩背景詞命中的副用神且與核心領域無關（如社交題的背景「修復」），不硬列副用神
+  // 若僅剩背景詞命中的副用神且與核心領域無關（如社交題的背景「修復／板子」），不硬列副用神
   let secondary = hits[1] || null;
-  if (secondary && intent.decisionDomain === 'social' && !secondary.inDecision && secondary.relative === '子孫') {
+  if (
+    secondary &&
+    intent.decisionDomain === 'social' &&
+    secondary.relative === '子孫' &&
+    (!secondary.inDecision || secondary.matched.every(k => ['修復', '板子', '修', '課程', '課'].includes(k)))
+  ) {
     secondary = null;
   }
 

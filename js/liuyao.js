@@ -471,8 +471,15 @@ function buildSummary(ctx) {
     }[strength.level] || '';
 
     const hiddenHostLine = useGod.isHidden ? yaoList.find(l => l.position === useGod.hiddenHost) : null;
+    const flyHideLabel = useGod.hiddenRelation === '剋'
+      ? '飛神剋伏神'
+      : (useGod.hiddenRelation === '生'
+        ? '飛神生伏神'
+        : (useGod.hiddenToFlyRelation === '生'
+          ? '伏神生飛神（伏生飛・洩氣）'
+          : (useGod.hiddenToFlyRelation === '剋' ? '伏神剋飛神（伏去剋飛）' : '飛伏比和')));
     const posDesc = useGod.isHidden
-      ? `伏神${useGod.stem || ''}${useGod.branch}（${useGod.element}）藏於第${useGod.hiddenHost}爻${hiddenHostLine?.beast || ''}飛神${hiddenHostLine?.stem || ''}${hiddenHostLine?.branch || ''}（${hiddenHostLine?.element || ''}）之下（飛伏關係：${useGod.hiddenRelation === '剋' ? '飛神剋伏神' : (useGod.hiddenRelation === '生' ? '飛神生伏神' : '比和')}${hiddenHostLine?.kong ? '；飛神落旬空暫緩壓制' : ''}。${useGod.emergeReason || ''}）`
+      ? `伏神${useGod.stem || ''}${useGod.branch}（${useGod.element}）藏於第${useGod.hiddenHost}爻${hiddenHostLine?.beast || ''}飛神${hiddenHostLine?.stem || ''}${hiddenHostLine?.branch || ''}（${hiddenHostLine?.element || ''}）之下（飛伏關係：${flyHideLabel}${hiddenHostLine?.kong ? '；飛神落旬空暫緩壓制' : ''}${hiddenHostLine?.states?.includes('月破') ? '；飛神逢月破壓制大減' : ''}。${useGod.emergeReason || ''}）`
       : `用神落${useGod.position}爻${useGod.branch}（${useGod.element}），${useGod.beast}臨${stateText}`;
 
     paras.push({
@@ -575,7 +582,7 @@ function getShiYingRelation(shiYao, yingYao) {
     return `應爻${yingEl}生世爻${shiEl}，對方或環境主動支援你。${clashSuffix || '這是六爻裡相當舒服的組合，代表外部條件站在你這邊，該爭取就爭取。'}`;
   }
   if (OVERCOMES[shiEl] === yingEl) {
-    return `世爻${shiEl}剋應爻${yingEl}，你佔上風、有主導權。${clashSuffix || '但要注意「贏了道理輸了關係」，強壓對方會讓後續合作變難。'}`;
+    return `世爻${shiEl}剋應爻${yingEl}，你佔上風、有主導權。${clashSuffix || '宜留意互動分寸，強推反易讓對方感到壓力而退縮。'}`;
   }
   if (OVERCOMES[yingEl] === shiEl) {
     return `應爻${yingEl}剋世爻${shiEl}，對方或環境的壓力大於你的支撐。${clashSuffix || '此時硬推代價很高，比較務實的做法是調整目標或尋求外部資源，而不是正面硬碰。'}`;

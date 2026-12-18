@@ -75,7 +75,7 @@ export function judgeStrength(monthBranch, dayBranch, line) {
   // ===== 月令（主要權力）=====
   if (lineEl === monthEl) {
     score += 3;
-    notes.push('臨月建');
+    notes.push(!line.branch || line.branch === monthBranch ? '臨月建' : '與月建同氣');
   } else if (GENERATES[monthEl] === lineEl) {
     score += 2;
     notes.push('得月令之生');
@@ -459,6 +459,7 @@ export function fallbackToHiddenUseGod(yaoList, relative) {
     isHidden: true,
     hiddenHost: host.position,
     hiddenRelation: h.flyRelation,
+    hiddenToFlyRelation: h.hiddenRelation,
     canEmerge: h.canEmerge,
     emergeReason: h.emergeReason
   };
@@ -715,6 +716,13 @@ function judgeDayRelation(dayBranch, line) {
     };
   }
   if (isClash) {
+    if ((line.states || []).includes('日破')) {
+      return {
+        relation: '日破',
+        effect: 'negative',
+        detail: `相沖（${dayBranch}${line.branch}沖），休囚靜爻逢沖為「日破」——主耗損散亂（非暗動催動）`
+      };
+    }
     return {
       relation: '日沖',
       effect: 'neutral',
@@ -993,19 +1001,39 @@ export function buildInteractions(ctx) {
   const hiddenHosts = yaoList.filter(l => l.hiddenLine);
   for (const hh of hiddenHosts) {
     const h = hh.hiddenLine;
-    // 5a. 飛神 → 伏神生剋（關鍵正統規則：飛壓伏 vs 飛生伏 vs 飛空不壓伏）
+    // 5a. 飛神 ↔ 伏神生剋（雙向判定：飛剋伏／飛生伏／伏生飛洩氣／伏剋飛／比和）
     const flyRel = relationOf(hh.element, h.element);
+    const h2fRel = relationOf(h.element, hh.element);
     const flyKong = (hh.states || []).includes('空') || (Array.isArray(kongBranches) && kongBranches.includes(hh.branch));
-    if (flyRel !== 'null') {
-      const flyEffect = flyRel === '生' ? 'positive' : (flyRel === '剋' ? (flyKong ? 'neutral' : 'negative') : 'neutral');
-      const flyDetail = flyRel === '剋'
-        ? `飛神${hh.stem}${hh.branch}（${hh.element}）剋伏神${h.stem}${h.branch}（${h.element}）${flyKong ? '，但飛神落旬空、壓制暫緩（待飛神出空仍防受制）' : '，壓制伏神難以出伏'}`
-        : (flyRel === '生'
-          ? `飛神${hh.stem}${hh.branch}（${hh.element}）生扶伏神${h.stem}${h.branch}（${h.element}），利於出伏`
-          : `飛神${hh.stem}${hh.branch}與伏神${h.stem}${h.branch}五行比和`);
-      push('伏神', `飛神 ${hh.stem}${hh.branch}`, `伏神 ${h.stem}${h.branch}`, flyRel, flyEffect,
-        `第${hh.position}爻${flyDetail}。${h.emergeReason ? `（${h.emergeReason}）` : ''}`);
+    const flyMonthBreak = (hh.states || []).includes('月破') || (monthBranch && BRANCH_CLASH[hh.branch] === monthBranch);
+    const hOnDay = Boolean(dayBranch && h.branch === dayBranch);
+    const flyStateNote = [
+      flyKong ? '飛神落旬空暫緩壓制' : '',
+      flyMonthBreak ? '飛神逢月破壓制大減' : '',
+      hOnDay ? `伏神臨日辰${dayBranch}值日有氣` : ''
+    ].filter(Boolean).join('；');
+
+    let flyEffect = 'neutral';
+    let flyDetail = `飛神${hh.stem}${hh.branch}（${hh.element}）與伏神${h.stem}${h.branch}（${h.element}）互動`;
+    if (flyRel === '剋') {
+      flyEffect = flyKong || flyMonthBreak ? 'neutral' : 'negative';
+      flyDetail = `飛神${hh.stem}${hh.branch}（${hh.element}）剋伏神${h.stem}${h.branch}（${h.element}）${flyKong || flyMonthBreak ? '，但受狀態減壓' : '，壓制伏神難以出伏'}`;
+    } else if (flyRel === '生') {
+      flyEffect = 'positive';
+      flyDetail = `飛神${hh.stem}${hh.branch}（${hh.element}）生扶伏神${h.stem}${h.branch}（${h.element}），利於出伏`;
+    } else if (flyRel === '比和') {
+      flyDetail = `飛神${hh.stem}${hh.branch}與伏神${h.stem}${h.branch}五行比和`;
+    } else if (h2fRel === '生') {
+      flyEffect = 'negative';
+      flyDetail = `伏神${h.stem}${h.branch}（${h.element}）生飛神${hh.stem}${hh.branch}（${hh.element}），屬「伏生飛・洩氣」`;
+    } else if (h2fRel === '剋') {
+      flyEffect = 'neutral';
+      flyDetail = `伏神${h.stem}${h.branch}（${h.element}）剋飛神${hh.stem}${hh.branch}（${hh.element}），屬「伏去剋飛」`;
     }
+    push('伏神', `飛神 ${hh.stem}${hh.branch}`, `伏神 ${h.stem}${h.branch}`,
+      flyRel !== 'null' ? flyRel : (h2fRel === '生' ? '伏生飛' : (h2fRel === '剋' ? '伏剋飛' : '平')),
+      flyEffect,
+      `第${hh.position}爻${flyDetail}${flyStateNote ? `（${flyStateNote}）` : ''}。${h.emergeReason ? `（${h.emergeReason}）` : ''}`);
 
     // 5b. 伏神對其他目標角色的作用（嚴格排除伏神對自身的自我迴圈！）
     for (const t of targets) {
@@ -1070,10 +1098,11 @@ export function buildNetImpactLedger(ctx = {}) {
     const drags = [];
     const discounts = [];
 
-    // 月令
+    // 月令（嚴格區分 line.branch === monthBranch 的「臨月建」與同五行「同氣月扶」）
     if (monthBranch) {
       const mEl = BRANCH_ELEMENT[monthBranch];
-      if (mEl === line.element) helps.push(`臨月建${monthBranch}`);
+      if (line.branch === monthBranch) helps.push(`臨月建${monthBranch}`);
+      else if (mEl === line.element) helps.push(`與月建${monthBranch}同氣（月扶）`);
       else if (GENERATES[mEl] === line.element) helps.push(`月令${monthBranch}生`);
       else if (OVERCOMES[mEl] === line.element) drags.push(`月令${monthBranch}剋`);
       else if (OVERCOMES[line.element] === mEl) drags.push(`月令${monthBranch}${mEl}（爻${line.element}剋月為囚）`);
@@ -1113,8 +1142,11 @@ export function buildNetImpactLedger(ctx = {}) {
     if (line.isHidden) {
       const host = yaoList.find(l => l.position === (line.hiddenHost || line.position));
       const hostKong = host && (host.states || []).includes('空');
+      const hostMB = host && (host.states || []).includes('月破');
       if (host && line.hiddenRelation === '剋') {
-        discounts.push(`伏藏受飛神${host.branch}剋${hostKong ? '（飛神落空暫緩）' : ''}`);
+        discounts.push(`伏藏受飛神${host.branch}剋${hostKong ? '（飛空暫緩）' : ''}${hostMB ? '（飛破減壓）' : ''}`);
+      } else if (host && line.hiddenToFlyRelation === '生') {
+        discounts.push(`伏生飛${host.branch}（洩氣${hostMB ? '・飛破減壓' : ''}）`);
       } else {
         discounts.push('伏藏未透（待出伏）');
       }
