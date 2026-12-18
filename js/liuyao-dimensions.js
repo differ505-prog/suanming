@@ -32,8 +32,8 @@ export function buildSixDimensions(ctx = {}) {
   const godStrong = godLevel === '旺' || godLevel === '相';
   const godWeak = godLevel === '休' || godLevel === '囚' || godLevel === '死';
   const gui = lines.find(l => l.relative === '官鬼') || null;
-  const taboo = lines.find(l => l.relative === '忌神') || null;
-  const origin = lines.find(l => l.relative === '原神') || null;
+  const taboo = lines.find(l => l.role === '忌神') || null;
+  const origin = lines.find(l => l.role === '原神') || null;
   const hiddenGod = useGod?.hiddenLine || null;
   const isHiddenGod = Boolean(useGod && useGod.isHidden);
 
@@ -91,7 +91,11 @@ export function buildSixDimensions(ctx = {}) {
       : '本卦無明確用神';
 
     let assessment;
-    if (godStrong && (shiLevel === '旺' || shiLevel === '相')) {
+    if (!useGod) {
+      assessment = (shiLevel === '旺' || shiLevel === '相')
+        ? '未指定單一用神，改以世爻觀察：目前世爻有氣，主導權較在你身上'
+        : '未指定單一用神，改以世爻觀察：目前世爻偏弱，外部牽制較明顯，宜控管負荷';
+    } else if (godStrong && (shiLevel === '旺' || shiLevel === '相')) {
       assessment = '用神與世爻皆旺相，主導權在你手上，可大膽推進';
     } else if (godStrong) {
       assessment = '用神有力但世爻偏弱，外部條件尚可，主導權未完全在你手上，宜借勢而非硬幹';

@@ -1783,6 +1783,7 @@ function renderResult(options = {}) {
       day: castTime.day,
       hour: castTime.hour,
       scenario,
+      question,
       querentGender,
       useGodRelative: useGodOverride,
       castMethod,

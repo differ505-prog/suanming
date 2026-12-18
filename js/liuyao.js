@@ -27,6 +27,8 @@ import {
   OVERCOMES,
   BRANCH_ELEMENT,
   STEM_ELEMENT,
+  BRANCH_CLASH,
+  BRANCH_COMBINE,
   NAJIA_TRIGRAMS,
   EIGHT_PALACES,
   PALACE_INDEX,
@@ -62,6 +64,7 @@ import {
   fallbackToHiddenUseGod,
   computeChangeRelations,
   buildInteractions,
+  buildNetImpactLedger,
   pickKeyInteractions,
   relationOf,
   detectTripleHarmony
@@ -69,6 +72,7 @@ import {
 
 import { buildAdvancedAnalysis } from './liuyao-advanced.js';
 import { buildSixDimensions } from './liuyao-dimensions.js';
+import { inferUseGodFromQuestion } from './liuyao-scenarios.js';
 
 /**
  * 六爻起卦主函式
@@ -87,6 +91,7 @@ function castLiuYao(options = {}) {
     year, month, day, hour = 0,
     scenario = 'general',
     querentGender = null,
+    question = '',
     // v5.2 V52-1｜4 合 1 起卦
     castMethod = 'coin',   // 'coin' | 'threeNumbers' | 'time' | 'manual'
     threeNumbers = null,    // [n1, n2, n3]
@@ -250,11 +255,33 @@ function castLiuYao(options = {}) {
     }
   }
 
-  // ===== 11. 用神（多現篩選 → 伏神回退）=====
+  // ===== 11. 用神（手動覆寫 > 場景預設 > 提問自動映射 > 伏神回退）=====
   // v5.2 V52-2：代占對象可覆寫用神六親（代占父母→父母爻、代占子女→子孫爻…）
-  const scenarioCfg = (options.useGodRelative && RELATIVE_MEANING[options.useGodRelative])
-    ? { ...resolveScenarioConfig(scenario, querentGender), relative: options.useGodRelative }
-    : resolveScenarioConfig(scenario, querentGender);
+  let scenarioCfg;
+  let inferredQuestionMapping = null;
+  if (options.useGodRelative && RELATIVE_MEANING[options.useGodRelative]) {
+    scenarioCfg = { ...resolveScenarioConfig(scenario, querentGender), relative: options.useGodRelative };
+  } else if (scenario === 'general' && question) {
+    inferredQuestionMapping = inferUseGodFromQuestion(question);
+    if (inferredQuestionMapping?.primary) {
+      const p = inferredQuestionMapping.primary;
+      const s = inferredQuestionMapping.secondary;
+      scenarioCfg = {
+        relative: p.relative,
+        secondaryRelative: s ? s.relative : null,
+        label: s
+          ? `自動映射：主「${p.relative}」／副「${s.relative}」`
+          : `自動映射：主「${p.relative}」`,
+        hint: `依提問關鍵字「${p.matched.join('、')}」判定主用神為${p.relative}（${p.hint}）${s ? `；副用神為${s.relative}（關鍵字：${s.matched.join('、')}）` : ''}`,
+        autoMapped: true,
+        inferred: inferredQuestionMapping
+      };
+    } else {
+      scenarioCfg = resolveScenarioConfig(scenario, querentGender);
+    }
+  } else {
+    scenarioCfg = resolveScenarioConfig(scenario, querentGender);
+  }
 
   const { useGod: foundUseGod, candidates } = selectUseGod(yaoList, scenarioCfg.relative, {
     kongBranches: kong, monthBranch, dayBranch
@@ -284,21 +311,15 @@ function castLiuYao(options = {}) {
     dayGanZhi,
     dayBranch,
     monthBranch,
+    kongBranches: kong,
     useGod,
-    shiYao
+    shiYao,
+    secondaryRelative: scenarioCfg.secondaryRelative || null
   });
 
   const keyInteractions = pickKeyInteractions(interactions, 3);
 
-  // ===== 14. 白話決策摘要 =====
-  const summary = buildSummary({
-    hexagram: { ...hexagram, ying: yingPos }, yaoList, changed, movingLines, useGod,
-    strength: useGod?.strength || { level: '平', desc: '' },
-    scenarioCfg, scenario, dayGanZhi, monthGanZhi, hourGanZhi,
-    kong, shiYao, yingYao, keyInteractions, changeRelations
-  });
-
-  // ===== 15. v5.1 洋蔥高階斷法（V51-1 ＋ V51-2）=====
+  // ===== 14. v5.1 洋蔥高階斷法（V51-1 ＋ V51-2）=====
   const advanced = buildAdvancedAnalysis({
     yaoList,
     hexagram,
@@ -312,7 +333,29 @@ function castLiuYao(options = {}) {
     monthBranch,
     dayStem,
     yearBranch: pillars.yearBranch,
+    hourBranch: pillars.hourBranch,
     kongBranches: kong
+  });
+
+  // ===== 15. 主要角色淨作用結算表（整合三合局與變爻跨爻參考）=====
+  const netImpactLedger = buildNetImpactLedger({
+    yaoList,
+    useGod,
+    shiYao,
+    secondaryRelative: scenarioCfg.secondaryRelative || null,
+    monthBranch,
+    dayBranch,
+    changeRelations,
+    changedByPosition,
+    tripleHarmonies: advanced.tripleHarmonies || []
+  });
+
+  // ===== 16. 白話決策摘要 =====
+  const summary = buildSummary({
+    hexagram: { ...hexagram, ying: yingPos }, yaoList, changed, movingLines, useGod,
+    strength: useGod?.strength || { level: '平', desc: '' },
+    scenarioCfg, scenario, dayGanZhi, monthGanZhi, hourGanZhi,
+    kong, shiYao, yingYao, keyInteractions, changeRelations, netImpactLedger
   });
 
   // ===== 16. v5.3 免費六維全解 =====
@@ -365,9 +408,12 @@ function castLiuYao(options = {}) {
     monthStem: pillars.monthStem,
     yearStem: pillars.yearStem,
     yearBranch: pillars.yearBranch,
+    hourBranch: pillars.hourBranch,
     isLateZiHour: pillars.isLateZiHour,
+    questionMapping: inferredQuestionMapping,
     changeRelations,
     interactions,
+    netImpactLedger,
     keyInteractions,
     tripleHarmony: detectTripleHarmony(yaoList.map(l => l.branch)),
     summary,
@@ -391,8 +437,16 @@ function buildSummary(ctx) {
   const {
     hexagram, yaoList, changed, movingLines, useGod, strength,
     scenarioCfg, scenario, dayGanZhi, kong, shiYao, yingYao,
-    keyInteractions = [], changeRelations = []
+    keyInteractions = [], changeRelations = [], netImpactLedger = []
   } = ctx;
+
+  // 統計實際逆風訊號，避免只看單一用神臨月建而過度樂觀錨定
+  const headwinds = [];
+  if (yaoList.some(l => l.role === '忌神' && l.moving)) headwinds.push('忌神發動剋用神');
+  if (shiYao?.kong) headwinds.push('世爻落旬空');
+  if (yaoList.some(l => l.moving && (l.states || []).includes('月破'))) headwinds.push('動爻逢月破');
+  if (changeRelations.some(r => ['伏吟', '回頭剋', '化洩', '相害'].includes(r.type))) headwinds.push('變爻見伏吟／耗損');
+  const hasHeadwinds = headwinds.length > 0;
 
   const paras = [];
 
@@ -408,8 +462,8 @@ function buildSummary(ctx) {
     const stateText = useGod.states?.length ? `，目前${useGod.states.join('、')}` : '';
     const strengthDesc = {
       旺: '力量充沛，事在人為',
-      相: '中上之勢，可放心推進',
-      平: '力量中性，進退皆可但無優勢',
+      相: hasHeadwinds ? '單看月日底子尚可，但卦中有逆風牽制，宜審慎推進' : '中上之勢，可放心推進',
+      平: '力量中性，進退皆可但無明顯優勢',
       衰: '力量偏弱，需要外部協助'
     }[strength.level] || '';
 
@@ -426,10 +480,15 @@ function buildSummary(ctx) {
         (useGod.states?.includes('月破') ? '用神逢月破，外部大環境直接壓制這件事，短期內不容易突破。' : '') +
         (useGod.states?.includes('暗動') ? '用神暗動，表面上沒事但底下正在變，看得出「無聲的進展」。' : '')
     });
+  } else if (scenarioCfg.relative === '世爻') {
+    paras.push({
+      title: '局勢總覽',
+      text: `本題未指定單一六親用神，改以世爻自身狀態判斷：世爻在${shiYao.position}爻${shiYao.branch}（${shiYao.element}），${shiYao.beast}臨${shiYao.states?.length ? '，狀態：' + shiYao.states.join('、') : '，無特殊狀態'}。`
+    });
   } else {
     paras.push({
       title: '局勢總覽',
-      text: `此卦不見明顯的${scenarioCfg.relative}用神，代表這件事的答案不在單一對象上，應以世爻自身的狀態判斷：世爻在${shiYao.position}爻${shiYao.branch}（${shiYao.element}），${shiYao.beast}臨${shiYao.states?.length ? shiYao.states.join('、') : '無特殊狀態'}。`
+      text: `此卦不見明顯的${scenarioCfg.relative}用神，代表核心對象尚未浮上檯面，改併參世爻狀態：世爻在${shiYao.position}爻${shiYao.branch}（${shiYao.element}），${shiYao.beast}臨${shiYao.states?.length ? '，狀態：' + shiYao.states.join('、') : '，無特殊狀態'}。`
     });
   }
 
@@ -459,25 +518,26 @@ function buildSummary(ctx) {
     });
   }
 
-  // 6. v5.0：變爻作用摘要
+  // 6. v5.0：變爻作用摘要（依 爻位:類型 去重，不可誤刪同類型不同爻如 2爻/3爻 雙伏吟）
   if (changeRelations.length > 0) {
     const uniq = [];
     const seen = new Set();
     for (const r of changeRelations) {
-      if (seen.has(r.type)) continue;
-      seen.add(r.type);
+      const key = `${r.position}:${r.type}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
       uniq.push(r);
     }
     paras.push({
       title: '變爻作用',
-      text: uniq.map(r => `・${r.plainText}`).join('\n')
+      text: uniq.map(r => `・第${r.position}爻 ${r.type}：${r.plainText}`).join('\n')
     });
   }
 
   // 7. 行動建議
   paras.push({
     title: '行動建議',
-    text: buildAdvice({ scenario, hexagram, useGod, strength, movingLines, changed })
+    text: buildAdvice({ scenario, hexagram, useGod, strength, movingLines, changed, headwinds, netImpactLedger })
   });
 
   return paras;
@@ -489,29 +549,40 @@ function buildSummary(ctx) {
 function getShiYingRelation(shiYao, yingYao) {
   const shiEl = shiYao.element;
   const yingEl = yingYao.element;
+  const isClash = Boolean(shiYao.branch && yingYao.branch && BRANCH_CLASH[shiYao.branch] === yingYao.branch);
+  const isCombine = Boolean(shiYao.branch && yingYao.branch && BRANCH_COMBINE[shiYao.branch] === yingYao.branch);
+  const clashSuffix = isClash
+    ? `但地支${shiYao.branch}${yingYao.branch}相沖${yingYao.moving ? '（應爻發動沖世）' : ''}${shiYao.kong ? '（世爻落空被沖）' : ''}，執行節奏與作法存在正面摩擦，不宜視為平和無礙。`
+    : '';
 
   if (shiEl === yingEl) {
+    if (isClash) {
+      return `世爻（${shiYao.relative}・${shiYao.branch}）與應爻（${yingYao.relative}・${yingYao.branch}）雖同屬${shiEl}、大方向相近，${clashSuffix}`;
+    }
+    if (isCombine) {
+      return `世爻（${shiYao.relative}・${shiYao.branch}）與應爻（${yingYao.relative}・${yingYao.branch}）同屬${shiEl}且地支相合，立場與節奏高度契合。`;
+    }
     return `世爻（${shiYao.relative}）與應爻（${yingYao.relative}）同屬${shiEl}，雙方立場接近、頻率相近。這通常代表對方跟你想的是同一件事，但也代表彼此沒有明顯助力，需要靠你自己推進。`;
   }
   if (GENERATES[shiEl] === yingEl) {
-    return `世爻${shiEl}生應爻${yingEl}，你在供養對方。這段關係需要你持續投入，對方未必等量回應，容易有「我付出比較多」的感受。要先談清楚界線。`;
+    return `世爻${shiEl}生應爻${yingEl}，你在供養對方。${clashSuffix || '這段關係需要你持續投入，對方未必等量回應，容易有「我付出比較多」的感受。要先談清楚界線。'}`;
   }
   if (GENERATES[yingEl] === shiEl) {
-    return `應爻${yingEl}生世爻${shiEl}，對方或環境主動支援你。這是六爻裡相當舒服的組合，代表外部條件站在你這邊，該爭取就爭取。`;
+    return `應爻${yingEl}生世爻${shiEl}，對方或環境主動支援你。${clashSuffix || '這是六爻裡相當舒服的組合，代表外部條件站在你這邊，該爭取就爭取。'}`;
   }
   if (OVERCOMES[shiEl] === yingEl) {
-    return `世爻${shiEl}剋應爻${yingEl}，你佔上風、有主導權。但要注意「贏了道理輸了關係」，強壓對方會讓後續合作變難。`;
+    return `世爻${shiEl}剋應爻${yingEl}，你佔上風、有主導權。${clashSuffix || '但要注意「贏了道理輸了關係」，強壓對方會讓後續合作變難。'}`;
   }
   if (OVERCOMES[yingEl] === shiEl) {
-    return `應爻${yingEl}剋世爻${shiEl}，對方或環境的壓力大於你的支撐。此時硬推代價很高，比較務實的做法是調整目標或尋求外部資源，而不是正面硬碰。`;
+    return `應爻${yingEl}剋世爻${shiEl}，對方或環境的壓力大於你的支撐。${clashSuffix || '此時硬推代價很高，比較務實的做法是調整目標或尋求外部資源，而不是正面硬碰。'}`;
   }
-  return `世爻（${shiYao.relative}）與應爻（${yingYao.relative}）互不相干，雙方在意的事不同。代表你與對方的目標沒有交集，溝通成本會偏高，需要先找到共同訴求。`;
+  return `世爻（${shiYao.relative}）與應爻（${yingYao.relative}）互不相干。${clashSuffix || '雙方在意的事不同，溝通成本偏高，需要先找到共同訴求。'}`;
 }
 
 /**
  * 依場景產出行動建議（確定性規則）
  */
-function buildAdvice({ scenario, hexagram, useGod, strength, movingLines, changed }) {
+function buildAdvice({ scenario, hexagram, useGod, strength, movingLines, changed, headwinds = [] }) {
   const parts = [];
 
   const base = {
@@ -526,15 +597,19 @@ function buildAdvice({ scenario, hexagram, useGod, strength, movingLines, change
   }[scenario] || '這件事';
 
   if (movingLines.length === 0) {
-    parts.push(`${base}目前格局穩定、方向未動，這通常代表「還沒到必須表態的時候」。`);
+    parts.push(`${base}目前格局穩定、六爻皆靜，尚未出現明確轉折訊號。`);
   } else {
-    parts.push(`${base}已有變數（${movingLines.length} 爻動，變為${changed ? changed.name : '變卦'}），代表這件事正在移動中。`);
+    parts.push(`${base}已有變數（共 ${movingLines.length} 個動爻：第 ${movingLines.join('、')} 爻動，變為${changed ? changed.name : '變卦'}）。`);
   }
 
   if (useGod) {
     const s = strength.level;
     if (s === '旺' || s === '相') {
-      parts.push(`用神有力，${base}有實質推進的條件，該行動就行動，猶豫的成本比失敗的成本更高。`);
+      if (headwinds.length) {
+        parts.push(`用神底子尚在，但卦見逆風（${headwinds.join('、')}），不宜硬衝；建議保留緩衝與退路，優先控管風險。`);
+      } else {
+        parts.push(`用神有力，${base}具備推進條件，可依計畫執行。`);
+      }
     } else if (s === '衰') {
       parts.push(`用神偏弱，${base}單靠你推會吃力。務必先找助力或降低目標，硬扛只會消耗自己。`);
     } else {
@@ -549,7 +624,7 @@ function buildAdvice({ scenario, hexagram, useGod, strength, movingLines, change
   }
 
   if (hexagram.type === '本宮') {
-    parts.push('本宮卦力量最純粹，代表這件事的本質比表面看起來更單純——別被複雜的外在因素誤導。');
+    parts.push(`本卦為${hexagram.name}（${hexagram.palace}宮本宮六沖卦），內外六爻皆相沖，節奏起伏較明顯。`);
   } else if (hexagram.type === '歸魂') {
     parts.push('歸魂卦主「回頭、收束」，與其開新局不如把手上沒收尾的事收拾好。');
   } else if (hexagram.type === '游魂') {
@@ -579,6 +654,8 @@ export {
   SCENARIO_USE_GOD,
   BRANCH_ELEMENT,
   STEM_ELEMENT,
+  BRANCH_CLASH,
+  BRANCH_COMBINE,
   EARTH_BRANCHES,
   HEAVEN_STEMS,
   GENERATES,
@@ -593,6 +670,7 @@ export {
   fallbackToHiddenUseGod,
   computeChangeRelations,
   buildInteractions,
+  buildNetImpactLedger,
   pickKeyInteractions,
   relationOf,
   detectTripleHarmony,

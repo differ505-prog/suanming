@@ -16,7 +16,7 @@ import {
   getCurrentProfile, recordProfileUsage,
   loadData, saveData
 } from './storage.js';
-import { openSyncModal, handleSyncLinkOnStartup, closeSyncModal } from './sync-ui.js';
+const loadSyncUi = () => import('./sync-ui.js');
 import { getDailyVibe, hasCheckedIn, getCheckInStreak, checkIn } from './card.js';
 import { initPersonaSystem } from './persona.js';
 import { toast, confirmDialog, promptDialog, showShareCardModal, copyToClipboard } from './ui.js';
@@ -192,10 +192,10 @@ document.addEventListener('DOMContentLoaded', () => {
     loadDashboard();
   });
 
-  // ===== v4.8 跨裝置同步 =====
+  // ===== v4.8 跨裝置同步（按需動態載入以守住主 bundle < 800 KB）=====
   // 人物抽屜與人物面板的「同步到手機」按鈕皆透過此事件開啟同步 Modal
   window.addEventListener('openSyncModal', () => {
-    openSyncModal();
+    loadSyncUi().then((m) => m.openSyncModal());
   });
 
   // 同步完成後刷新命盤欄位（命盤面板預填）
@@ -205,10 +205,10 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // 啟動時偵測網址中的 #sync= 連結並自動套用（3 秒跨裝置同步）
-  try {
-    handleSyncLinkOnStartup();
-  } catch (e) {
-    console.error('Sync startup failed:', e);
+  if (typeof window !== 'undefined' && window.location?.hash?.includes('sync=')) {
+    loadSyncUi()
+      .then((m) => m.handleSyncLinkOnStartup())
+      .catch((e) => console.error('Sync startup failed:', e));
   }
 
   // 記憶慣用 AI：三引擎共用同一份偏好，任一處變更即時同步所有已開啟區塊
@@ -2590,7 +2590,7 @@ function loadDashboard() {
   if (syncBtn && !syncBtn.dataset.bound) {
     syncBtn.dataset.bound = '1';
     syncBtn.addEventListener('click', () => {
-      openSyncModal();
+      loadSyncUi().then((m) => m.openSyncModal());
     });
   }
 

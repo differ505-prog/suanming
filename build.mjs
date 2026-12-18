@@ -5,6 +5,26 @@ import { mkdirSync, existsSync, copyFileSync, readFileSync, writeFileSync, statS
 
 const isWatch = process.argv.includes('--watch');
 const isDev = process.argv.includes('--dev');
+// 方案 B：建置期閉環稽核開關（僅當 ENABLE_LLM_AUDIT_LOOP === 'true' 才注入附錄與 noindex，預設完全不打包進 dist/bundle.js）
+const enableAuditLoop = process.env.ENABLE_LLM_AUDIT_LOOP === 'true';
+
+function loadAuditAppendixForBuild() {
+  if (!enableAuditLoop) return '';
+  const rubricPath = 'docs/llm-audit-rubric.md';
+  if (!existsSync(rubricPath)) return '';
+  const md = readFileSync(rubricPath, 'utf8');
+  const startMarker = '<!-- AUDIT_APPENDIX_START -->';
+  const endMarker = '<!-- AUDIT_APPENDIX_END -->';
+  const start = md.indexOf(startMarker);
+  const end = md.indexOf(endMarker);
+  if (start < 0 || end < 0 || end <= start) return '';
+  return md.slice(start + startMarker.length, end).trim();
+}
+
+const auditAppendix = loadAuditAppendixForBuild();
+if (enableAuditLoop) {
+  console.log('🔒 ENABLE_LLM_AUDIT_LOOP=true：本次建置僅供私密部署／本機稽核使用');
+}
 
 /**
  * v5.1 V51-0｜移除未使用外語語系與 i18next 的 esbuild plugin
@@ -107,7 +127,9 @@ const mainBuild = await esbuild.build({
   entryNames: 'bundle',
   target: ['es2020'],
   define: {
-    'process.env.NODE_ENV': isDev ? '"development"' : '"production"'
+    'process.env.NODE_ENV': isDev ? '"development"' : '"production"',
+    '__ENABLE_LLM_AUDIT_LOOP__': JSON.stringify(enableAuditLoop),
+    '__AUDIT_LOOP_APPENDIX__': JSON.stringify(auditAppendix)
   },
   plugins: [stripUnusedLocalesPlugin],
   logLevel: 'info',
@@ -121,12 +143,15 @@ const cssVer = shortHash(readFileSync('css/style.css'));
 // 複製並修正 index.html 路徑（含 ?v=hash 防舊版 SW 快取錯配）
 mkdirSync('dist/css', { recursive: true });
 const html = readFileSync('index.html', 'utf8');
-const fixed = html
+let fixed = html
   .replace(/src="dist\/bundle\.js"/g, `src="bundle.js?v=${jsVer}"`)
   .replace(/src="dist\//g, 'src="')
   .replace(/href="css\/style\.css"/g, `href="css/style.css?v=${cssVer}"`)
   .replace(/href="css\//g, 'href="css/')
   .replace(/\/dist\/sw-bundle\.js/g, '/sw-bundle.js');
+if (enableAuditLoop) {
+  fixed = fixed.replace('</head>', '  <meta name="robots" content="noindex,nofollow">\n</head>');
+}
 writeFileSync('dist/index.html', fixed);
 
 // 複製靜態資源到 dist/
@@ -196,6 +221,10 @@ if (isWatch) {
     sourcemap: isDev,
     outdir: 'dist',
     target: ['es2020'],
+    define: {
+      '__ENABLE_LLM_AUDIT_LOOP__': JSON.stringify(enableAuditLoop),
+      '__AUDIT_LOOP_APPENDIX__': JSON.stringify(auditAppendix)
+    },
     plugins: [stripUnusedLocalesPlugin],
   });
   await ctx.watch();

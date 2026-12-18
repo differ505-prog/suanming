@@ -147,7 +147,7 @@ export function listSixCombineHexagrams() {
  * @returns {object}
  */
 export function analyzeSixClashCombine(ctx = {}) {
-  const { hexagram, changedHexagram } = ctx;
+  const { hexagram, changedHexagram, movingLines = [] } = ctx;
   const name = hexagram?.name || '';
   const changedName = changedHexagram?.name || '';
 
@@ -156,6 +156,10 @@ export function analyzeSixClashCombine(ctx = {}) {
   const changedClash = changedName ? isSixClashHexagram(changedName) : false;
   const changedCombine = changedName ? isSixCombineHexagram(changedName) : false;
 
+  const movingNote = Array.isArray(movingLines) && movingLines.length
+    ? `第 ${movingLines.join('、')} 爻發動，`
+    : '';
+
   let pattern = null;
   let plainText = '';
   let effect = 'neutral';
@@ -163,19 +167,19 @@ export function analyzeSixClashCombine(ctx = {}) {
   if (rootCombine && changedClash) {
     pattern = '六合變六沖';
     effect = 'negative';
-    plainText = '本卦六合，遇動爻變為六沖：合勢驟散，原本順遂的牽絆轉為阻礙，宜防中途生變。';
+    plainText = `本卦${name}（六合），${movingNote}變為${changedName}（六沖）：由合轉沖、合勢驟散，原本順遂的牽絆轉為拉扯阻礙，宜防中途生變。`;
   } else if (rootClash && changedCombine) {
     pattern = '六沖變六合';
     effect = 'positive';
-    plainText = '本卦六沖，遇動爻變為六合：沖勢漸解，原本僵滯的局面轉為和解、復合有望。';
+    plainText = `本卦${name}（六沖），${movingNote}變為${changedName}（六合）：由沖轉合、沖勢漸解，原本震盪分散的局面轉向收斂與整合（須併看動爻與旬空判斷落實度）。`;
   } else if (rootClash) {
     pattern = '六沖卦';
     effect = 'negative';
-    plainText = '本卦為六沖卦：內外相沖、動盪不寧，事情多阻、多變，宜速戰速決不宜久拖。';
+    plainText = `本卦${name}為六沖卦：內外相沖、動盪不寧，事情多阻多變，宜速戰速決不宜久拖。`;
   } else if (rootCombine) {
     pattern = '六合卦';
     effect = 'positive';
-    plainText = '本卦為六合卦：內外相合、事情易成，人事關係和諧，宜把握當下順勢促成。';
+    plainText = `本卦${name}為六合卦：內外相合、事情易成，人事關係和諧，宜把握當下順勢促成。`;
   }
 
   return {
@@ -207,52 +211,131 @@ export function analyzeSixClashCombine(ctx = {}) {
  * @param {string} [ctx.dayBranch] 日辰地支
  * @returns {object|null}
  */
-export function analyzeTripleHarmony(branches = [], ctx = {}) {
-  const { monthBranch = null, dayBranch = null } = ctx;
+export function analyzeAllTripleHarmonies(branches = [], ctx = {}) {
+  const {
+    monthBranch = null,
+    dayBranch = null,
+    yaoList = [],
+    kongBranches = []
+  } = ctx;
   const list = (Array.isArray(branches) ? branches : []).map(normBranch).filter(Boolean);
+  const lines = Array.isArray(yaoList) ? yaoList : [];
+  const voids = (Array.isArray(kongBranches) ? kongBranches : []).map(normBranch).filter(Boolean);
+  const mb = normBranch(monthBranch);
+  const db = normBranch(dayBranch);
+  const results = [];
 
   for (const trio of BRANCH_TRIPLE) {
     const present = trio.branches.filter(b => list.includes(b));
-
-    // V51-2 修復：原本 `present.length < 2` 與 `missing.length !== 1` 的條件，
-    // 會讓「三支俱全」的真三合局被 `missing.length === 0` 直接 continue 跳過，
-    // 導致申子辰全數現於卦中時反而回傳 null（真三合是最重要的格局）。
     if (present.length < 2) continue;
 
     const missing = trio.branches.filter(b => !list.includes(b));
     const gap = missing.length === 1 ? missing[0] : null;
-    const borrowedByMonth = gap !== null && gap === monthBranch;
-    const borrowedByDay = gap !== null && gap === dayBranch;
+    const borrowedByMonth = gap !== null && gap === mb;
+    const borrowedByDay = gap !== null && gap === db;
+
+    const centerBranch = trio.branches[1];
+    const centerMonthBreak = Boolean(mb && BRANCH_CLASH[centerBranch] === mb);
+    const centerOnMonth = Boolean(mb && centerBranch === mb);
+    const centerVoid = voids.includes(centerBranch);
+
+    const sources = [];
+    let movingCount = 0;
+    const voidParticipants = [];
+    const brokenParticipants = [];
+    for (const b of present) {
+      const matched = lines.filter(l => normBranch(l.branch) === b);
+      if (matched.length) {
+        for (const ml of matched) {
+          const tags = [
+            ml.moving ? '動' : '靜',
+            ml.isShi ? '世' : '',
+            ml.isYing ? '應' : '',
+            voids.includes(b) ? '空' : '',
+            (ml.states || []).includes('月破') ? '月破' : ''
+          ].filter(Boolean).join('・');
+          sources.push(`${ml.position}爻${ml.stem || ''}${b}（${tags}）`);
+          if (ml.moving) movingCount += 1;
+        }
+      } else {
+        sources.push(`${b}`);
+      }
+      if (voids.includes(b)) voidParticipants.push(b);
+      if (mb && BRANCH_CLASH[b] === mb) brokenParticipants.push(b);
+    }
+
+    const centerNotes = [];
+    if (centerMonthBreak) centerNotes.push(`中神${centerBranch}逢月破`);
+    else if (centerOnMonth) centerNotes.push(`中神${centerBranch}臨月建當令`);
+    else centerNotes.push(`中神${centerBranch}未逢月破`);
+    if (centerVoid) centerNotes.push(`中神${centerBranch}落旬空`);
+
+    const participantNotes = [];
+    if (voidParticipants.length) participantNotes.push(`參與支「${voidParticipants.join('、')}」落旬空`);
+    else participantNotes.push('參與支皆不落空');
+    if (brokenParticipants.length) participantNotes.push(`參與支「${brokenParticipants.join('、')}」逢月破`);
+    if (lines.length && present.length === 3) {
+      if (movingCount === 0) participantNotes.push('三支皆靜，合勢待引動');
+      else if (movingCount < 3) participantNotes.push(`共 ${movingCount} 支發動（${movingCount === 2 ? '兩動帶一靜／空' : '靜多動少'}，非全動真合）`);
+      else participantNotes.push('三支全動，合局力道強勁');
+    }
 
     let kind;
+    let displayKind;
     let plainText;
 
     if (present.length === 3) {
       kind = '真三合';
-      plainText = `卦中${trio.branches.join('、')}三支俱全，真三合${trio.name}，局勢力量完整匯聚，事有結果、格局成形。`;
+      if (voidParticipants.length || brokenParticipants.length || centerMonthBreak || centerVoid) {
+        displayKind = '破空合局';
+      } else if (lines.length && movingCount < 3) {
+        displayKind = '待合局';
+      } else {
+        displayKind = '真三合';
+      }
+      const detailSource = sources.length ? `來源：${sources.join('、')}；` : '';
+      plainText = `卦中${trio.branches.join('、')}三支俱全（${displayKind}・${trio.name}）。${detailSource}${centerNotes.join('、')}；${participantNotes.join('；')}。`;
     } else if (borrowedByMonth || borrowedByDay) {
       kind = '借日月三合';
+      displayKind = kind;
       const src = borrowedByMonth ? '月建' : '日辰';
-      plainText = `卦中缺${gap}支，但${src}正臨${gap}，借${src}之力補成${trio.name}，事雖未全、氣勢已到八成，宜耐心候時。`;
+      const detailSource = sources.length ? `卦中來源：${sources.join('、')}；` : '';
+      plainText = `卦中缺${gap}支，由${src}正臨${gap}補成${trio.name}。${detailSource}${centerNotes.join('、')}；${participantNotes.join('；')}。`;
     } else {
       kind = '虛一待用';
-      plainText = `卦中${present.join('、')}兩支獨力，缺${gap}支方成${trio.name}，屬虛一待用——須待外應或時機補入方能成局，現階段不宜強求。`;
+      displayKind = kind;
+      const detailSource = sources.length ? `卦中來源：${sources.join('、')}；` : '';
+      plainText = `卦中${present.join('、')}兩支獨力，缺${gap}支方成${trio.name}，屬虛一待用——${detailSource}${centerNotes.join('、')}；須待外應或時機補入${gap}方能成局。`;
     }
 
-    return {
+    results.push({
       kind,
+      displayKind,
       element: trio.element,
       name: trio.name,
       present,
       missing: gap,
+      centerBranch,
+      centerMonthBreak,
+      centerOnMonth,
+      centerVoid,
+      voidParticipants,
+      brokenParticipants,
+      sources,
+      movingCount,
       borrowedBy: borrowedByMonth ? '月建' : (borrowedByDay ? '日辰' : null),
       complete: present.length === 3,
       plainText,
-      effect: kind === '真三合' ? 'positive' : (kind === '借日月三合' ? 'neutral' : 'negative')
-    };
+      effect: kind === '真三合' ? (centerMonthBreak || centerVoid || voidParticipants.length ? 'neutral' : 'positive') : (kind === '借日月三合' ? 'neutral' : 'negative')
+    });
   }
 
-  return null;
+  return results;
+}
+
+export function analyzeTripleHarmony(branches = [], ctx = {}) {
+  const all = analyzeAllTripleHarmonies(branches, ctx);
+  return all.length ? all[0] : null;
 }
 
 // ==========================================================================
@@ -276,51 +359,78 @@ export const BRANCH_PUNISHMENTS = {
  * @param {string[]} branches
  * @returns {object|null}
  */
-export function analyzePunishment(branches = []) {
-  const list = (Array.isArray(branches) ? branches : []).map(normBranch).filter(Boolean);
-  if (list.length < 2) return null;
+export function analyzePunishment(branches = [], ctx = {}) {
+  const { pillarBranches = [], yaoList = [] } = ctx;
+  const hexList = (Array.isArray(branches) ? branches : []).map(normBranch).filter(Boolean);
+  const pillarList = (Array.isArray(pillarBranches) ? pillarBranches : []).map(normBranch).filter(Boolean);
+  const combined = [...hexList, ...pillarList];
+  if (hexList.length < 2 && combined.length < 2) return null;
 
-  // 三刑類（含三支）
+  const lines = Array.isArray(yaoList) ? yaoList : [];
+  const describeBranchHits = (hitBranches) => hitBranches.map(b => {
+    const lineHits = lines.filter(l => normBranch(l.branch) === b).map(l => `${l.position}爻${l.stem || ''}${b}`);
+    const inPillar = pillarList.includes(b);
+    const locs = [...lineHits, inPillar ? '四柱' : ''].filter(Boolean);
+    return locs.length ? `${b}（${locs.join('、')}）` : b;
+  }).join('、');
+
+  // 三刑類（含三支）：檢查卦中與四柱是否集齊三支；缺支時明確標註為半刑
   for (const [name, trio] of Object.entries(BRANCH_PUNISHMENTS)) {
     if (name === '自刑') continue;
     if (trio.length === 3) {
-      const hit = trio.filter(b => list.includes(b));
-      if (hit.length >= 2) {
+      const hexHit = trio.filter(b => hexList.includes(b));
+      const allHit = trio.filter(b => combined.includes(b));
+      if (hexHit.length >= 2) {
+        const missing = trio.filter(b => !combined.includes(b));
+        const complete = missing.length === 0;
+        const label = complete ? name : `${name}（半刑・缺${missing.join('、')}）`;
+        const plainText = complete
+          ? `涉事三支俱全：${describeBranchHits(allHit)}，成完整${name}（${trio.join('、')}）：彼此消耗、合作易生摩擦，宜留退路、把規則講明。`
+          : `涉事兩支：${describeBranchHits(allHit)}；${pillarList.length ? '四柱與本卦' : '本卦'}皆缺「${missing.join('、')}」，屬不完整「半刑」，力道弱於完整${name}（${trio.join('、')}），宜防磨擦但勿按全刑重論。`;
         return {
-          type: name,
+          type: label,
+          baseType: name,
           branches: trio,
-          present: hit,
-          complete: hit.length === 3,
-          plainText: `卦中${hit.join('、')}相犯${name}（${trio.join('、')}）：彼此消耗、恩情變質，人際或合作易生磨擦、耗損，宜留退路不宜全託。`,
-          effect: 'negative'
+          present: allHit,
+          missingBranches: missing,
+          isHalf: !complete,
+          complete,
+          plainText,
+          effect: complete ? 'negative' : 'neutral'
         };
       }
     }
   }
 
   // 無禮之刑（子卯相刑，僅兩支）
-  const ziMao = ['子', '卯'].filter(b => list.includes(b));
+  const ziMao = ['子', '卯'].filter(b => hexList.includes(b));
   if (ziMao.length === 2) {
     return {
       type: '無禮之刑',
+      baseType: '無禮之刑',
       branches: ['子', '卯'],
       present: ziMao,
+      missingBranches: [],
+      isHalf: false,
       complete: true,
-      plainText: '卦中子、卯相犯無禮之刑：上下無禮、規矩失序，事易因失禮、越矩而生變，宜謹言慎行、先禮後兵。',
+      plainText: `涉事兩支：${describeBranchHits(ziMao)}，犯無禮之刑：上下失序、易因越矩或溝通失禮生變，宜謹言慎行。`,
       effect: 'negative'
     };
   }
 
-  // 自刑（同一地支出現兩次或以上）
+  // 自刑（同一地支於卦中出現兩次或以上）
   for (const b of BRANCH_PUNISHMENTS['自刑']) {
-    const count = list.filter(x => x === b).length;
+    const count = hexList.filter(x => x === b).length;
     if (count >= 2) {
       return {
         type: '自刑',
+        baseType: '自刑',
         branches: [b, b],
         present: [b, b],
+        missingBranches: [],
+        isHalf: false,
         complete: true,
-        plainText: `卦中${b}${b}自刑：自己折騰自己、耗於內耗，事情反覆拖延、原地打轉，宜決斷切割、換個作法。`,
+        plainText: `卦中${b}${b}重複自刑：耗於內耗、反覆拖延，宜決斷切割、換個作法。`,
         effect: 'negative'
       };
     }
@@ -425,37 +535,80 @@ export function analyzeFanyin(ctx = {}) {
  * @returns {object}
  */
 export function analyzeVoid(ctx = {}) {
-  const { kongBranches = [], dayBranch = null, monthBranch = null, useGod = null } = ctx;
+  const { kongBranches = [], dayBranch = null, monthBranch = null, useGod = null, yaoList = [] } = ctx;
   const voids = (Array.isArray(kongBranches) ? kongBranches : []).map(normBranch).filter(Boolean);
 
   if (voids.length === 0) {
-    return { hasVoid: false, type: null, plainText: '', effect: 'neutral', voidBranches: [] };
+    return { hasVoid: false, type: null, plainText: '', effect: 'neutral', voidBranches: [], voidLines: [] };
   }
 
-  const dayHit = voids.includes(normBranch(dayBranch));
-  const monthHit = voids.includes(normBranch(monthBranch));
+  const db = normBranch(dayBranch);
+  const mb = normBranch(monthBranch);
+  const dayHit = voids.includes(db);
+  const monthHit = voids.includes(mb);
+  const lines = Array.isArray(yaoList) ? yaoList : [];
+  const voidLines = lines.filter(l => voids.includes(normBranch(l.branch)));
+
+  const describeLine = (l) => {
+    const roleTag = l.isShi ? '世爻' : (l.isYing ? '應爻' : '');
+    const moveTag = l.moving ? '動' : '靜';
+    const strengthTag = l.strength?.level || '平';
+    const extra = [];
+    if (db && BRANCH_COMBINE[l.branch] === db) {
+      const ke = OVERCOMES[BRANCH_ELEMENT[db]] === l.element;
+      extra.push(ke ? `逢日辰${db}合中帶剋` : `逢日辰${db}合`);
+    }
+    if (db && BRANCH_CLASH[l.branch] === db) extra.push(`逢日辰${db}沖實`);
+    if (mb && BRANCH_CLASH[l.branch] === mb) extra.push(`逢月建${mb}破`);
+    return `${l.position}爻${roleTag}${l.stem || ''}${l.branch}（${l.relative || ''}・${moveTag}・${strengthTag}${extra.length ? '・' + extra.join('、') : ''}）`;
+  };
 
   let type;
   let plainText;
   let effect;
 
   if (dayHit || monthHit) {
-    type = '真空';
-    const src = dayHit ? '日辰' : '月建';
-    plainText = `旬空${voids.join('、')}，但${src}正臨空支，屬真空：空亡被沖實、實力仍存，凶險減輕、事情尚有轉圜。`;
+    type = '填實不空';
+    const src = [monthHit ? `月建${mb}` : '', dayHit ? `日辰${db}` : ''].filter(Boolean).join('與');
+    plainText = `旬空${voids.join('、')}，但${src}正臨空支（填實／臨空不空）${voidLines.length ? `，涉事爻：${voidLines.map(describeLine).join('、')}` : ''}，實力仍存。`;
     effect = 'positive';
+  } else if (lines.length && voidLines.length === 0) {
+    type = '無爻落空';
+    plainText = `旬空${voids.join('、')}，本卦六爻皆未落空，無需按空亡減力論。`;
+    effect = 'neutral';
   } else {
-    type = '假空';
-    plainText = `旬空${voids.join('、')}，日辰與月建皆不臨空支，屬假空：空亡之力為真，待時機到或沖空之時方能落實。`;
-    effect = 'negative';
+    const hasSupport = voidLines.some(l =>
+      l.moving ||
+      l.strength?.level === '旺' ||
+      l.strength?.level === '相' ||
+      (db && BRANCH_COMBINE[l.branch] === db) ||
+      (db && BRANCH_CLASH[l.branch] === db) ||
+      (mb && BRANCH_COMBINE[l.branch] === mb)
+    );
+    const lineSummary = voidLines.length ? voidLines.map(describeLine).join('、') : `空支${voids.join('、')}`;
+
+    if (voidLines.length && hasSupport) {
+      type = '假空';
+      plainText = `旬空${voids.join('、')}，涉事爻：${lineSummary}。判定理由：雖未臨月建／日辰且仍處旬空，但具「動／旺／日合／沖起」等保留條件，屬假空（暫時懸空、待出空填實或逢沖後可落實；若同時衰弱或合中帶剋，力道仍偏弱）。`;
+      effect = 'neutral';
+    } else if (voidLines.length) {
+      type = '偏真空';
+      plainText = `旬空${voids.join('、')}，涉事爻：${lineSummary}。判定理由：日辰與月建皆不臨空支，且該爻靜而休囚無合無生扶，屬偏真空（落實度低、短期難兌現）。`;
+      effect = 'negative';
+    } else {
+      type = '假空';
+      plainText = `旬空${voids.join('、')}，日辰與月建皆不臨空支，待時機填實或沖空之時方能落實。`;
+      effect = 'negative';
+    }
   }
 
-  const useGodVoid = useGod && voids.includes(normBranch(useGod.branch));
+  const useGodVoid = Boolean(useGod && voids.includes(normBranch(useGod.branch)));
 
   return {
     hasVoid: true,
     type,
     voidBranches: voids,
+    voidLines: voidLines.map(l => ({ position: l.position, branch: l.branch, relative: l.relative, isShi: l.isShi })),
     dayHit,
     monthHit,
     useGodVoid,
@@ -558,48 +711,122 @@ export function analyzeTomb(ctx = {}) {
  * @returns {object}
  */
 export function estimateYingQi(ctx = {}) {
-  const { yaoList = [], useGod = null, monthBranch = null, dayBranch = null, changedHexagram = null } = ctx;
+  const {
+    yaoList = [],
+    useGod = null,
+    monthBranch = null,
+    dayBranch = null,
+    changedHexagram = null,
+    sixClashCombine = null,
+    shiPosition = null
+  } = ctx;
 
   const lines = Array.isArray(yaoList) ? yaoList : [];
-  const god = useGod || lines.find(l => l.relative === '官鬼') || null;
-  const gui = lines.find(l => l.relative === '官鬼') || null;
-  const origin = lines.find(l => l.relative === '原神') || null;
-  const taboo = lines.find(l => l.relative === '忌神') || null;
+  const shiYao = lines.find(l => l.isShi || (shiPosition && l.position === shiPosition)) || null;
+  const hasExplicitUseGod = Boolean(useGod && useGod.branch);
+  const hasRoles = lines.some(l => l.role && l.role !== '閒神');
+
+  // 修正：病藥論須以「用神 vs 忌神」計算，不得誤把「官鬼」固定當病（官鬼在此卦可能正是原神或用神）
+  const god = useGod || null;
+  const origin = lines.find(l => l.role === '原神') || null;
+  const taboos = lines.filter(l => l.role === '忌神');
+  // 優先取「發動之忌神」，否則取旺相之忌神
+  const taboo = taboos.find(l => l.moving)
+    || taboos.find(l => l.strength?.level === '旺' || l.strength?.level === '相')
+    || taboos[0]
+    || null;
 
   const godStrong = Boolean(god && (god.strength?.level === '旺' || god.strength?.level === '相'));
-  const guiStrong = Boolean(gui && (gui.strength?.level === '旺' || gui.strength?.level === '相'));
+  const tabooMoving = Boolean(taboo && taboo.moving);
   const tabooStrong = Boolean(taboo && (taboo.strength?.level === '旺' || taboo.strength?.level === '相'));
+  const tabooThreat = Boolean(taboo && (tabooMoving || tabooStrong));
   const originStrong = Boolean(origin && (origin.strength?.level === '旺' || origin.strength?.level === '相'));
+  const originWeak = Boolean(origin && !originStrong);
+  const originNote = origin
+    ? `；原神${origin.position}爻${origin.branch}（${origin.relative}）${originStrong ? '有氣生扶' : '偏弱（生源不足）'}`
+    : '';
+  const guiStrong = false;
+
+  // 震盪訊號檢查：若存在下列任一訊號，不得輸出「整體平順無大起伏」
+  const movingLines = lines.filter(l => l.moving);
+  const monthBreakLines = lines.filter(l => (l.states || []).includes('月破'));
+  const volatileReasons = [];
+  if (sixClashCombine?.pattern === '六沖變六合' || sixClashCombine?.pattern === '六合變六沖' || sixClashCombine?.pattern === '六沖卦') {
+    volatileReasons.push(sixClashCombine.pattern);
+  }
+  if (movingLines.length >= 2) {
+    volatileReasons.push(`多爻發動（第 ${movingLines.map(l => l.position).join('、')} 爻）`);
+  }
+  if (monthBreakLines.length) {
+    volatileReasons.push(`月破（${monthBreakLines.map(l => `${l.position}爻${l.branch}`).join('、')}）`);
+  }
+  if (shiYao && dayBranch && BRANCH_CLASH[shiYao.branch] === dayBranch) {
+    volatileReasons.push(`日沖世爻（${dayBranch}沖${shiYao.branch}）`);
+  }
+  if (shiYao && dayBranch && BRANCH_COMBINE[shiYao.branch] === dayBranch && OVERCOMES[BRANCH_ELEMENT[dayBranch]] === shiYao.element) {
+    volatileReasons.push(`日合帶剋世爻（${dayBranch}合剋${shiYao.branch}）`);
+  }
+  const isVolatile = volatileReasons.length > 0;
 
   let pattern;
   let target;
   let plainText;
   let effect;
+  let targetLabel = hasExplicitUseGod ? '用神' : '世爻';
 
-  if (godStrong && !guiStrong) {
+  if (!hasExplicitUseGod || !hasRoles) {
+    // 獨立分支：未指定單一用神（例如閒神6爻），嚴禁套用用神／忌神平局模板
+    target = shiYao?.branch || dayBranch;
+    if (isVolatile) {
+      pattern = '無單一用神（局勢震盪）';
+      effect = 'neutral';
+      const shiDesc = shiYao ? `世爻第${shiYao.position}爻${shiYao.branch}` : '世爻';
+      plainText = `本卦未指定單一用神（全卦無用神／忌神角色分化），改以${shiDesc}與動變轉折論勢。卦見震盪訊號：${volatileReasons.join('、')}，不得判為平順無起伏；應期重點觀察${target}填實／沖空及關鍵動爻變局之時。`;
+    } else {
+      pattern = '無單一用神（以世爻為主）';
+      effect = 'neutral';
+      const shiDesc = shiYao ? `世爻第${shiYao.position}爻${shiYao.branch}` : '世爻';
+      plainText = `本卦未指定單一用神，改以${shiDesc}旺衰與動靜為主觀察，不套用用神／忌神平局判斷。`;
+    }
+  } else if (godStrong && !tabooThreat) {
     pattern = '藥旺病輕';
     target = god.branch;
-    plainText = `用神${god.branch}爻旺相有力（藥旺）、官鬼休囚（病輕）：事情本身根基穩健，應期在用神值日或值月之時前後，為順利成就之期。`;
+    plainText = `用神${god.branch}爻有氣（藥旺）、忌神${taboo ? `${taboo.position}爻${taboo.branch}休囚未動（病輕）` : '不顯（無顯忌）'}${originNote}：事情根基較穩，應期在用神值日或值月前後${isVolatile ? `（但卦見${volatileReasons.join('、')}，過程中仍有明顯調整）` : ''}。`;
     effect = 'positive';
-  } else if (!godStrong && tabooStrong) {
+  } else if (godStrong && tabooThreat) {
+    pattern = tabooMoving ? '藥旺忌動' : '藥旺忌重';
+    target = god.branch;
+    const threatDesc = tabooMoving
+      ? `忌神${taboo.position}爻${taboo.branch}（旺衰：${taboo.strength?.level || '平'}）發動剋用神（有阻礙）`
+      : `忌神${taboo.position}爻${taboo.branch}（旺衰：${taboo.strength?.level || '平'}）形成阻力`;
+    plainText = `用神${god.branch}爻雖有氣（藥旺），但${threatDesc}${originNote}：過程並非一路順遂，須防忌神掣肘；應期宜看忌神受制／用神逢生扶或值日之時${isVolatile ? `（兼見${volatileReasons.join('、')}）` : ''}。`;
+    effect = 'neutral';
+  } else if (!godStrong && tabooThreat) {
     pattern = '藥弱忌旺';
     target = taboo.branch;
-    plainText = `用神${god?.branch || '—'}休囚無力（藥弱）、忌神${taboo.branch}爻有氣（忌旺）：阻力為主，宜待忌神值日或值月、壓力宣洩之時方見轉機，此時宜守宜避。`;
-    effect = 'negative';
-  } else if (!godStrong && guiStrong) {
-    pattern = '藥弱病重';
-    target = gui.branch;
-    plainText = `用神休囚無力（藥弱）、官鬼${gui.branch}爻有氣（病重）：事情困擾為主，須待官鬼值日或值月、難關走完之時方能了局。`;
+    targetLabel = '忌神';
+    plainText = `用神${god.branch}休囚無力（藥弱）、忌神${taboo.position}爻${taboo.branch}有氣或發動（病重）${originNote}：阻力為主，宜待忌神受制或用神逢生扶之時方見轉機。`;
     effect = 'negative';
   } else if (godStrong && originStrong) {
     pattern = '藥旺有源';
     target = origin?.branch || god.branch;
-    plainText = `用神${god.branch}爻旺相、原神${origin.branch}爻亦有氣：後援充足、事情有底，應期在用神或原神值日／值月之時，可望穩定推展。`;
+    targetLabel = origin ? '原神' : '用神';
+    plainText = `用神${god.branch}爻旺相、原神${origin.branch}爻亦有氣：後援充足，應期在用神或原神值日／值月前後${isVolatile ? `（惟卦見${volatileReasons.join('、')}，推進時需保留緩衝）` : ''}。`;
     effect = 'positive';
+  } else if (isVolatile) {
+    pattern = '藥病牽制（局勢波動）';
+    target = god.branch;
+    plainText = `用神${god.branch}與阻力力量接近，但卦見震盪訊號：${volatileReasons.join('、')}，不可誤判為平順無起伏；應期先看${god.branch}逢生扶／出空或關鍵動爻落地之時。`;
+    effect = 'neutral';
+  } else if (!taboo) {
+    pattern = '藥平無顯忌';
+    target = god.branch;
+    plainText = `用神${god.branch}力量中性、卦中無明顯忌神，走勢相對平緩，應期取用神值日之時。`;
+    effect = 'neutral';
   } else {
     pattern = '藥病均平';
-    target = god?.branch || dayBranch;
-    plainText = '用神與忌神力量相當，應期取用神值日之時；整體平順無大起伏，宜按既定步驟穩定推進。';
+    target = god.branch;
+    plainText = `用神${god.branch}與忌神${taboo.branch}力量相當，未見明顯震盪訊號，應期取用神值日之時，宜按既定步驟穩定推進。`;
     effect = 'neutral';
   }
 
@@ -616,10 +843,12 @@ export function estimateYingQi(ctx = {}) {
     guiStrong,
     tabooStrong,
     originStrong,
+    isVolatile,
+    volatileReasons,
+    hasExplicitUseGod,
     plainText,
     effect,
-    // 建議觀察的干支時窗（以目標支為主，含相鄰月份）
-    windows: buildYingQiWindows(target, monthBranch, dayBranch)
+    windows: buildYingQiWindows(target, monthBranch, dayBranch, targetLabel)
   };
 }
 
@@ -628,49 +857,46 @@ export function estimateYingQi(ctx = {}) {
  * @param {string} targetBranch
  * @param {string} monthBranch
  * @param {string} dayBranch
+ * @param {string} [targetLabel='用神']
  * @returns {object[]}
  */
-function buildYingQiWindows(targetBranch, monthBranch, dayBranch) {
+function buildYingQiWindows(targetBranch, monthBranch, dayBranch, targetLabel = '用神') {
   const t = normBranch(targetBranch);
   if (!t) return [];
 
   const ti = branchIndex(t);
   const windows = [];
 
-  // 用神值日：未來 12 日中的該日（以目前日辰往後推算）
   const di = branchIndex(dayBranch);
   if (di >= 0) {
     for (let step = 1; step <= 12; step += 1) {
       const idx = (di + step) % 12;
       if (idx === ti) {
-        windows.push({ type: '值日', branch: branchAt(idx), daysLater: step, note: `約 ${step} 日後${branchAt(idx)}日，用神值日之應期` });
+        windows.push({ type: '值日', branch: branchAt(idx), daysLater: step, note: `約 ${step} 日後${branchAt(idx)}日，${targetLabel}值日之應期` });
         break;
       }
     }
   }
 
-  // 用神值月：下一個含目標支的月份（三合局相鄰月亦列入）
   const mi = branchIndex(monthBranch);
   if (mi >= 0) {
     for (let step = 1; step <= 12; step += 1) {
       const idx = (mi + step) % 12;
       if (idx === ti) {
-        windows.push({ type: '值月', branch: branchAt(idx), monthsLater: step, note: `約 ${step} 個月後${branchAt(idx)}月，用神值月之應期` });
+        windows.push({ type: '值月', branch: branchAt(idx), monthsLater: step, note: `約 ${step} 個月後${branchAt(idx)}月，${targetLabel}值月之應期` });
         break;
       }
     }
   }
 
-  // 沖用神之日：沖動可解鬱結
   const clash = BRANCH_CLASH[t];
   if (clash) {
-    windows.push({ type: '沖日', branch: clash, note: `${clash}日沖用神${t}，逢沖可解鬱、事情易有明確進展` });
+    windows.push({ type: '沖日', branch: clash, note: `${clash}日沖${targetLabel}${t}，逢沖可解鬱或沖空實動` });
   }
 
-  // 合用神之日：逢合易成
   const comb = BRANCH_COMBINE[t];
   if (comb) {
-    windows.push({ type: '合日', branch: comb, note: `${comb}日合用神${t}，逢合事易成、人事牽絆明顯` });
+    windows.push({ type: '合日', branch: comb, note: `${comb}日合${targetLabel}${t}，逢合易成、人事牽絆明顯` });
   }
 
   return windows;
@@ -1180,37 +1406,101 @@ export function buildClassicTexts(ctx = {}) {
 export function buildAdvancedAnalysis(ctx = {}) {
   const {
     yaoList = [], hexagram = null, changedHexagram = null, lines = [], changedLines = [],
+    movingLines = [],
     useGod = null, shiPosition = null, dayBranch = null, monthBranch = null,
-    dayStem = null, yearBranch = null, kongBranches = []
+    dayStem = null, yearBranch = null, hourBranch = null, kongBranches = []
   } = ctx;
 
   const branches = (Array.isArray(yaoList) ? yaoList : []).map(l => l.branch).filter(Boolean);
+  const pillarBranches = [yearBranch, monthBranch, dayBranch, hourBranch].filter(Boolean);
 
-  const sixClashCombine = analyzeSixClashCombine({ hexagram, changedHexagram });
-  const tripleHarmony = analyzeTripleHarmony(branches, { monthBranch, dayBranch });
-  const punishment = analyzePunishment(branches);
+  const sixClashCombine = analyzeSixClashCombine({ hexagram, changedHexagram, movingLines });
+  const tripleHarmonies = analyzeAllTripleHarmonies(branches, { monthBranch, dayBranch, yaoList, kongBranches });
+  const tripleHarmony = tripleHarmonies[0] || null;
+  const punishment = analyzePunishment(branches, { pillarBranches, yaoList });
   const fanyin = analyzeFanyin({ hexagram, changedHexagram, lines, changedLines });
-  const voidInfo = analyzeVoid({ kongBranches, dayBranch, monthBranch, useGod });
+  const voidInfo = analyzeVoid({ kongBranches, dayBranch, monthBranch, useGod, yaoList });
   const tomb = analyzeTomb({ yaoList, dayBranch, monthBranch, useGod });
-  const yingQi = estimateYingQi({ yaoList, useGod, monthBranch, dayBranch, changedHexagram });
+  const yingQi = estimateYingQi({
+    yaoList,
+    useGod,
+    monthBranch,
+    dayBranch,
+    changedHexagram,
+    sixClashCombine,
+    shiPosition
+  });
   const twelveStages = analyzeTwelveStages({ yaoList, useGod, dayBranch, monthBranch, shiPosition });
   const shenSha = computeShenSha({ dayStem, dayBranch, monthBranch, yearBranch });
   const shenShaLines = analyzeShenShaOnLines({ shenSha, yaoList, useGod });
   const guaShen = computeGuaShen({ monthBranch, shiPosition });
-  const classics = buildClassicTexts({ hexagram, movingLines: ctx.movingLines, shiPosition, useGod });
+  const classics = buildClassicTexts({ hexagram, movingLines, shiPosition, useGod });
 
-  // ===== 格局徽章（用於 UI 徽章列）=====
+  // ===== 格局徽章（用於 UI 徽章列）＋ 條件化說明（用於 LLM 提示詞）=====
   const patterns = [];
-  if (sixClashCombine.hasPattern) patterns.push(sixClashCombine.pattern);
-  if (tripleHarmony) patterns.push(tripleHarmony.kind);
-  if (punishment) patterns.push(punishment.type);
-  if (fanyin.kind) patterns.push(fanyin.kind);
-  if (voidInfo.hasVoid) patterns.push(voidInfo.type);  if (tomb.hasTomb) patterns.push(...tomb.types);
-  if (yingQi.pattern) patterns.push(yingQi.pattern);
+  const patternDetails = [];
+
+  if (sixClashCombine.hasPattern) {
+    patterns.push(sixClashCombine.pattern);
+    patternDetails.push({
+      name: sixClashCombine.pattern,
+      detail: sixClashCombine.plainText,
+      effect: sixClashCombine.effect
+    });
+  }
+  if (tripleHarmonies.length) {
+    for (const th of tripleHarmonies) {
+      patterns.push(th.displayKind || th.kind);
+      patternDetails.push({
+        name: `${th.displayKind || th.kind}（${th.name}）`,
+        detail: th.plainText,
+        effect: th.effect
+      });
+    }
+  }
+  if (punishment) {
+    patterns.push(punishment.type);
+    patternDetails.push({
+      name: punishment.type,
+      detail: punishment.plainText,
+      effect: punishment.effect
+    });
+  }
+  if (fanyin.kind) {
+    patterns.push(fanyin.kind);
+    patternDetails.push({
+      name: fanyin.kind,
+      detail: fanyin.plainText,
+      effect: fanyin.effect
+    });
+  }
+  if (voidInfo.hasVoid) {
+    patterns.push(voidInfo.type);
+    patternDetails.push({
+      name: voidInfo.type,
+      detail: voidInfo.plainText,
+      effect: voidInfo.effect
+    });
+  }
+  if (tomb.hasTomb) {
+    patterns.push(...tomb.types);
+    for (const td of tomb.details) {
+      patternDetails.push({
+        name: td.type,
+        detail: td.plainText,
+        effect: td.effect
+      });
+    }
+  }
+  if (yingQi.pattern) {
+    patterns.push(yingQi.pattern);
+    // 應期詳細敘述統一放在【應期時窗】，避免【本卦格局】與【應期時窗】重複輸出整段文字
+  }
 
   return {
     sixClashCombine,
     tripleHarmony,
+    tripleHarmonies,
     punishment,
     fanyin,
     void: voidInfo,
@@ -1222,6 +1512,7 @@ export function buildAdvancedAnalysis(ctx = {}) {
     guaShen,
     classics,
     patterns,
+    patternDetails,
     patternLabel: patterns.join('・') || '無特殊格局',
     plainText: [
       sixClashCombine.plainText,

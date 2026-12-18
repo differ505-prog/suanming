@@ -293,6 +293,168 @@ export function recommendScenario(question) {
 }
 
 /**
+ * 六親關鍵字映射表（用於「提問 → 主用神／副用神」自動映射）
+ */
+const USE_GOD_KEYWORDS = {
+  父母: {
+    scenarioId: 'study',
+    hint: '文件、證照、課程結業、報告、長輩與審核憑證',
+    keywords: [
+      '課程', '課', '上課', '畢業', '結業', '證照', '執照', '考試', '考照',
+      '報告', '論文', '作業', '文書', '文件', '合約', '契約', '簽證', '申請',
+      '資格', '成績', '上榜', '學業', '學習', '進修', '師長', '老師', '長輩', '父母'
+    ]
+  },
+  子孫: {
+    scenarioId: 'general',
+    hint: '作品、成品完成度、修復製作與創作',
+    keywords: [
+      '完成度', '板子', '作品', '修復', '製作', '創作',
+      '產出', '成品', '設計', '手作', '施工', '修', '放鬆',
+      '快樂', '解壓', '健康', '身體', '小孩', '子女', '寵物'
+    ]
+  },
+  兄弟: {
+    scenarioId: 'general',
+    hint: '同儕、夥伴、競爭者、同事與資源分攤',
+    keywords: ['同儕', '競爭', '同事', '同學', '合夥', '夥伴', '朋友', '同輩', '分攤', '手足', '兄弟']
+  },
+  妻財: {
+    scenarioId: 'consumption',
+    hint: '金錢、報價、預算、收入成本與伴侶關係',
+    keywords: [
+      '報價', '金錢', '薪資', '薪水', '收入', '預算', '成本', '價格', '費用',
+      '花錢', '買賣', '投資', '獲利', '賠償', '房租', '貸款', '錢', '財',
+      '太太', '老婆', '妻子', '伴侶', '女朋友', '女友'
+    ]
+  },
+  官鬼: {
+    scenarioId: 'career',
+    hint: '壓力、負荷趕工、加班、審核考核、主管責任、官方規定與風險',
+    keywords: [
+      '加班趕工', '趕工', '加班',
+      '審核', '審查', '考核', '壓力', '主管', '上司', '老闆', '升遷', '官司',
+      '訴訟', '處分', '責任', '風險', '故障', '延誤', '規定', '面試', '求職', '職位'
+    ]
+  }
+};
+
+/**
+ * 依使用者提問自動推導主用神與副用神（避免明確提問仍落回「整體形勢」）
+ * @param {string} question
+ * @returns {{ primary: object|null, secondary: object|null, candidates: object[] }|null}
+ */
+export function inferUseGodFromQuestion(question) {
+  if (typeof question !== 'string' || !question.trim()) return null;
+  const text = toTraditionalList([question.trim().toLowerCase()])[0] || question.trim().toLowerCase();
+
+  const hits = [];
+  for (const [relative, cfg] of Object.entries(USE_GOD_KEYWORDS)) {
+    let score = 0;
+    const matched = [];
+    // 由長到短匹配，避免子字串（如「課」與「課程」、「修」與「修復」）過度重複加分
+    const sortedKws = [...cfg.keywords].sort((a, b) => b.length - a.length);
+    let residual = text;
+    for (const kw of sortedKws) {
+      const normKw = toTraditionalList([kw.toLowerCase()])[0] || kw.toLowerCase();
+      if (!normKw) continue;
+      // 若單字關鍵字已被同組更長關鍵字涵蓋（如「修」已含於「修復」），不重複列入
+      if (normKw.length === 1 && matched.some(m => m.length >= 2 && m.includes(normKw))) continue;
+      if (residual.includes(normKw)) {
+        score += normKw.length >= 3 ? 4 : (normKw.length === 2 ? 3 : 1);
+        matched.push(kw);
+        if (normKw.length >= 2) {
+          residual = residual.split(normKw).join(' ');
+        }
+      }
+    }
+    if (score > 0) {
+      hits.push({
+        relative,
+        scenarioId: cfg.scenarioId,
+        hint: cfg.hint,
+        score,
+        matched
+      });
+    }
+  }
+
+  if (!hits.length) return null;
+
+  // 若同時命中「畢業／課程」（父母）與「作品／修復」（子孫），父母（結果／結業）為主、子孫（過程／產出）為副
+  hits.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    const priority = { 父母: 5, 官鬼: 4, 妻財: 3, 子孫: 2, 兄弟: 1 };
+    return (priority[b.relative] || 0) - (priority[a.relative] || 0);
+  });
+
+  // 針對「課程＋畢業」同時出現時確保主用神優先取父母
+  const parentHit = hits.find(h => h.relative === '父母');
+  if (parentHit && parentHit.matched.includes('畢業') && parentHit.matched.some(k => k.includes('課'))) {
+    const idx = hits.indexOf(parentHit);
+    if (idx > 0) {
+      hits.splice(idx, 1);
+      hits.unshift(parentHit);
+    }
+  }
+
+  return {
+    primary: hits[0] || null,
+    secondary: hits[1] || null,
+    candidates: hits
+  };
+}
+
+/**
+ * 偵測提問是否為二選一／要不要的決策型問題
+ * @param {string} question
+ * @returns {{ isDecision: boolean, type: 'yes_no'|'choice'|null, trigger: string|null, optionA: string|null, optionB: string|null }}
+ */
+export function detectDecisionQuestion(question) {
+  if (typeof question !== 'string' || !question.trim()) {
+    return { isDecision: false, type: null, trigger: null, optionA: null, optionB: null };
+  }
+  const text = toTraditionalList([question.trim()])[0] || question.trim();
+
+  const choiceMatch = text.match(/([^，。！？（）()\s]{1,16})\s*還是\s*([^，。！？（）()\s]{1,16})/);
+  if (choiceMatch) {
+    return {
+      isDecision: true,
+      type: 'choice',
+      trigger: '還是',
+      optionA: `方案 A：${choiceMatch[1].replace(/^(要|先|該|選|去)/, '').trim() || choiceMatch[1]}`,
+      optionB: `方案 B：${choiceMatch[2].trim()}`
+    };
+  }
+
+  const yesNoPatterns = [
+    { re: /要不要([^，。！？（）()]{1,14})/, label: '要不要' },
+    { re: /該不該([^，。！？（）()]{1,14})/, label: '該不該' },
+    { re: /應不應該([^，。！？（）()]{1,14})/, label: '應不應該' },
+    { re: /值不值得([^，。！？（）()]{1,14})/, label: '值不值得' },
+    { re: /適不適合([^，。！？（）()]{1,14})/, label: '適不適合' },
+    { re: /是否[要該]([^，。！？（）()]{1,14})/, label: '是否要／該' },
+    { re: /能不能([^，。！？（）()]{1,14})/, label: '能不能' }
+  ];
+
+  for (const p of yesNoPatterns) {
+    const m = text.match(p.re);
+    if (m) {
+      const action = (m[1] || '').trim();
+      return {
+        isDecision: true,
+        type: 'yes_no',
+        trigger: p.label,
+        optionA: action ? `方案 A：執行「${action}」` : '方案 A：採取行動',
+        optionB: action ? `方案 B：暫不「${action}」（改按常規節奏）` : '方案 B：維持常規／暫不執行'
+      };
+    }
+  }
+
+  return { isDecision: false, type: null, trigger: null, optionA: null, optionB: null };
+}
+
+/**
  * 取得某個場景（主題）的完整設定
  * @param {string} scenarioId
  * @returns {object|null}

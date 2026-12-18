@@ -54,6 +54,16 @@ export const BRANCH_COMBINE = {
   午: '未', 未: '午'
 };
 
+/** 地支六害／相穿（完整 6 組） */
+export const BRANCH_HARM = {
+  子: '未', 未: '子',
+  丑: '午', 午: '丑',
+  寅: '巳', 巳: '寅',
+  卯: '辰', 辰: '卯',
+  申: '亥', 亥: '申',
+  酉: '戌', 戌: '酉'
+};
+
 /** 地支三合局 */
 export const BRANCH_TRIPLE = [
   { branches: ['申', '子', '辰'], element: '水', name: '申子辰合水局' },

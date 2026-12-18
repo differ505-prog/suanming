@@ -1,0 +1,303 @@
+/**
+ * 六爻中層引擎回歸測試（震為雷 → 地天泰｜丙午年 庚子月 丁卯日 壬寅時）
+ * ＋ 獨立本機閉環評分模組隱私隔離驗證
+ */
+import { describe, it, expect } from 'vitest';
+import { readFileSync, existsSync } from 'node:fs';
+import { castLiuYao } from '../js/liuyao.js';
+import { computeChangeRelations, buildInteractions } from '../js/liuyao-rules.js';
+import { inferUseGodFromQuestion, detectDecisionQuestion } from '../js/liuyao-scenarios.js';
+import { buildLiuYaoPrompt, buildPrompt } from '../js/prompt.js';
+import { appendAuditLoop, loadAuditAppendix } from '../scripts/export-audit-prompt.mjs';
+
+const REGRESSION_QUESTION = '12/19天亮後的家具修復課，剩三張板子（我一天可以修兩張，在考慮要不要加班修3張）因為我如果沒有如期畢業中途需要先離開惠州陪太太香港旅遊還得自己再回惠州';
+
+const castRegression = (extra = {}) => castLiuYao({
+  year: 2026,
+  month: 12,
+  day: 19,
+  hour: 3,
+  castMethod: 'manual',
+  manualValues: [7, 6, 6, 9, 8, 8],
+  scenario: 'general',
+  ...extra
+});
+
+describe('回歸案例｜底層排盤不退步（震為雷 → 地天泰）', () => {
+  const r = castRegression({ question: REGRESSION_QUESTION });
+
+  it('四柱、本變卦、動爻、世應、旬空正確', () => {
+    expect(`${r.yearGanZhi}年 ${r.monthGanZhi}月 ${r.dayGanZhi}日 ${r.hourGanZhi}時`).toBe('丙午年 庚子月 丁卯日 壬寅時');
+    expect(r.hexagram.name).toBe('震為雷');
+    expect(r.changedHexagram.name).toBe('地天泰');
+    expect(r.movingLines).toEqual([2, 3, 4]);
+    expect(r.hexagram.shi).toBe(6);
+    expect(r.hexagram.ying).toBe(3);
+    expect(r.kong).toEqual(['戌', '亥']);
+  });
+});
+
+describe('Phase 1-1｜【變爻作用】分類補齊且不誤判無動爻', () => {
+  it('正確辨識 2/3 爻伏吟與 4 爻午→丑（化洩＋相害）', () => {
+    const r = castRegression({ question: REGRESSION_QUESTION });
+    const types = r.changeRelations.map(x => `${x.position}:${x.type}`);
+    expect(types).toContain('2:伏吟');
+    expect(types).toContain('3:伏吟');
+    expect(types).toContain('4:化洩');
+    expect(types).toContain('4:相害');
+
+    const prompt = buildLiuYaoPrompt({ result: r, scenario: r.scenario, question: REGRESSION_QUESTION });
+    expect(prompt).not.toContain('（無動爻，無變爻作用）');
+    expect(prompt).toContain('第2爻 伏吟');
+    expect(prompt).toContain('第3爻 伏吟');
+    expect(prompt).toContain('第4爻 化洩');
+    expect(prompt).toContain('第4爻 相害');
+  });
+
+  it('有動爻但無任何特殊作用時，不得顯示「無動爻」', () => {
+    const fake = {
+      ...castRegression(),
+      changeRelations: [],
+      movingLines: [2, 3, 4]
+    };
+    const prompt = buildLiuYaoPrompt({ result: fake, scenario: 'general', question: '' });
+    expect(prompt).not.toContain('（無動爻，無變爻作用）');
+    expect(prompt).toContain('有動爻');
+  });
+
+  it('computeChangeRelations 直接驗證伏吟與午→丑', () => {
+    const fuyin = computeChangeRelations({
+      original: { position: 2, branch: '寅', element: '木' },
+      changed: { position: 2, branch: '寅', element: '木' }
+    });
+    expect(fuyin.some(x => x.type === '伏吟')).toBe(true);
+
+    const wuChou = computeChangeRelations({
+      original: { position: 4, branch: '午', element: '火', states: ['月破'] },
+      changed: { position: 4, branch: '丑', element: '土' }
+    });
+    expect(wuChou.some(x => x.type === '化洩')).toBe(true);
+    expect(wuChou.some(x => x.type === '相害')).toBe(true);
+    expect(wuChou.map(x => x.plainText).join('')).toContain('月破');
+  });
+});
+
+describe('Phase 1-2｜四神分佈與應期／格局不出現 0===0 矛盾', () => {
+  it('無明確用神（閒神6爻）且具震盪訊號時，不得輸出藥病均平或平順無大起伏', () => {
+    const r = castRegression({ question: '' });
+    expect(r.useGod).toBeNull();
+    expect(r.advanced.yingQi.pattern).not.toBe('藥病均平');
+    expect(r.advanced.yingQi.plainText).not.toContain('用神與忌神力量相當');
+    expect(r.advanced.yingQi.plainText).not.toContain('整體平順無大起伏');
+    expect(r.advanced.yingQi.plainText).toContain('震盪訊號');
+
+    const prompt = buildLiuYaoPrompt({ result: r, scenario: 'general', question: '' });
+    expect(prompt).toContain('閒神6爻');
+    expect(prompt).not.toContain('用神與忌神力量相當');
+    expect(prompt).not.toContain('整體平順無大起伏');
+  });
+});
+
+describe('Phase 1-3｜【五層因果流】順序、日辰層、全動爻與狀態修正', () => {
+  it('嚴格依 日辰→暗動→動爻→變爻→伏神 排序，且含日辰合中帶剋、1爻洩於日辰、2/3/4全動爻', () => {
+    const r = castRegression({ question: REGRESSION_QUESTION });
+    const steps = r.interactions.map(i => i.step);
+    for (let i = 1; i < steps.length; i += 1) {
+      expect(steps[i]).toBeGreaterThanOrEqual(steps[i - 1]);
+    }
+
+    const prompt = buildLiuYaoPrompt({ result: r, scenario: r.scenario, question: REGRESSION_QUESTION });
+    const section = prompt.split('【五層因果流')[1].split('【應期時窗】')[0];
+    expect(section).toContain('【日辰】');
+    expect(section).toContain('合中帶剋');
+    expect(section).toContain('洩於日辰');
+    expect(section).not.toContain('五行同屬水');
+    expect(section).toContain('第2爻庚寅發動');
+    expect(section).toContain('第3爻庚辰（應爻）發動');
+    expect(section).toContain('第4爻庚午發動');
+    expect(section).toContain('逢月破');
+    expect(section).toContain('破而逢生、力道打折');
+  });
+
+  it('buildInteractions 對水爻臨卯日判為「洩」而非「比和」', () => {
+    const list = buildInteractions({
+      yaoList: [{ position: 1, stem: '庚', branch: '子', element: '水', moving: false, states: [] }],
+      changedByPosition: new Map(),
+      dayGanZhi: '丁卯',
+      dayBranch: '卯',
+      monthBranch: '子',
+      kongBranches: ['戌', '亥'],
+      useGod: { position: 1, stem: '庚', branch: '子', element: '水', states: [] },
+      shiYao: null
+    });
+    expect(list[0].relation).toBe('洩');
+    expect(list[0].plainText).not.toContain('同屬');
+  });
+});
+
+describe('Phase 1-4｜【本卦格局】條件化說明', () => {
+  it('寫明真三合來源與中神狀態、無恩之刑半刑缺巳、假空涉事爻與理由、六沖變六合轉向', () => {
+    const r = castRegression({ question: REGRESSION_QUESTION });
+    const prompt = buildLiuYaoPrompt({ result: r, scenario: r.scenario, question: REGRESSION_QUESTION });
+    const section = prompt.split('【本卦格局】')[1].split('【變爻作用】')[0];
+
+    expect(section).toContain('六沖變六合');
+    expect(section).toContain('地天泰（六合）');
+    expect(section).toContain('申子辰合水局');
+    expect(section).toContain('中神子臨月建');
+    expect(section).toContain('參與支皆不落空');
+    expect(section).toContain('無恩之刑（半刑・缺巳）');
+    expect(section).toContain('假空');
+    expect(section).toContain('6爻世爻庚戌');
+  });
+});
+
+describe('Phase 1-5 & 1-6 & 1-7｜提問映射、摘要清理、雙引擎尺度與二選一輸出', () => {
+  it('提問關鍵字自動映射為主父母／副子孫，並偵測要不要二選一', () => {
+    const inferred = inferUseGodFromQuestion(REGRESSION_QUESTION);
+    expect(inferred.primary.relative).toBe('父母');
+    expect(inferred.secondary.relative).toBe('子孫');
+
+    const dec = detectDecisionQuestion(REGRESSION_QUESTION);
+    expect(dec.isDecision).toBe(true);
+    expect(dec.optionA).toContain('加班修3張');
+  });
+
+  it('摘要不再含「本宮卦力量最純粹」，且明確列出全部動爻', () => {
+    const r = castRegression({ question: REGRESSION_QUESTION });
+    const prompt = buildLiuYaoPrompt({
+      result: r,
+      scenario: r.scenario,
+      question: REGRESSION_QUESTION,
+      ziweiResult: { mingStar: '紫微', shenStar: '天機', fiveElementsClass: '木三局' }
+    });
+    expect(prompt).not.toContain('本宮卦力量最純粹');
+    expect(prompt).toContain('共 3 個動爻：第 2、3、4 爻動');
+    expect(prompt).toContain('不與單日六爻吉凶平權投票');
+    expect(prompt).toContain('## 方案比較（二選一決策）');
+  });
+
+  it('R2｜修正病藥誤判原神、補齊寅午戌／辰戌沖／暗動無／閒神標籤／副用神／摘要雙伏吟／淨作用結算表', () => {
+    const r = castRegression({ question: REGRESSION_QUESTION });
+    // 1. 病藥論：不得誤把原神官鬼當「病輕」
+    expect(r.advanced.yingQi.plainText).not.toContain('官鬼休囚（病輕）');
+    expect(r.advanced.yingQi.pattern).toBe('藥旺忌動');
+    expect(r.advanced.yingQi.plainText).toContain('忌神3爻辰（旺衰：衰）發動剋用神');
+
+    // 2. 三合同時偵測申子辰＋寅午戌
+    const triNames = r.advanced.tripleHarmonies.map(t => t.name);
+    expect(triNames).toContain('申子辰合水局');
+    expect(triNames).toContain('寅午戌合火局');
+
+    // 3. 「加班」移出子孫關鍵字
+    const inferred = inferUseGodFromQuestion(REGRESSION_QUESTION);
+    const childMatch = inferred.candidates.find(c => c.relative === '子孫');
+    const ghostMatch = inferred.candidates.find(c => c.relative === '官鬼');
+    expect(childMatch.matched).not.toContain('加班');
+    expect(ghostMatch.matched).toContain('加班');
+
+    // 4. 因果流含 辰戌相沖、暗動無、2爻洩1爻、4爻剋5爻原神、日辰耗原神
+    const prompt = buildLiuYaoPrompt({ result: r, scenario: r.scenario, question: REGRESSION_QUESTION });
+    expect(prompt).toContain('【閒神】');
+    expect(prompt).toContain('【副用神（子孫）】');
+    expect(prompt).toContain('・【暗動】（無暗動爻）');
+    expect(prompt).toContain('辰戌相沖');
+    expect(prompt).toContain('動而洩耗用神之氣');
+    expect(prompt).toContain('主動衝撞／施加壓力給原神');
+    expect(prompt).toContain('需耗力應對日辰');
+    expect(prompt).toContain('【主要角色淨作用結算表】');
+
+    // 5. 摘要不再誤刪第3爻伏吟，且移除過度樂觀錨定句
+    const summarySection = prompt.split('【本站已產生的白話摘要')[1].split('# 提問情境')[0];
+    expect(summarySection).toContain('第2爻 伏吟');
+    expect(summarySection).toContain('第3爻 伏吟');
+    expect(summarySection).not.toContain('可放心推進');
+    expect(summarySection).not.toContain('猶豫的成本比失敗的成本更高');
+
+    // 6. 【本卦格局】不再重複印出整段【應期時窗】文字
+    const patternSection = prompt.split('【本卦格局】')[1].split('【變爻作用】')[0];
+    expect(patternSection).not.toContain('藥旺忌動');
+
+    // 7. 規則 15 明確允許引用提問原文數字
+    expect(prompt).toContain('直接引用提問原文的數字');
+  });
+
+  it('R3｜修正五行相沖誤判比和 P0、三合分級命名、世應辰戌沖、跨爻變參考、旅遊移除與方案風險映射', () => {
+    const r = castRegression({ question: REGRESSION_QUESTION });
+    const prompt = buildLiuYaoPrompt({ result: r, scenario: r.scenario, question: REGRESSION_QUESTION });
+
+    // 1. P0：不得將午子／寅申誤標「比和」
+    expect(prompt).not.toContain('與用神比和，並與用神午子');
+    expect(prompt).not.toContain('與原神比和，並與原神寅申');
+    expect(prompt).toContain('與用神午子火水相沖');
+    expect(prompt).toContain('與原神寅申木金相沖');
+    expect(prompt).toContain('辰戌土土比和相沖');
+    expect(prompt).not.toContain('與原神互動');
+
+    // 2. 三合分級命名＋結算表含跨爻變參考與三合
+    expect(prompt).toContain('待合局（申子辰合水局）');
+    expect(prompt).toContain('破空合局（寅午戌合火局）');
+    expect(prompt).toContain('跨爻變參考：');
+    expect(prompt).toContain('｜三合：');
+    expect(prompt).toContain('口徑說明：京房主流論變爻主作用本位動爻');
+
+    // 3. 世應關係不再漏掉辰戌相沖
+    const shiYingLine = prompt.split('・世應關係：')[1].split('\n')[0];
+    expect(shiYingLine).toContain('戌辰相沖');
+    expect(shiYingLine).toContain('應爻發動沖世');
+
+    // 4. 副用神剔除旅遊、方案風險映射預綁定、清除多餘空格
+    const inferred = inferUseGodFromQuestion(REGRESSION_QUESTION);
+    const childMatch = inferred.candidates.find(c => c.relative === '子孫');
+    expect(childMatch.matched).not.toContain('旅遊');
+    expect(prompt).toContain('【方案風險映射');
+    expect(prompt).toContain('「加班修3張」的代價與回報');
+    expect(prompt).not.toContain('「加班修3張」 的代價與回報');
+  });
+});
+
+describe('Phase 2（方案 2）｜閉環評分模組僅存本機文件／腳本，不污染正式前端 Prompt', () => {
+  it('buildPrompt／buildLiuYaoPrompt 正式輸出完全不含評分除錯附錄', () => {
+    const r = castRegression({ question: REGRESSION_QUESTION });
+    const prodPrompt = buildPrompt({
+      engine: 'liuyao',
+      result: r,
+      scenario: r.scenario,
+      question: REGRESSION_QUESTION
+    });
+    expect(prodPrompt).not.toContain('引擎閉環評分與除錯回饋');
+    expect(prodPrompt).not.toContain('附錄：引擎閉環評分');
+  });
+
+  it('appendAuditLoop 開啟時附加四維度評分模板並分離字數上限；關閉時保持純淨', () => {
+    const r = castRegression({ question: REGRESSION_QUESTION });
+    const base = buildPrompt({ engine: 'liuyao', result: r, scenario: r.scenario, question: REGRESSION_QUESTION });
+
+    const withAudit = appendAuditLoop(base, { enabled: true });
+    expect(withAudit).toContain('引擎閉環評分與除錯回饋');
+    expect(withAudit).toContain('不含文末「引擎閉環評分與除錯回饋」附錄字數');
+    expect(withAudit).toContain('[P0/P1/P2]');
+    expect(withAudit).toContain(loadAuditAppendix());
+
+    const withoutAudit = appendAuditLoop(base, { enabled: false });
+    expect(withoutAudit).toBe(base);
+  });
+
+  it('若 dist/bundle.js 存在，不得包含閉環評分附錄文字（含 Unicode 跳脫比對）', () => {
+    const bundlePath = new URL('../dist/bundle.js', import.meta.url);
+    if (existsSync(bundlePath)) {
+      const bundle = readFileSync(bundlePath, 'utf8');
+      expect(bundle).not.toContain('引擎閉環評分與除錯回饋');
+      expect(bundle).not.toContain('AUDIT_APPENDIX_START');
+      expect(bundle).not.toContain('[P0/P1/P2]');
+      expect(bundle).not.toContain('X.X / 10');
+    }
+  });
+
+  it('build.mjs 預設關閉 __ENABLE_LLM_AUDIT_LOOP__，僅明確 === true 時開啟', () => {
+    const buildSrc = readFileSync(new URL('../build.mjs', import.meta.url), 'utf8');
+    expect(buildSrc).toContain("process.env.ENABLE_LLM_AUDIT_LOOP === 'true'");
+    expect(buildSrc).toContain('__ENABLE_LLM_AUDIT_LOOP__');
+    expect(buildSrc).toContain('noindex,nofollow');
+  });
+});

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node build.mjs --dev",
     "build": "node build.mjs && node scripts/generate-status.mjs",
+    "build:audit": "ENABLE_LLM_AUDIT_LOOP=true node build.mjs && node scripts/generate-status.mjs",
     "watch": "node build.mjs --watch",
     "test": "vitest run",
     "test:watch": "vitest",

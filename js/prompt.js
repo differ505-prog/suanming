@@ -10,6 +10,25 @@
  */
 
 import { normalizeDiZhi } from './ziwei.js';
+import { inferUseGodFromQuestion, detectDecisionQuestion } from './liuyao-scenarios.js';
+
+// 建置期閉環稽核開關（僅私密部署開啟 ENABLE_LLM_AUDIT_LOOP=true；正式版由 esbuild tree-shake 完全移除）
+const ENABLE_LLM_AUDIT_LOOP = typeof __ENABLE_LLM_AUDIT_LOOP__ !== 'undefined' && __ENABLE_LLM_AUDIT_LOOP__ === true;
+const AUDIT_LOOP_APPENDIX = typeof __AUDIT_LOOP_APPENDIX__ !== 'undefined' ? __AUDIT_LOOP_APPENDIX__ : '';
+
+/**
+ * 若建置期啟用閉環稽核，統一於各引擎 Prompt 尾端附加單一來源附錄並分離字數上限
+ * @param {string} prompt
+ * @returns {string}
+ */
+function withBuildTimeAuditLoop(prompt) {
+  if (!prompt || !ENABLE_LLM_AUDIT_LOOP || !AUDIT_LOOP_APPENDIX) return prompt;
+  const separated = prompt.replace(
+    /# 字數\n(全文不超過\s*\d+\s*字。)/,
+    '# 字數\n$1（**僅計算上方正式解讀內容，不含文末「引擎閉環評分與除錯回饋」附錄字數**）'
+  );
+  return `${separated}\n\n${AUDIT_LOOP_APPENDIX}`;
+}
 
 /**
  * 建構「梅花易數」AI 解讀 Prompt
@@ -33,7 +52,7 @@ function buildMeihuaPrompt(ctx) {
   const detail = result.detail || {};
   const formulaLines = [detail.formula, detail.formula2, detail.formula3].filter(Boolean);
 
-  return `你是一位精通《周易》與梅花易數的命理師，正在為使用者解讀一則剛起出的卦。
+  return withBuildTimeAuditLoop(`你是一位精通《周易》與梅花易數的命理師，正在為使用者解讀一則剛起出的卦。
 
 # 規則（務必遵守）
 1. 只能引用下方「卦象資料」中出現的卦名、爻辭、體用、互卦、變卦。**絕不可杜撰**任何卦名、經文、星曜、宜忌或數字。
@@ -81,7 +100,7 @@ ${personaName ? `【求卦者】${personaName}` : ''}
 （2-3 條，以「・」開頭，每條一行，格式為「做什麼 → 為什麼」。必須對應上面的提醒。）
 
 # 字數
-全文不超過 550 字。`;
+全文不超過 550 字。`);
 }
 
 /**
@@ -116,8 +135,8 @@ function buildLiuYaoPrompt(ctx) {
       ? `　→ 變：${l.changedLine.stem}${l.changedLine.branch}（${l.changedLine.element}）${l.changedLine.relative}`
       : '';
 
-    // v5.0：四神角色
-    const role = l.role && l.role !== '閒神' ? `【${l.role}】` : '';
+    // v5.0：四神角色（全部角色皆標出，確保與【四神角色分佈】一致）
+    const role = l.role ? `【${l.role}】` : '';
 
     return `  ${l.position}爻 ${l.stem}${l.branch}（${l.element}）${l.relative} ${l.beast} ${l.yang ? '陽爻' : '陰爻'} ${role}${marks}${hidden}${changed}`;
   }).join('\n');
@@ -126,19 +145,65 @@ function buildLiuYaoPrompt(ctx) {
     ? `${result.changedHexagram.name}（${result.changedHexagram.palace}宮${result.changedHexagram.element}·${result.changedHexagram.type}）`
     : '無（六爻皆靜）';
 
-  const useGodText = result.useGod
-    ? `${result.useGod.relative}，落${result.useGod.position}爻${result.useGod.branch}（${result.useGod.element}），旺衰：${result.useGod.strength.level}（${result.useGod.strength.desc || '無明顯生剋'}）${result.useGod.states?.length ? '，狀態：' + result.useGod.states.join('、') : ''}${result.useGod.isHidden ? '，**本卦不見用神，此為伏神**（藏於第 ' + result.useGod.hiddenHost + ' 爻下）' : ''}`
-    : '本卦不見明顯用神，以世爻為主';
+  const secRel = result.scenarioConfig?.secondaryRelative || null;
+  const secLines = secRel ? (result.yaoList || []).filter(l => l.relative === secRel) : [];
+  const secLineText = secRel
+    ? (secLines.length
+      ? `\n【副用神（${secRel}）】${secLines.map(l => `第${l.position}爻${l.stem}${l.branch}（${l.element}）${l.moving ? '【動】' : '【靜】'}，旺衰：${l.strength?.level || '平'}${l.states?.length ? '，狀態：' + l.states.join('、') : ''}${l.states?.includes('月破') ? '（逢月破，實質力道偏弱）' : ''}`).join('；')}`
+      : `\n【副用神（${secRel}）】本卦未上卦`)
+    : '';
 
-  // v5.0：變爻作用
+  const useGodStrengthNote = result.useGod
+    ? (result.useGod.strength?.desc?.includes('臨月建') && result.useGod.strength?.level === '相'
+      ? '；臨月建當令，因受日辰微洩故引擎評級記為「相」'
+      : '')
+    : '';
+
+  const useGodText = result.useGod
+    ? `${result.useGod.relative}，落${result.useGod.position}爻${result.useGod.branch}（${result.useGod.element}），旺衰：${result.useGod.strength.level}（${result.useGod.strength.desc || '無明顯生剋'}${useGodStrengthNote}）${result.useGod.states?.length ? '，狀態：' + result.useGod.states.join('、') : ''}${result.useGod.isHidden ? '，**本卦不見用神，此為伏神**（藏於第 ' + result.useGod.hiddenHost + ' 爻下）' : ''}${secLineText}`
+    : (result.scenarioConfig?.relative && result.scenarioConfig.relative !== '世爻'
+      ? `本卦不見明顯「${result.scenarioConfig.relative}」用神，改併參世爻狀態${secLineText}`
+      : '未指定單一六親用神（全卦角色皆為閒神），以世爻與動變為主');
+
+  // v5.0：變爻作用（區分「無動爻」與「有動爻但無特殊作用」）
+  const hasMoving = (result.movingLines || []).length > 0;
   const changeRelationText = (result.changeRelations || []).length
     ? result.changeRelations.map(r => `  ・第${r.position}爻 ${r.type}：${r.plainText}`).join('\n')
-    : '  （無動爻，無變爻作用）';
+    : (hasMoving
+      ? `  （有動爻：第 ${result.movingLines.join('、')} 爻發動，但無回頭生剋、進退神、伏吟、化洩或相害等特殊變爻作用）`
+      : '  （無動爻，無變爻作用）');
 
-  // v5.0：五層因果流（取關鍵三條）
-  const interactionText = (result.keyInteractions || []).length
-    ? result.keyInteractions.map(i => `  ・【${i.layer}】${i.plainText}`).join('\n')
+  // v5.0：五層因果流（嚴格依 日辰 → 暗動 → 動爻 → 變爻 → 伏神 排序，完整列出關鍵層）
+  const orderedInteractions = (Array.isArray(result.interactions) && result.interactions.length
+    ? result.interactions
+    : (result.keyInteractions || [])
+  ).slice().sort((a, b) => (a.step || 0) - (b.step || 0));
+
+  const hasDarkMove = orderedInteractions.some(i => i.layer === '暗動');
+  const interactionLines = [];
+  if (orderedInteractions.length) {
+    let insertedDarkEmpty = false;
+    for (const i of orderedInteractions) {
+      if (!hasDarkMove && !insertedDarkEmpty && (i.step || 0) > 2) {
+        interactionLines.push('  ・【暗動】（無暗動爻）');
+        insertedDarkEmpty = true;
+      }
+      interactionLines.push(`  ・【${i.layer}】${i.plainText}`);
+    }
+    if (!hasDarkMove && !insertedDarkEmpty) interactionLines.push('  ・【暗動】（無暗動爻）');
+  }
+  const interactionText = interactionLines.length
+    ? interactionLines.join('\n')
     : '  （無明顯生剋鏈）';
+
+  // 主要角色淨作用結算表（Net Impact Ledger：含跨爻變爻參考與三合局）
+  const ledgerText = (result.netImpactLedger || []).length
+    ? '\n' + result.netImpactLedger.map(a => {
+      const cross = (a.crossChanged || []).length ? `｜跨爻變參考：${a.crossChanged.join('、')}` : '';
+      const trios = (a.trioNotes || []).length ? `｜三合：${a.trioNotes.join('、')}` : '';
+      return `  ・${a.label}（${a.position}爻${a.stemBranch}・${a.relative}・${a.strengthLevel}）｜助：${a.helps.join('、') || '無'}｜阻：${a.drags.join('、') || '無'}｜折損：${a.discounts.join('、') || '無'}${cross}${trios}｜淨偏向：${a.verdict}`;
+    }).join('\n')
+    : '';
 
   // v5.0：四神角色分佈
   const roleCounts = {};
@@ -155,26 +220,73 @@ function buildLiuYaoPrompt(ctx) {
     ? `  ・${result.advanced.yingQi.plainText}`
     : '  （卦象未直接給出應期線索）';
 
-  // v5.3 V53-2：格局徽章
-  const patternText = (result.advanced?.patterns || []).length
-    ? result.advanced.patterns.join('、')
-    : '無特殊格局';
+  // v5.3 V53-2：格局條件化說明（防幻覺守則禁止 LLM 自行計算地支關係，故需寫明構成要件與涉事爻位）
+  const patternDetails = Array.isArray(result.advanced?.patternDetails) ? result.advanced.patternDetails : [];
+  const patternText = patternDetails.length
+    ? '\n' + patternDetails.map(p => `  ・${p.name}：${p.detail}`).join('\n')
+    : ((result.advanced?.patterns || []).length
+      ? result.advanced.patterns.join('、')
+      : '無特殊格局');
 
   // v5.3 V53-2：白話摘要（供 AI 對齊語氣與結論方向）
   const simpleSummary = (result.summary || [])
     .map(s => `  ・${s.title}：${s.text}`)
     .join('\n');
 
-  // v5.3 V53-2：紫微雙引擎合參
-  const ziweiCrossRef = ctx.ziweiResult
-    ? `【紫微命盤（同一求卦者，另一引擎）】
-　命宮主星：${ctx.ziweiResult.mingStar || '未設定'}${ctx.ziweiResult.shenStar ? `　身主：${ctx.ziweiResult.shenStar}` : ''}
-${ctx.ziweiResult.fiveElementsClass ? `　五行局：${ctx.ziweiResult.fiveElementsClass}` : ''}
-　※ 本段為「另一套命理系統」的參考資料，與六爻卦象分屬不同體系。
-　※ 兩者若指向不同方向，**必須明確指出分歧並說明各自依據**，不可強行合併成單一結論。`
+  // 提問 → 用神自動映射（若 result 尚未自動映射但提問含明確關鍵字，一併補充提示）
+  const qMapping = result.questionMapping || (scenario === 'general' && question ? inferUseGodFromQuestion(question) : null);
+  const scenarioDisplay = result.scenarioConfig?.autoMapped
+    ? `${result.scenarioConfig.label}（${result.scenarioConfig.hint}）`
+    : (qMapping?.primary
+      ? `自動偵測主題｜主用神：${qMapping.primary.relative}（關鍵字：${qMapping.primary.matched.join('、')}）${qMapping.secondary ? `｜副用神：${qMapping.secondary.relative}（關鍵字：${qMapping.secondary.matched.join('、')}）` : ''}`
+      : scenarioLabel(scenario));
+
+  // 二選一／要不要決策型提問偵測 ＋ 引擎預綁定「方案風險映射」
+  const decisionInfo = detectDecisionQuestion(question);
+  const brokenOrHarm = (result.yaoList || []).filter(l => l.moving && ((l.states || []).includes('月破') || (result.changeRelations || []).some(r => r.position === l.position && ['相害', '化洩', '伏吟', '回頭剋'].includes(r.type))));
+  const optAAnchors = [
+    ...brokenOrHarm.map(l => `${l.position}爻${l.branch}${l.relative}${l.states?.includes('月破') ? '（月破）' : ''}`),
+    result.shiYao ? `世爻${result.shiYao.position}爻${result.shiYao.branch}${result.shiYao.kong ? '（空日合受沖）' : ''}` : ''
+  ].filter(Boolean).join('、') || '動爻與世爻承壓狀態';
+  const optBAnchors = [
+    result.advanced?.sixClashCombine?.hasPattern ? `${result.advanced.sixClashCombine.pattern}` : '',
+    result.useGod ? `主用神${result.useGod.position}爻${result.useGod.branch}（${result.useGod.strength?.level || '平'}）` : '',
+    result.shiYao?.kong ? `世爻${result.shiYao.position}爻${result.shiYao.branch}假空等待成本` : ''
+  ].filter(Boolean).join('、') || '本卦格局與主用神根基';
+
+  const decisionRiskMap = decisionInfo.isDecision
+    ? `\n【方案風險映射（預綁定，避免解讀時爻位飄移）】\n  ・${decisionInfo.optionA}（積極／趕工／照做）→ 預綁定風險爻位：${optAAnchors}\n  ・${decisionInfo.optionB}（保守／常規／緩衝）→ 預綁定依據：${optBAnchors}`
     : '';
 
-  return `你是一位精通京房六爻的命理師，正在為使用者解讀一則剛起出的六爻卦。
+  const decisionSection = decisionInfo.isDecision
+    ? `## 方案比較（二選一決策）
+（因提問偵測為決策型「${decisionInfo.trigger}」，請依上方「方案風險映射」用 2 行對比，各掛靠對應爻位：
+・${decisionInfo.optionA}的代價與回報 → （掛靠對應爻位）
+・${decisionInfo.optionB}的代價與回報 → （掛靠對應爻位））
+
+`
+    : '';
+
+  // v5.3 V53-2：紫微雙引擎合參（區分本命靜態 vs 流日／流月／動態四化尺度）
+  const hasZiweiDynamic = Boolean(
+    ctx.ziweiResult && (
+      ctx.ziweiResult.liuRi ||
+      ctx.ziweiResult.liuYue ||
+      ctx.ziweiResult.liuNian ||
+      ctx.ziweiResult.flowFourHua ||
+      ctx.ziweiResult.dynamicFourHua
+    )
+  );
+  const ziweiCrossRef = ctx.ziweiResult
+    ? `【紫微命盤（同一求卦者，另一引擎）】${ctx.ziweiResult.chartId ? `　識別碼：${ctx.ziweiResult.chartId}` : ''}
+　命宮主星：${ctx.ziweiResult.mingStar || '未設定'}${ctx.ziweiResult.shenStar ? `　身主：${ctx.ziweiResult.shenStar}` : ''}
+${ctx.ziweiResult.fiveElementsClass ? `　五行局：${ctx.ziweiResult.fiveElementsClass}` : ''}
+${ctx.ziweiResult.dataNote ? `　※ 資料註記：${ctx.ziweiResult.dataNote}\n` : ''}${hasZiweiDynamic
+  ? '　※ 含動態時運欄位，可與六爻參考對照；兩者若指向不同方向，**必須明確指出分歧並說明各自依據**，不可強行合併成單一結論。'
+  : '　※ 尺度限制：本段僅含紫微本命主星（無流日／流月／流年／動態四化），**僅代表長期決策性格底色，不與單日六爻吉凶平權投票**。\n　※ 兩者若指向不同方向，**必須明確指出分歧並說明各自依據**，不可強行合併成單一結論。'}`
+    : '';
+
+  return withBuildTimeAuditLoop(`你是一位精通京房六爻的命理師，正在為使用者解讀一則剛起出的六爻卦。
 
 # 規則（務必遵守）
 1. 只能引用下方「卦象資料」中出現的卦名、六親、地支、六獸、旬空、伏神、變爻與作用。**絕不可杜撰**任何卦名、經文、六親、六獸或旺衰判斷。
@@ -193,7 +305,7 @@ ${ctx.ziweiResult.fiveElementsClass ? `　五行局：${ctx.ziweiResult.fiveElem
 12. **禁止虛構地支關係**：不得自行計算資料未列出的地支生剋六合六沖關係；本卦已提供「五層因果流」與「變爻作用」，直接引用即可。
 13. **禁止預測精確事件**（如「三個月後會失職」「年底必然離婚」）：允許判斷趨勢與時窗（月份、地支），但必須用「較可能／有跡象指向／偏向」等機率語氣，禁用「必然／一定／必定」。
 14. **禁止免責式空洞**（如「命運掌握在自己手中」「僅供參考」）：每個結論都必須掛靠在至少一處具體卦象線索上；純粹鼓勵式的句子視為無效輸出。
-15. **禁止輸出未在資料中出現的數字**：不得寫出資料未提供的金額、百分比、日期、歲數、次數。
+15. **禁止輸出未在資料中出現的數字**：不得寫出資料與「使用者提問」皆未提供的金額、百分比、日期、歲數、次數（直接引用提問原文的數字，如「3張」「兩張」，不在此限）。
 16. **禁止人設化**：不得聲稱自己是「某派傳人」「某宗門弟子」或引用具體門派祕傳。
 17. **六親、六獸與卦象必須自洽**：若資料中某爻為「父母爻・白虎」，不可寫成「妻財爻・青龍」；引用前先對照原句。
 18. **資訊不足要明說**：若使用者問的內容完全不在卦象資料範圍內（例如問具體人名、問工資數字、問股票代號），直接說明「卦象未直接給出這個資訊」，不可繞道編造。
@@ -214,6 +326,7 @@ ${yaoText}
 ${changeRelationText}
 【五層因果流（日辰 → 暗動 → 動爻 → 變爻 → 伏神）】
 ${interactionText}
+　※ 口徑說明：京房主流論變爻主作用本位動爻，上方【變爻】層另列跨爻趨勢參考，解讀時以【變爻作用】為優先。${ledgerText ? `\n【主要角色淨作用結算表】${ledgerText}` : ''}${decisionRiskMap}
 【應期時窗】
 ${yingQiText}
 【六親意涵】
@@ -226,7 +339,7 @@ ${yingQiText}
 ${simpleSummary || '  （無）'}
 
 # 提問情境
-【情境】${scenarioLabel(scenario)}
+【情境】${scenarioDisplay}
 ${question ? `【使用者提問】${question}` : '【使用者提問】（使用者未指定具體問題，請針對上述情境給出整體指引）'}
 ${personaName ? `【求卦者】${personaName}` : ''}
 ${ziweiCrossRef}
@@ -244,11 +357,11 @@ ${ziweiCrossRef}
 ## 具體行動
 （2-3 條，以「・」開頭，每條一行，格式為「做什麼 → 為什麼」。必須對應上面的提醒。）
 
-${ziweiCrossRef ? `## 兩套命理的交叉印證
+${decisionSection}${ziweiCrossRef ? `## 兩套命理的交叉印證
 （1-2 句，說明紫微與六爻指向是否一致；若不一致，必須點出分歧並說明你優先採信哪一套及理由。禁止硬把兩套系統說成同一件事。）
 
 ` : ''}# 字數
-全文不超過 550 字。`;
+全文不超過 550 字。`);
 }
 
 /**
@@ -258,7 +371,7 @@ ${ziweiCrossRef ? `## 兩套命理的交叉印證
 function buildDailyPrompt(ctx) {
   const { persona, lunar, vibe, streak = 0 } = ctx;
 
-  return `你是一位溫柔但誠實的命理顧問，正在為使用者生成今日運勢。
+  return withBuildTimeAuditLoop(`你是一位溫柔但誠實的命理顧問，正在為使用者生成今日運勢。
 
 # 規則（務必遵守）
 1. 只能引用下方「資料」中出現的內容。**絕不可杜撰**主星名稱、宜忌事項、節氣或任何數字。
@@ -289,7 +402,7 @@ ${lunar ? `【農曆】${lunar.lunarFullText}　${lunar.yearGanZhi}年 ${lunar.m
 （2-3 條，以「・」開頭，每條一行。）
 
 # 字數
-全文不超過 250 字。`;
+全文不超過 250 字。`);
 }
 
 /**
@@ -385,7 +498,7 @@ ${divination.useGod ? `【用神】${divination.useGod.relative}，${divination.
 【交叉解讀（命宮主星 × 卦象）】${crossReading.mingStar}　${crossReading.relationLabel || ''}
   ${crossReading.text || ''}` : '';
 
-  return `你是一位精通紫微斗數的命理顧問，正在為使用者解讀一份已排定的命盤，並結合最近一卦提供綜合指引。
+  return withBuildTimeAuditLoop(`你是一位精通紫微斗數的命理顧問，正在為使用者解讀一份已排定的命盤，並結合最近一卦提供綜合指引。
 
 # 規則（務必遵守）
 1. 只能引用下方「命盤資料」中出現的宮位、主星、亮度、四化、干支、五行局與大限歲數。**絕不可杜撰**任何星曜、宮位、四化、大限或數字。
@@ -432,7 +545,7 @@ ${personaName ? `【求卦者】${personaName}` : ''}
 （2-3 條，以「・」開頭，每條一行，格式為「做什麼 → 為什麼」。必須對應上面的提醒。）
 
 # 字數
-全文不超過 550 字。`;
+全文不超過 550 字。`);
 }
 
 /**
@@ -498,6 +611,8 @@ export {
   buildLiuYaoPrompt,
   buildZiweiPrompt,
   buildDailyPrompt,
+  withBuildTimeAuditLoop,
+  ENABLE_LLM_AUDIT_LOOP,
   checkHallucination,
   scenarioLabel
 };
