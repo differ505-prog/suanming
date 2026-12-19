@@ -609,6 +609,17 @@ export function computeChangeRelations(ctx) {
     });
   }
 
+  // ===== 化空時序註記（回頭剋／沖遇變爻落空，延至出空填實或沖空時兌現）=====
+  if (kongBranches.includes(changed.branch) && relations.some(r => r.type === '回頭剋' || r.type === '回頭沖')) {
+    const kIdx = relations.findIndex(r => r.type === '化空');
+    if (kIdx >= 0) {
+      relations[kIdx] = {
+        ...relations[kIdx],
+        plainText: `${relations[kIdx].plainText}（回頭剋／沖之力待變爻出空填實或沖空時顯現）`
+      };
+    }
+  }
+
   // 若動爻自身處於月破，附註發動折扣
   if (relations.length > 0 && Array.isArray(original.states) && original.states.includes('月破')) {
     relations[relations.length - 1] = {
@@ -729,7 +740,7 @@ function judgeDayRelation(dayBranch, line) {
       return {
         relation: '日破',
         effect: 'negative',
-        detail: `相沖（${dayBranch}${line.branch}沖），休囚靜爻逢沖為「日破」——主耗損散亂（非暗動催動）`
+        detail: `相沖（${dayBranch}${line.branch}沖），靜爻非旺相（偏弱）逢沖為「日破」——主耗損散亂（非暗動催動）`
       };
     }
     return {
@@ -810,8 +821,10 @@ export function buildInteractions(ctx) {
       || yaoList.find(l => l.relative === secondaryRelative);
     if (sec) addTarget(sec, `副用神(${secondaryRelative})`);
   }
-  const originLine = yaoList.find(l => l.role === '原神');
-  if (originLine) addTarget(originLine, '原神');
+  // 追蹤全部原神（不可只取 find() 第一筆而遺漏月合／動爻原神）
+  for (const org of yaoList.filter(l => l.role === '原神')) {
+    addTarget(org, '原神');
+  }
 
   const moving = yaoList.filter(l => l.moving);
 
@@ -911,9 +924,16 @@ export function buildInteractions(ctx) {
         effect = 'negative';
         actionText = `動而洩耗${t.label}之氣`;
       } else if (isTargetOvercomes) {
-        relLabel = '受制';
-        effect = 'negative';
-        actionText = `動而反受${t.label}五行相剋（耗力於${t.label}）`;
+        const tBad = (!t.line.moving && (t.line.states || []).filter(s => s === '日破' || s === '月破' || s === '空')) || [];
+        if (tBad.length) {
+          relLabel = '名義受制';
+          effect = 'neutral';
+          actionText = `五行名義受${t.label}相剋，但${t.label}靜守且處「${tBad.join('・')}」，當下難實際制衡`;
+        } else {
+          relLabel = '受制';
+          effect = 'negative';
+          actionText = `動而反受${t.label}五行相剋（耗力於${t.label}）`;
+        }
       } else if (rel === '比和') {
         effect = isClash ? 'negative' : 'neutral';
         actionText = `主動牽動並與${t.label}五行比和`;
@@ -1096,8 +1116,9 @@ export function buildNetImpactLedger(ctx = {}) {
       || yaoList.find(l => l.relative === secondaryRelative);
     pushActor(sec, `副用神(${secondaryRelative})`);
   }
-  const originLine = yaoList.find(l => l.role === '原神');
-  pushActor(originLine, '原神');
+  for (const org of yaoList.filter(l => l.role === '原神')) {
+    pushActor(org, '原神');
+  }
   pushActor(yingYao, '應爻');
 
   const moving = yaoList.filter(l => l.moving);
@@ -1197,7 +1218,10 @@ export function buildNetImpactLedger(ctx = {}) {
     const hasHardDrag = hasClashDrag || hasKeDrag;
     const net = helps.length - drags.length - discounts.length;
 
+    const curStrong = line.moving && (line.strength?.level === '旺' || line.strength?.level === '相');
+    const hasBackDrag = ownCr.some(r => r.effect === 'negative');
     if (isBroken) verdict = helps.length ? '破而微救（輸出打折）' : '月破受損';
+    else if (curStrong && hasBackDrag) verdict = '當下旺動，終局受變爻反制';
     else if (isVoid) {
       if (hasClashDrag && hasKeDrag) verdict = '空而受沖剋（落實遲緩）';
       else if (hasClashDrag) verdict = '空而逢沖（落實遲緩）';

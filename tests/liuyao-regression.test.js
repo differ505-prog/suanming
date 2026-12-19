@@ -490,3 +490,43 @@ describe('回歸案例 #5｜震為雷 → 澤地萃（無伏吟誤植・回頭�
     expect(prompt).toContain('本題指向課程／結業憑證');
   });
 });
+
+describe('回歸案例 #6｜坤為地 → 地風升（日破靜世爻不得稱佔上風・雙原神・複合角色・今天下午流時・化空時序）', () => {
+  const Q6 = '今天下午家具修復課會比較順利嗎';
+  const castKun = () => castLiuYao({
+    year: 2026,
+    month: 12,
+    day: 19,
+    hour: 12, // 午時（同日丁卯）
+    castMethod: 'manual',
+    manualValues: [8, 6, 6, 8, 8, 8], // 坤為地 2爻巳(6→辛亥) 3爻卯(6→辛酉) → 地風升
+    scenario: 'general',
+    question: Q6
+  });
+
+  it('不將日破靜世爻判為佔上風、列出兩枚原神（含4爻癸丑月合）、標示複合角色與化空時序及下午流時', () => {
+    const r = castKun();
+    expect(r.hexagram.name).toBe('坤為地');
+    expect(r.changedHexagram.name).toBe('地風升');
+
+    const prompt = buildLiuYaoPrompt({ result: r, scenario: r.scenario, question: Q6 });
+    // P0：日破靜世爻無力反剋旺動應爻，不得寫佔上風／有主導權
+    expect(prompt).not.toContain('你佔上風、有主導權');
+    expect(prompt).toContain('無力反制旺動之應爻');
+    expect(prompt).toContain('名義受世爻相剋');
+
+    // P1：兩枚原神（1爻乙未 ＋ 4爻癸丑月合）皆出現
+    expect(prompt).toContain('原神（1爻乙未');
+    expect(prompt).toContain('原神（4爻癸丑');
+
+    // P1：複合角色聲明、摘要覆蓋條款、下午流時、日破文案統一
+    expect(prompt).toContain('複合角色：兼【忌神】');
+    expect(prompt).toContain('一律以上方結構化資料為準');
+    expect(prompt).toContain('下午約15:00');
+    expect(prompt).toContain('靜爻非旺相（偏弱）逢沖');
+
+    // P2：化空時序註記＋當下旺動終局受變爻反制
+    expect(prompt).toContain('回頭剋／沖之力待變爻出空填實或沖空時顯現');
+    expect(prompt).toContain('當下旺動，終局受變爻反制');
+  });
+});

@@ -592,11 +592,19 @@ export function detectDecisionQuestion(question) {
  */
 export function detectIntradayHour(question, dayStem, dayBranch, yaoList = []) {
   if (typeof question !== 'string' || !dayStem) return null;
+  let hour = null;
+  let periodNote = '';
   const m = question.match(/(?:今天|今日|今晚|晚上|下午|傍晚|明天)?\s*(\d{1,2})\s*點(?:後|以後|多|鐘)?/);
-  if (!m) return null;
-  let hour = Number(m[1]);
-  if (!Number.isFinite(hour) || hour < 0 || hour > 24) return null;
-  if (hour >= 1 && hour <= 11 && /(今晚|晚上|下午|傍晚|點後|下課|下班|加班|拼)/.test(question)) hour += 12;
+  if (m) {
+    hour = Number(m[1]);
+    if (!Number.isFinite(hour) || hour < 0 || hour > 24) return null;
+    if (hour >= 1 && hour <= 11 && /(今晚|晚上|下午|傍晚|點後|下課|下班|加班|拼)/.test(question)) hour += 12;
+  } else if (/(今天|今日|今晚)/.test(question)) {
+    if (/下午/.test(question)) { hour = 15; periodNote = '下午約'; }
+    else if (/傍晚/.test(question)) { hour = 17; periodNote = '傍晚約'; }
+    else if (/(晚上|今晚)/.test(question)) { hour = 20; periodNote = '晚上約'; }
+  }
+  if (hour === null) return null;
   const BRANCHES = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
   const STEMS = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'];
   const ZI_START = { 甲: 0, 己: 0, 乙: 2, 庚: 2, 丙: 4, 辛: 4, 丁: 6, 壬: 6, 戊: 8, 癸: 8 };
@@ -610,7 +618,7 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = []) {
   if (dayBranch && CLASH[hBranch] === dayBranch) notes.push(`沖日辰${dayBranch}`);
   const hitChanged = (yaoList || []).filter(l => l.changedLine?.branch === hBranch);
   if (hitChanged.length) notes.push(`值變爻${hitChanged.map(l => `${l.position}爻變${hBranch}`).join('、')}`);
-  return { hour, ganZhi: `${hStem}${hBranch}時`, branch: hBranch, note: notes.join('、') || '無明顯日變沖合' };
+  return { hour, ganZhi: `${hStem}${hBranch}時`, branch: hBranch, label: `${periodNote}${hour}:00`, note: notes.join('、') || '無明顯日變沖合' };
 }
 
 /**

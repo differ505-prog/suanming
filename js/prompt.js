@@ -149,7 +149,7 @@ function buildLiuYaoPrompt(ctx) {
   const secLines = secRel ? (result.yaoList || []).filter(l => l.relative === secRel) : [];
   const secLineText = secRel
     ? (secLines.length
-      ? `\n【副用神（${secRel}）】${secLines.map(l => `第${l.position}爻${l.stem}${l.branch}（${l.element}）${l.moving ? '【動】' : '【靜】'}，旺衰：${l.strength?.level || '平'}${l.states?.length ? '，狀態：' + l.states.join('、') : ''}${l.states?.includes('月破') ? '（逢月破，實質力道偏弱）' : ''}`).join('；')}`
+      ? `\n【副用神（${secRel}）】${secLines.map(l => `第${l.position}爻${l.stem}${l.branch}（${l.element}）${l.moving ? '【動】' : '【靜】'}，旺衰：${l.strength?.level || '平'}${l.states?.length ? '，狀態：' + l.states.join('、') : ''}${l.states?.includes('月破') ? '（逢月破，實質力道偏弱）' : ''}${l.role === '忌神' ? '（※ 複合角色：兼【忌神】，同時剋制主用神）' : ''}`).join('；')}`
       : `\n【副用神（${secRel}）】本卦未上卦`)
     : '';
 
@@ -218,7 +218,7 @@ function buildLiuYaoPrompt(ctx) {
   // 當日流時換算（五鼠遁：針對「今天6點後」類提問）
   const intradayHour = detectIntradayHour(question, result.dayStem, result.dayBranch, result.yaoList);
   const intradayLine = intradayHour
-    ? `\n  ・當日流時窗口：${intradayHour.hour}:00 落「${intradayHour.ganZhi}」（${intradayHour.note}）`
+    ? `\n  ・當日流時窗口：${intradayHour.label || intradayHour.hour + ':00'} 落「${intradayHour.ganZhi}」（${intradayHour.note}）`
     : '';
   const yingQiText = result.advanced?.yingQi
     ? `  ・${result.advanced.yingQi.plainText}`
@@ -357,7 +357,7 @@ ${yingQiText}${intradayLine}
   子孫＝子女、作品、成果、快樂與解厄${decisionInfo.domain === 'study' || decisionInfo.domain === 'deadline' ? '（本題指向作品／修復進度）' : ''}
   妻財＝金錢、財物、實質收入${decisionInfo.domain === 'social' ? '（本題指向異性對象／互動關係）' : ''}
   官鬼＝壓力、責任、疾病、官方與制約
-【本站已產生的白話摘要（僅供你對齊語氣與結論方向，不可原文照抄）】
+【本站已產生的白話摘要（僅供參考；若與上方結構化欄位／五層因果流／日破狀態衝突，一律以上方結構化資料為準）】
 ${simpleSummary || '  （無）'}
 
 # 提問情境

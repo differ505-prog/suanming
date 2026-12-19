@@ -584,6 +584,11 @@ function getShiYingRelation(shiYao, yingYao) {
     return `應爻${yingEl}生世爻${shiEl}，對方或環境主動支援你。${clashSuffix || '這是六爻裡相當舒服的組合，代表外部條件站在你這邊，該爭取就爭取。'}`;
   }
   if (OVERCOMES[shiEl] === yingEl) {
+    const shiWeakTags = (!shiYao.moving ? (shiYao.states || []).filter(s => s === '日破' || s === '月破' || s === '空') : []);
+    if (shiWeakTags.length || (!shiYao.moving && shiYao.strength?.level === '衰')) {
+      const stateLabel = shiWeakTags.join('・') || '衰弱';
+      return `世爻${shiEl}雖名義剋應爻${yingEl}，但世爻靜守且${stateLabel}，無力反制${yingYao.moving ? '旺動之' : ''}應爻，當下並不佔上風，主導權偏弱。${clashSuffix}`;
+    }
     return `世爻${shiEl}剋應爻${yingEl}，你佔上風、有主導權。${clashSuffix || '宜留意互動分寸，強推反易讓對方感到壓力而退縮。'}`;
   }
   if (OVERCOMES[yingEl] === shiEl) {
