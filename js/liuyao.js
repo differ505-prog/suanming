@@ -518,7 +518,16 @@ function buildSummary(ctx) {
       title: '旬空提醒',
       text: `${dayGanZhi}日屬${getXunName(dayGanZhi)}，${kong.join('、')}爻空亡。` +
         (kongLines.length
-          ? `其中${kongLines.map(l => `${l.position}爻${l.relative}`).join('、')}落在空亡範圍，這些部分需要「實做」才會落實，光靠計畫容易延後。`
+          ? `其中${kongLines.map(l => `${l.position}爻${l.relative}${l.role && l.role !== '閒神' ? `（${l.role}）` : ''}`).join('、')}落在空亡範圍。` +
+            kongLines.map(l => {
+              if (l.role === '忌神' || l.role === '仇神') {
+                return `${l.position}爻兼${l.role}：空亡代表阻礙暫懸，可趁出空前推進，但要防填實後阻力轉重，不宜主動去「落實」它。`;
+              }
+              if (l.role === '用神' || l.role === '原神') {
+                return `${l.position}爻為${l.role}：這一部分需要「實做」才會落實，光靠計畫容易延後。`;
+              }
+              return `${l.position}爻為${l.role || '閒神'}：短期懸而未決，等填實或沖空後才有明確進展。`;
+            }).join('')
           : '本卦無爻落空亡，事情較能如實反映。')
     });
   }

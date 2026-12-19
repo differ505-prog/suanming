@@ -10,6 +10,7 @@
  */
 
 import { normalizeDiZhi } from './ziwei.js';
+import { BRANCH_ELEMENT } from './liuyao-core.js';
 import { inferUseGodFromQuestion, detectDecisionQuestion, extractDecisionIntent, detectIntradayHour } from './liuyao-scenarios.js';
 
 // 建置期閉環稽核開關（僅私密部署開啟 ENABLE_LLM_AUDIT_LOOP=true；正式版由 esbuild tree-shake 完全移除）
@@ -156,7 +157,11 @@ function buildLiuYaoPrompt(ctx) {
   const useGodStrengthNote = result.useGod
     ? (result.useGod.strength?.desc?.includes('臨月建') && result.useGod.strength?.level === '相'
       ? '；臨月建當令，因受日辰微洩故引擎評級記為「相」'
-      : '')
+      : (result.useGod.branch !== result.monthBranch
+        && result.monthBranch
+        && result.useGod.element === BRANCH_ELEMENT[result.monthBranch]
+        ? `；與月建${result.monthBranch}同氣（月扶），非同支臨月建`
+        : ''))
     : '';
 
   const useGodText = result.useGod
@@ -201,7 +206,8 @@ function buildLiuYaoPrompt(ctx) {
     ? '\n' + result.netImpactLedger.map(a => {
       const cross = (a.crossChanged || []).length ? `｜跨爻變參考：${a.crossChanged.join('、')}` : '';
       const trios = (a.trioNotes || []).length ? `｜三合：${a.trioNotes.join('、')}` : '';
-      return `  ・${a.label}（${a.position}爻${a.stemBranch}・${a.relative}・${a.strengthLevel}）｜助：${a.helps.join('、') || '無'}｜阻：${a.drags.join('、') || '無'}｜折損：${a.discounts.join('、') || '無'}${cross}${trios}｜淨偏向：${a.verdict}`;
+      const axes = a.selfAxis ? `｜${a.selfAxis}｜${a.externalAxis}` : '';
+      return `  ・${a.label}（${a.position}爻${a.stemBranch}・${a.relative}・${a.strengthLevel}）${axes}｜助：${a.helps.join('、') || '無'}｜阻：${a.drags.join('、') || '無'}｜折損：${a.discounts.join('、') || '無'}${cross}${trios}｜淨偏向：${a.verdict}`;
     }).join('\n')
     : '';
 
@@ -218,11 +224,23 @@ function buildLiuYaoPrompt(ctx) {
   // 當日流時換算（五鼠遁：針對「今天6點後」類提問）
   const intradayHour = detectIntradayHour(question, result.dayStem, result.dayBranch, result.yaoList);
   const intradayLine = intradayHour
-    ? `\n  ・當日流時窗口：${intradayHour.label || intradayHour.hour + ':00'} 落「${intradayHour.ganZhi}」（${intradayHour.note}）`
+    ? (intradayHour.hour === null
+      ? `\n  ・明日單日檢核（提問問「明天」，不可跳過）：${intradayHour.label}「${intradayHour.ganZhi}」→ ${intradayHour.note}`
+      : `\n  ・當日流時窗口：${intradayHour.label || intradayHour.hour + ':00'} 落「${intradayHour.ganZhi}」（${intradayHour.note}）`)
     : '';
   const yingQiText = result.advanced?.yingQi
     ? `  ・${result.advanced.yingQi.plainText}`
     : '  （卦象未直接給出應期線索）';
+
+  // 合局作用層（triad_effect_layer）：成形之三合局必須作為獨立作用層計入，不可只宣告「真三合」卻不入因果
+  const triadEffectText = (result.advanced?.triadEffects || []).length
+    ? '\n' + result.advanced.triadEffects.map(t => `  ・${t.text}`).join('\n')
+    : '';
+
+  // 主從裁決：同一動爻並存反向變爻作用時，強制附上取捨
+  const arbitrationText = (result.changeRelations || []).filter(r => r.type === '主從裁決').length
+    ? '\n' + result.changeRelations.filter(r => r.type === '主從裁決').map(r => `  ・第${r.position}爻 ${r.plainText}`).join('\n')
+    : '';
 
   // v5.3 V53-2：格局條件化說明（防幻覺守則禁止 LLM 自行計算地支關係，故需寫明構成要件與涉事爻位）
   const patternDetails = Array.isArray(result.advanced?.patternDetails) ? result.advanced.patternDetails : [];
@@ -344,6 +362,7 @@ ${yaoText}
 【四神角色分佈】${roleText}
 　用神＝事情核心對象｜原神＝幫助用神的力量｜忌神＝阻礙用神的力量｜仇神＝削弱原神的力量｜閒神＝不直接相關
 【本卦格局】${patternText}
+【合局與矛盾變爻裁決】${triadEffectText || '  ・（無成形三合局）'}${arbitrationText || '\n  ・（無同一動爻反向變爻作用）'}
 【變爻作用】
 ${changeRelationText}
 【五層因果流（日辰 → 暗動 → 動爻 → 變爻 → 伏神）】

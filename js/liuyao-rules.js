@@ -620,12 +620,38 @@ export function computeChangeRelations(ctx) {
     }
   }
 
+  // ===== 主從裁決（同一動爻並存方向相反的變爻作用時，給出明確取捨，免得下游自行猜）=====
+  const has = (t) => relations.some(r => r.type === t);
+  const priorityNotes = [];
+  if (has('回頭生') && has('化墓')) {
+    priorityNotes.push('主從裁決：先取「化墓」為終局（能量收束），「回頭生」僅作起頭回補，不可視為長線轉機');
+  }
+  if (has('回頭生') && has('化絕')) {
+    priorityNotes.push('主從裁決：先取「化絕」為終局（力量用盡），「回頭生」僅為短暫回補，後續力道遞減');
+  }
+  if (has('回頭剋') && has('回頭生')) {
+    priorityNotes.push('主從裁決：起頭取「回頭生」、終局取「回頭剋」（先揚後抑，防中途反噬）');
+  }
+  if (has('回頭沖') && has('回頭合')) {
+    priorityNotes.push('主從裁決：「回頭合」主收斂、「回頭沖」主突發變局，時序上以先合後沖視之');
+  }
+  if (priorityNotes.length) {
+    relations.push({
+      type: '主從裁決',
+      effect: has('化墓') || has('化絕') || has('回頭剋') ? 'negative' : 'neutral',
+      plainText: priorityNotes.join('；')
+    });
+  }
+
   // 若動爻自身處於月破，附註發動折扣
   if (relations.length > 0 && Array.isArray(original.states) && original.states.includes('月破')) {
-    relations[relations.length - 1] = {
-      ...relations[relations.length - 1],
-      plainText: `${relations[relations.length - 1].plainText}（註：本爻逢月破，發動之力先受月令壓制）`
-    };
+    const lastIdx = relations.map(r => r.type).lastIndexOf(relations.filter(r => r.type !== '主從裁決').pop()?.type);
+    if (lastIdx >= 0) {
+      relations[lastIdx] = {
+        ...relations[lastIdx],
+        plainText: `${relations[lastIdx].plainText}（註：本爻逢月破，發動之力先受月令壓制）`
+      };
+    }
   }
 
   return relations;
@@ -650,12 +676,14 @@ function describeLineModifier(line, ctx = {}) {
   const isKong = states.includes('空') || (Array.isArray(kongBranches) && kongBranches.includes(line.branch));
   const isDayCombine = states.includes('日合') || (dayBranch && BRANCH_COMBINE[line.branch] === dayBranch);
   const isDayClash = states.includes('日沖') || (dayBranch && BRANCH_CLASH[line.branch] === dayBranch);
+  const isMonthCombine = states.includes('月合') || (monthBranch && BRANCH_COMBINE[line.branch] === monthBranch);
 
   if (line.isYing) notes.push('應爻發動');
   if (line.isShi) notes.push('世爻發動');
   if (isMonthBreak) notes.push('逢月破');
   if (isDayBreak) notes.push('逢日破');
   if (isKong) notes.push('落旬空');
+  if (isMonthCombine) notes.push(`逢月建${monthBranch}相合（合絆，輸出受牽制）`);
 
   if (dayBranch) {
     const dayEl = BRANCH_ELEMENT[dayBranch];
@@ -1138,15 +1166,20 @@ export function buildNetImpactLedger(ctx = {}) {
       else if (OVERCOMES[line.element] === mEl) drags.push(`月令${monthBranch}${mEl}（爻${line.element}剋月為囚）`);
       else if (GENERATES[line.element] === mEl) drags.push(`洩於月${monthBranch}`);
       if (BRANCH_CLASH[line.branch] === monthBranch) discounts.push('月破');
+      if (BRANCH_COMBINE[line.branch] === monthBranch) discounts.push(`月合${monthBranch}（合絆，輸出受牽制）`);
     }
 
-    // 日辰
+    // 日辰（日沖一律入阻力欄，不得因 effect 標為 neutral 而漏列）
     if (dayBranch) {
       const dj = judgeDayRelation(dayBranch, line);
+      const dayClash = BRANCH_CLASH[line.branch] === dayBranch;
       if (dj.effect === 'positive') helps.push(`日${dayBranch}${dj.relation}`);
       else if (dj.effect === 'negative') drags.push(`日${dayBranch}${dj.relation}`);
       else if (dj.relation === '比和') helps.push(`日${dayBranch}同氣`);
       else if (dj.relation === '耗') drags.push(`耗於日${dayBranch}`);
+      if (dayClash && !drags.some(d => d.includes('日沖') || d.includes(`日${dayBranch}沖`) || d.includes(`日${dayBranch}日破`))) {
+        drags.push(`日${dayBranch}沖（${line.moving ? '動爻受沖' : ((line.states || []).includes('暗動') ? '暗動' : '日破')}）`);
+      }
     }
 
     // 動爻
@@ -1204,10 +1237,15 @@ export function buildNetImpactLedger(ctx = {}) {
       }
     }
 
-    // 所涉三合局備註
+    // 所涉三合局備註：標出角色（剋/生/洩）與受損旗標，避免「真三合」只宣告不入因果
     const trioNotes = (Array.isArray(tripleHarmonies) ? tripleHarmonies : [])
       .filter(th => (th.present || []).includes(line.branch))
-      .map(th => `${th.displayKind || th.kind}（${th.name}）`);
+      .map(th => {
+        const rel = relationOf(th.element, line.element);
+        const role = rel === '剋' ? '剋' : (rel === '生' ? '生' : (GENERATES[line.element] === th.element ? '洩' : (rel === '比和' ? '比和' : '')));
+        const flag = th.centerDamaged ? '・中神受損' : '';
+        return `${th.displayKind || th.kind}（${th.name}${role ? `→${role}本爻` : ''}${flag}）`;
+      });
 
     // 淨偏向評定（嚴格區分「動沖」與「動剋」，禁止無沖時誤標「受沖」）
     let verdict;
@@ -1219,9 +1257,12 @@ export function buildNetImpactLedger(ctx = {}) {
     const net = helps.length - drags.length - discounts.length;
 
     const curStrong = line.moving && (line.strength?.level === '旺' || line.strength?.level === '相');
+    // 自身旺衰 vs 外部受力：旺爻受沖不得直接貼「偏弱受制」，須標「旺而受沖（攻守拉扯）」
+    const selfStrong = line.strength?.level === '旺' || line.strength?.level === '相';
     const hasBackDrag = ownCr.some(r => r.effect === 'negative');
     if (isBroken) verdict = helps.length ? '破而微救（輸出打折）' : '月破受損';
     else if (curStrong && hasBackDrag) verdict = '當下旺動，終局受變爻反制';
+    else if (selfStrong && hasClashDrag) verdict = '旺而受沖（攻守拉扯）';
     else if (isVoid) {
       if (hasClashDrag && hasKeDrag) verdict = '空而受沖剋（落實遲緩）';
       else if (hasClashDrag) verdict = '空而逢沖（落實遲緩）';
@@ -1238,6 +1279,9 @@ export function buildNetImpactLedger(ctx = {}) {
       stemBranch: `${line.stem}${line.branch}`,
       relative: line.relative,
       strengthLevel: line.strength?.level || '平',
+      // 結算表拆為「自身旺衰」與「外部受力」兩欄，避免旺爻被外部壓力直接蓋成偏弱
+      selfAxis: `自身旺衰：${line.strength?.level || '平'}${line.strength?.desc ? `（${line.strength.desc}）` : ''}`,
+      externalAxis: `外部受力：助 ${helps.length}／阻 ${drags.length}／折損 ${discounts.length}${hasClashDrag ? '（含沖）' : ''}`,
       helps,
       drags,
       discounts,

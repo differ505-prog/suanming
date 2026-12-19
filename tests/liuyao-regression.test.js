@@ -530,3 +530,102 @@ describe('回歸案例 #6｜坤為地 → 地風升（日破靜世爻不得稱�
     expect(prompt).toContain('當下旺動，終局受變爻反制');
   });
 });
+
+describe('回歸案例 #7｜巽為風 → 火澤睽（真三合入因果・中神日沖化墓・月扶非臨月建・忌神空亡文案・旺爻受沖・明天檢核）', () => {
+  const Q7 = '家具修復課明天會更順嗎';
+  const castXun = () => castLiuYao({
+    year: 2026,
+    month: 12,
+    day: 19,
+    hour: 3,
+    castMethod: 'manual',
+    manualValues: [6, 7, 9, 6, 9, 7],
+    scenario: 'general',
+    question: Q7
+  });
+
+  it('中神酉受日沖／化墓須折損合局，且合局五行對世忌淨作用須進入裁決區', () => {
+    const r = castXun();
+    expect(r.hexagram.name).toBe('巽為風');
+    expect(r.changedHexagram.name).toBe('火澤睽');
+
+    const jin = r.advanced.tripleHarmonies.find(t => t.name === '巳酉丑合金局');
+    expect(jin).toBeTruthy();
+    expect(jin.centerDayClash).toBe(true);
+    expect(jin.centerTomb).toBe(true);
+    expect(jin.centerDamaged).toBe(true);
+    expect(jin.displayKind).toBe('受損合局');
+    expect(jin.effect).not.toBe('positive');
+    expect(jin.plainText).not.toContain('合局力道強勁');
+    expect(jin.plainText).toContain('逢日辰卯沖');
+    expect(jin.plainText).toContain('化墓');
+
+    const jinEffect = r.advanced.triadEffects.find(t => t.name === '巳酉丑合金局');
+    expect(jinEffect.text).toContain('剋木（壓力）');
+    expect(jinEffect.text).toContain('生水（助力）');
+
+    const prompt = buildLiuYaoPrompt({ result: r, scenario: r.scenario, question: Q7 });
+    const arb = prompt.split('【合局與矛盾變爻裁決】')[1].split('【變爻作用】')[0];
+    expect(arb).toContain('巳酉丑合金局');
+    expect(arb).toContain('世爻辛卯：剋木（壓力）');
+    expect(arb).toContain('忌神辛亥：生水（助力）');
+  });
+
+  it('亥與月建子同氣只能稱月扶，不得標臨月建', () => {
+    const r = castXun();
+    const yq = r.advanced.yingQi.plainText;
+    expect(yq).not.toContain('臨月建當令');
+    expect(yq).toContain('與月建同氣');
+  });
+
+  it('2爻兼忌神落空亡時，摘要改為「阻礙暫懸、防填實反撲」而非實做落實', () => {
+    const r = castXun();
+    const kongSummary = r.summary.find(s => s.title === '旬空提醒');
+    expect(kongSummary.text).toContain('兼忌神');
+    expect(kongSummary.text).toContain('填實後阻力轉重');
+    expect(kongSummary.text).not.toContain('這些部分需要「實做」才會落實');
+  });
+
+  it('世爻旺而受沖不得硬貼偏弱受制，應爻結算須計入日沖，動爻月合入折損，且拆出自身／外部兩軸', () => {
+    const r = castXun();
+    const shi = r.netImpactLedger.find(a => a.label === '世爻');
+    expect(shi.strengthLevel).toBe('旺');
+    expect(shi.verdict).toBe('旺而受沖（攻守拉扯）');
+    expect(shi.verdict).not.toBe('偏弱受制');
+    expect(shi.selfAxis).toContain('自身旺衰：旺');
+    expect(shi.externalAxis).toContain('外部受力');
+
+    const ying = r.netImpactLedger.find(a => a.label === '應爻');
+    expect(ying.drags.some(d => d.includes('日卯沖'))).toBe(true);
+
+    // 1爻辛丑為動爻、逢月建子合：合絆必須進入作用陣列（五層因果流），不可只留在狀態徽章
+    const chouInteraction = r.interactions.find(i => i.plainText.includes('第1爻辛丑發動'));
+    expect(chouInteraction).toBeTruthy();
+    expect(chouInteraction.plainText).toContain('逢月建子相合（合絆');
+    expect(r.netImpactLedger.every(a => typeof a.selfAxis === 'string' && typeof a.externalAxis === 'string')).toBe(true);
+  });
+
+  it('問「明天」時強制附加戊辰日單日檢核列，不被 +2／+5／+8 應期跳過', () => {
+    const r = castXun();
+    const prompt = buildLiuYaoPrompt({ result: r, scenario: r.scenario, question: Q7 });
+    const yq = prompt.split('【應期時窗】')[1].split('【六親意涵】')[0];
+    expect(yq).toContain('明日單日檢核');
+    expect(yq).toContain('戊辰');
+    expect(yq).toContain('約2日後巳日');
+  });
+
+  it('1爻回頭生＋化絕、3爻回頭生＋化墓時，必須輸出主從裁決', () => {
+    const r = castXun();
+    const arb1 = r.changeRelations.find(x => x.position === 1 && x.type === '主從裁決');
+    const arb3 = r.changeRelations.find(x => x.position === 3 && x.type === '主從裁決');
+    expect(arb1.plainText).toContain('化絕');
+    expect(arb3.plainText).toContain('化墓');
+  });
+
+  it('本卦六沖但變卦已脫離六沖時，須明說並修正「速戰速決」的單向建議', () => {
+    const r = castXun();
+    const txt = r.advanced.sixClashCombine.plainText;
+    expect(txt).toContain('六沖卦');
+    expect(txt).toContain('已非六沖卦');
+  });
+});

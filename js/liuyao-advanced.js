@@ -175,7 +175,10 @@ export function analyzeSixClashCombine(ctx = {}) {
   } else if (rootClash) {
     pattern = '六沖卦';
     effect = 'negative';
-    plainText = `本卦${name}為六沖卦：內外相沖、動盪不寧，事情多阻多變，宜速戰速決不宜久拖。`;
+    const escaped = changedName && !changedClash
+      ? `（變卦${changedName}${changedCombine ? '為六合卦' : '已非六沖卦'}：沖勢於動後收斂，並非全程六沖，建議不必一味速戰速決，宜趁沖勢減弱時收尾。）`
+      : '';
+    plainText = `本卦${name}為六沖卦：內外相沖、動盪不寧，事情多阻多變，宜速戰速決不宜久拖。${escaped}`;
   } else if (rootCombine) {
     pattern = '六合卦';
     effect = 'positive';
@@ -238,6 +241,14 @@ export function analyzeAllTripleHarmonies(branches = [], ctx = {}) {
     const centerMonthBreak = Boolean(mb && BRANCH_CLASH[centerBranch] === mb);
     const centerOnMonth = Boolean(mb && centerBranch === mb);
     const centerVoid = voids.includes(centerBranch);
+    // 中神完整度檢核：日沖、月合／日合（合絆）、化墓皆會折損合局力道
+    const centerLines = lines.filter(l => normBranch(l.branch) === centerBranch);
+    const centerDayClash = Boolean(db && BRANCH_CLASH[centerBranch] === db);
+    const centerMonthCombine = Boolean(mb && BRANCH_COMBINE[centerBranch] === mb);
+    const centerDayCombine = Boolean(db && BRANCH_COMBINE[centerBranch] === db);
+    const centerTombLine = centerLines.find(l => l.changedLine && ELEMENT_TOMB[l.element] === normBranch(l.changedLine.branch)) || null;
+    const centerTomb = Boolean(centerTombLine);
+    const centerDamaged = centerMonthBreak || centerVoid || centerDayClash || centerTomb;
 
     const sources = [];
     let movingCount = 0;
@@ -272,6 +283,10 @@ export function analyzeAllTripleHarmonies(branches = [], ctx = {}) {
     else if (centerOnMonth) centerNotes.push(`中神${centerBranch}臨月建當令`);
     else centerNotes.push(`中神${centerBranch}不逢月破（無月破）`);
     if (centerVoid) centerNotes.push(`中神${centerBranch}落旬空`);
+    if (centerDayClash) centerNotes.push(`中神${centerBranch}逢日辰${db}沖（合局核心受衝擊，力道折損）`);
+    if (centerMonthCombine) centerNotes.push(`中神${centerBranch}逢月建${mb}合絆`);
+    if (centerDayCombine) centerNotes.push(`中神${centerBranch}逢日辰${db}合絆`);
+    if (centerTomb) centerNotes.push(`中神${centerBranch}所在${centerTombLine.position}爻化墓（${centerTombLine.changedLine.branch}），能量收束`);
 
     const participantNotes = [];
     if (voidParticipants.length) participantNotes.push(`參與支「${voidParticipants.join('、')}」落旬空`);
@@ -282,7 +297,7 @@ export function analyzeAllTripleHarmonies(branches = [], ctx = {}) {
       else if (movingCount < 3) {
         const staticTag = voidParticipants.length ? '兩動帶一空' : '兩動帶一靜';
         participantNotes.push(`共 ${movingCount} 支發動（${movingCount === 2 ? staticTag : '靜多動少'}，非全動真合）`);
-      } else participantNotes.push('三支全動，合局力道強勁');
+      } else participantNotes.push(centerDamaged ? '三支全動，但中神受沖／墓／合折損，合局力道打折' : '三支全動，合局力道強勁');
     }
 
     let kind;
@@ -293,6 +308,9 @@ export function analyzeAllTripleHarmonies(branches = [], ctx = {}) {
       kind = '真三合';
       if (voidParticipants.length || brokenParticipants.length || centerMonthBreak || centerVoid) {
         displayKind = '破空合局';
+      } else if (centerDamaged) {
+        // 中神受日沖／化墓／合絆：不得再標「真三合・力道強勁」，降級為受損合局
+        displayKind = '受損合局';
       } else if (lines.length && movingCount < 3) {
         displayKind = '待合局';
       } else {
@@ -324,6 +342,11 @@ export function analyzeAllTripleHarmonies(branches = [], ctx = {}) {
       centerMonthBreak,
       centerOnMonth,
       centerVoid,
+      centerDayClash,
+      centerMonthCombine,
+      centerDayCombine,
+      centerTomb,
+      centerDamaged,
       voidParticipants,
       brokenParticipants,
       sources,
@@ -331,7 +354,7 @@ export function analyzeAllTripleHarmonies(branches = [], ctx = {}) {
       borrowedBy: borrowedByMonth ? '月建' : (borrowedByDay ? '日辰' : null),
       complete: present.length === 3,
       plainText,
-      effect: kind === '真三合' ? (centerMonthBreak || centerVoid || voidParticipants.length ? 'neutral' : 'positive') : (kind === '借日月三合' ? 'neutral' : 'negative')
+      effect: kind === '真三合' ? (centerDamaged || voidParticipants.length ? 'neutral' : 'positive') : (kind === '借日月三合' ? 'neutral' : 'negative')
     });
   }
 
@@ -341,6 +364,53 @@ export function analyzeAllTripleHarmonies(branches = [], ctx = {}) {
 export function analyzeTripleHarmony(branches = [], ctx = {}) {
   const all = analyzeAllTripleHarmonies(branches, ctx);
   return all.length ? all[0] : null;
+}
+
+/**
+ * 合局作用層（triad_effect_layer）：把成形的三合局五行，折算成對世爻／用神／忌神的淨作用。
+ * 只做五行生剋與沖墓折損描述，不自行增減分數，避免下游模型再猜。
+ * @param {object} ctx
+ * @param {Array<object>} [ctx.tripleHarmonies]
+ * @param {Array<object>} [ctx.yaoList]
+ * @param {object} [ctx.useGod]
+ * @param {number} [ctx.shiPosition]
+ * @returns {Array<{name:string, element:string, damaged:boolean, text:string, effects:object}>}
+ */
+export function buildTriadEffectLayer(ctx = {}) {
+  const { tripleHarmonies = [], yaoList = [], useGod = null, shiPosition = null } = ctx;
+  const lines = Array.isArray(yaoList) ? yaoList : [];
+  const shi = lines.find(l => l.isShi || (shiPosition && l.position === shiPosition)) || null;
+  const taboo = lines.find(l => l.role === '忌神') || null;
+  const origin = lines.find(l => l.role === '原神') || null;
+
+  const describe = (el, line) => {
+    if (!line || !line.element) return null;
+    const t = line.element;
+    if (el === t) return { rel: '比和', effect: 'neutral', text: `與${line.element}比和（同氣疊加）` };
+    if (GENERATES[el] === t) return { rel: '生', effect: 'positive', text: `生${line.element}（助力）` };
+    if (OVERCOMES[el] === t) return { rel: '剋', effect: 'negative', text: `剋${line.element}（壓力）` };
+    if (GENERATES[t] === el) return { rel: '洩', effect: 'negative', text: `洩${line.element}（消耗）` };
+    if (OVERCOMES[t] === el) return { rel: '受剋', effect: 'neutral', text: `反受${line.element}所剋（作用受限）` };
+    return null;
+  };
+
+  return (Array.isArray(tripleHarmonies) ? tripleHarmonies : [])
+    .filter(t => t.complete)
+    .map(t => {
+      const effects = {};
+      const parts = [];
+      for (const [key, label, line] of [['shi', '世爻', shi], ['useGod', '用神', useGod], ['taboo', '忌神', taboo], ['origin', '原神', origin]]) {
+        const d = describe(t.element, line);
+        if (!d) continue;
+        effects[key] = d;
+        parts.push(`${label}${line.stem || ''}${line.branch}：${d.text}`);
+      }
+      const damageNote = t.centerDamaged
+        ? `（中神${t.centerBranch}受${[t.centerDayClash ? '日沖' : '', t.centerTomb ? '化墓' : '', t.centerMonthCombine || t.centerDayCombine ? '合絆' : '', t.centerVoid ? '旬空' : '', t.centerMonthBreak ? '月破' : ''].filter(Boolean).join('、')}，力道打折）`
+        : '';
+      const text = `${t.name}${damageNote}：${parts.length ? parts.join('；') : '未直接作用於主要角色'}。`;
+      return { name: t.name, element: t.element, damaged: Boolean(t.centerDamaged), text, effects };
+    });
 }
 
 // ==========================================================================
@@ -808,7 +878,12 @@ export function estimateYingQi(ctx = {}) {
   };
 
   const monthBreakNote = (line) => ((line?.states || []).includes('月破') ? '・月破' : '');
-  const onMonthNote = (line) => (line && monthBranch && BRANCH_ELEMENT[monthBranch] === line.element && line.strength?.level === '相' ? '（臨月建當令，日洩記相）' : '');
+  // 月令用詞嚴格分流：僅 branch === monthBranch 才是「臨月建」；同五行異支只能稱「得月扶／與月建同氣」
+  const onMonthNote = (line) => {
+    if (!line || !monthBranch || BRANCH_ELEMENT[monthBranch] !== line.element) return '';
+    if (line.branch === monthBranch) return line.strength?.level === '相' ? '（臨月建當令，日洩記相）' : '（臨月建當令）';
+    return '（得月扶／與月建同氣，非同支臨月建）';
+  };
 
   const useGodBackOvercome = Boolean(
     hasExplicitUseGod &&
@@ -1505,6 +1580,7 @@ export function buildAdvancedAnalysis(ctx = {}) {
   const sixClashCombine = analyzeSixClashCombine({ hexagram, changedHexagram, movingLines });
   const tripleHarmonies = analyzeAllTripleHarmonies(branches, { monthBranch, dayBranch, yaoList, kongBranches });
   const tripleHarmony = tripleHarmonies[0] || null;
+  const triadEffects = buildTriadEffectLayer({ tripleHarmonies, yaoList, useGod, shiPosition });
   const punishments = analyzeAllPunishments(branches, { pillarBranches, changedBranches, yaoList });
   const punishment = punishments[0] || null;
   const fanyin = analyzeFanyin({ hexagram, changedHexagram, lines, changedLines });
@@ -1593,6 +1669,7 @@ export function buildAdvancedAnalysis(ctx = {}) {
     sixClashCombine,
     tripleHarmony,
     tripleHarmonies,
+    triadEffects,
     punishment,
     fanyin,
     void: voidInfo,

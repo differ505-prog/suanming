@@ -594,7 +594,8 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = []) {
   if (typeof question !== 'string' || !dayStem) return null;
   let hour = null;
   let periodNote = '';
-  const m = question.match(/(?:今天|今日|今晚|晚上|下午|傍晚|明天)?\s*(\d{1,2})\s*點(?:後|以後|多|鐘)?/);
+  const isTomorrow = /(明天|明日|隔天|明早)/.test(question);
+  const m = question.match(/(?:今天|今日|今晚|晚上|下午|傍晚|明天|明日)?\s*(\d{1,2})\s*點(?:後|以後|多|鐘)?/);
   if (m) {
     hour = Number(m[1]);
     if (!Number.isFinite(hour) || hour < 0 || hour > 24) return null;
@@ -604,21 +605,63 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = []) {
     else if (/傍晚/.test(question)) { hour = 17; periodNote = '傍晚約'; }
     else if (/(晚上|今晚)/.test(question)) { hour = 20; periodNote = '晚上約'; }
   }
-  if (hour === null) return null;
   const BRANCHES = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
   const STEMS = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'];
   const ZI_START = { 甲: 0, 己: 0, 乙: 2, 庚: 2, 丙: 4, 辛: 4, 丁: 6, 壬: 6, 戊: 8, 癸: 8 };
-  const start = ZI_START[dayStem];
-  if (start === undefined) return null;
-  const bIdx = Math.floor(((hour + 1) % 24) / 2);
-  const hBranch = BRANCHES[bIdx];
-  const hStem = STEMS[(start + bIdx) % 10];
   const CLASH = { 子: '午', 午: '子', 丑: '未', 未: '丑', 寅: '申', 申: '寅', 卯: '酉', 酉: '卯', 辰: '戌', 戌: '辰', 巳: '亥', 亥: '巳' };
-  const notes = [];
-  if (dayBranch && CLASH[hBranch] === dayBranch) notes.push(`沖日辰${dayBranch}`);
-  const hitChanged = (yaoList || []).filter(l => l.changedLine?.branch === hBranch);
-  if (hitChanged.length) notes.push(`值變爻${hitChanged.map(l => `${l.position}爻變${hBranch}`).join('、')}`);
-  return { hour, ganZhi: `${hStem}${hBranch}時`, branch: hBranch, label: `${periodNote}${hour}:00`, note: notes.join('、') || '無明顯日變沖合' };
+
+  const buildHour = (h, label) => {
+    const start = ZI_START[dayStem];
+    if (start === undefined) return null;
+    const bIdx = Math.floor(((h + 1) % 24) / 2);
+    const hBranch = BRANCHES[bIdx];
+    const hStem = STEMS[(start + bIdx) % 10];
+    const notes = [];
+    if (dayBranch && CLASH[hBranch] === dayBranch) notes.push(`沖日辰${dayBranch}`);
+    const hitChanged = (yaoList || []).filter(l => l.changedLine?.branch === hBranch);
+    if (hitChanged.length) notes.push(`值變爻${hitChanged.map(l => `${l.position}爻變${hBranch}`).join('、')}`);
+    const hitUseGod = (yaoList || []).filter(l => l.branch === hBranch);
+    if (hitUseGod.length) notes.push(`值${hitUseGod.map(l => `${l.position}爻${l.isShi ? '世' : (l.isYing ? '應' : l.relative || '')}${l.branch}`).join('、')}`);
+    return { hour: h, ganZhi: `${hStem}${hBranch}時`, branch: hBranch, label, note: notes.join('、') || '無明顯日變沖合' };
+  };
+
+  // 明天／翌日：優先輸出單日檢核列（戊辰日＋1日），不可被 +2／+5／+8 應期跳過
+  if (isTomorrow) {
+    const tomorrowBranch = BRANCHES[(BRANCHES.indexOf(dayBranch) + 1 + 12) % 12];
+    const tomorrowStem = STEMS[(STEMS.indexOf(dayStem) + 1) % 10];
+    const tomorrowLines = (yaoList || []).flatMap(l => {
+      const tags = [];
+      if (l.branch === tomorrowBranch) tags.push(`${l.position}爻${l.isShi ? '世' : (l.isYing ? '應' : l.relative || '')}值日`);
+      if (CLASH[l.branch] === tomorrowBranch) tags.push(`${l.position}爻${l.branch}逢沖${l.moving ? '（動）' : ((l.states || []).includes('暗動') ? '（暗動）' : '')}`);
+      if (l.changedLine?.branch === tomorrowBranch) tags.push(`${l.position}爻變${tomorrowBranch}值日`);
+      return tags;
+    });
+    if (hour === null) {
+      return {
+        hour: null,
+        ganZhi: `${tomorrowStem}${tomorrowBranch}日`,
+        branch: tomorrowBranch,
+        label: '明日（+1日）',
+        note: tomorrowLines.length ? tomorrowLines.join('、') : '明日無爻位值日／逢沖，屬平順過渡日'
+      };
+    }
+    periodNote = `${periodNote}明日`;
+  }
+
+  if (hour === null) return null;
+  const built = buildHour(hour, `${periodNote}${hour}:00`);
+  if (!built) return null;
+  if (isTomorrow) {
+    const tomorrowBranch = BRANCHES[(BRANCHES.indexOf(dayBranch) + 1 + 12) % 12];
+    const tomorrowLines = (yaoList || []).flatMap(l => {
+      const tags = [];
+      if (l.branch === tomorrowBranch) tags.push(`${l.position}爻${l.isShi ? '世' : (l.isYing ? '應' : l.relative || '')}值日`);
+      if (CLASH[l.branch] === tomorrowBranch) tags.push(`${l.position}爻${l.branch}逢沖`);
+      return tags;
+    });
+    built.note = [built.note, `明日${tomorrowBranch}日：${tomorrowLines.length ? tomorrowLines.join('、') : '無爻位值日／逢沖'}`].filter(Boolean).join('；');
+  }
+  return built;
 }
 
 /**

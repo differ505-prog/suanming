@@ -12,6 +12,18 @@
 
 ---
 
+## 六爻引擎閉環評分除錯（v5.9｜巽為風→火澤睽 7.2/10 回饋）
+
+- [?] **YA1｜真三合未入因果且漏檢中神日沖／化墓（P0）**：`analyzeAllTripleHarmonies`新增中神日沖／月合／日合／化墓檢核，`centerDamaged`時降級為「受損合局」、effect 不得為 positive；新增 `buildTriadEffectLayer`（`triad_effect_layer`）輸出合局五行對世／用／忌／原神的淨作用。
+- [?] **YA2｜亥水誤稱臨月建（P0）**：`estimateYingQi` 的 `onMonthNote` 嚴格限定 `branch === monthBranch` 才稱「臨月建」，同五行異支改稱「得月扶／與月建同氣」；`prompt.js` 用神旺衰註記同步分流。
+- [?] **YA3｜旬空摘要誤勸實做落實忌神（P1）**：`buildSummary` 旬空模板依四神角色分流，忌神／仇神走「阻礙暫懸、防填實反撲」，用神／原神才走「需實做落實」。
+- [?] **YA4｜結算表標籤失真（P1）**：旺爻逢沖改判「旺而受沖（攻守拉扯）」；日沖一律入阻力欄（含應爻）；動爻月合列入折損並進入因果流；結算表拆出 `selfAxis`（自身旺衰）／`externalAxis`（外部受力）兩軸。
+- [?] **YA5｜問「明天」卻跳過明日（P1）**：`detectIntradayHour` 偵測「明天／明日／隔天」，強制附加翌日（戊辰日 +1）單日檢核列，並列出該日值日／逢沖爻位。
+- [?] **YA6｜變爻主從裁決與六沖脫離說明（結構建議）**：`computeChangeRelations` 對同一動爻並存回頭生＋化墓／化絕等情形輸出「主從裁決」；`【合局與矛盾變爻裁決】`區塊與 `prompt.js` 同步輸出；本卦六沖但變卦非六沖時於格局文字明說並修正「速戰速決」單向建議。
+- [?] **YA7｜回歸測試與 Build Gate**：`tests/liuyao-regression.test.js` 新增回歸案例 #7（7 項）；`npx vitest run` 22 檔／842 項全綠；`npm run build` 通過（`dist/bundle.js` 796.1 KB < 800 KB）。（待總監驗收）
+
+---
+
 ## 最終【上市成熟度驗收報告】（方案 A＋PA5/PA6｜v5.8 結案）
 
 - **結案歸檔**：`PA1`–`PA6` 完整紀錄已歸檔至 [docs/task-archive.md](file:///Users/liangzhiwei/Documents/VIbe%20Coding/%E7%AE%97%E5%91%BD/docs/task-archive.md)。
