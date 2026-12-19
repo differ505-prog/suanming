@@ -180,8 +180,6 @@ export const LEGACY_SCENARIO_MAP = {
 };
 
 /** 全部合法的主題 id 集合 */
-export const SCENARIO_IDS = SCENARIO_MATRIX.map(s => s.id);
-
 /** 全部合法的細項 id 集合 */
 export const SCENARIO_ITEM_IDS = SCENARIO_MATRIX.flatMap(s => s.items.map(i => i.id));
 
@@ -538,14 +536,24 @@ export function detectDecisionQuestion(question) {
   const text = toTraditionalList([question.trim()])[0] || question.trim();
   const intent = extractDecisionIntent(question);
 
-  const choiceMatch = text.match(/([^，。！？（）()\s]{1,20})\s*還是\s*([^，。！？（）()\s]{1,24})/);
+  // 允許「，還是」這種逗號分隔的選擇句（如「要聯絡方式，還是等她畢業」）
+  const choiceMatch = text.match(/([^。！？（）()]{1,30}?)[，,、\s]*還是\s*([^。！？（）()]{1,40})/);
   if (choiceMatch) {
+    // 不在詞中間截斷：A 取「還是」前最後一個子句、B 取整段剩餘子句（僅去除語氣詞）
+    const cleanClause = (s, max) => {
+      const seg = s.split(/[。；]/).filter(Boolean).pop() || s;
+      // 僅去除無語意的發語詞「說」與空白，保留「等／先」等有義動詞
+      const trimmed = seg.replace(/^[的說\s]+/, '').replace(/[呢嗎啊嘛呀啦？?\s]+$/g, '').trim();
+      return trimmed.length > max ? `${trimmed.slice(0, max)}…` : trimmed;
+    };
+    const a = cleanClause(choiceMatch[1], 26) || choiceMatch[1].trim();
+    const b = cleanClause(choiceMatch[2], 30) || choiceMatch[2].trim();
     return {
       isDecision: true,
       type: 'choice',
       trigger: '還是',
-      optionA: `方案 A：${choiceMatch[1].replace(/^(要|先|該|選|去)/, '').trim() || choiceMatch[1]}`,
-      optionB: `方案 B：${choiceMatch[2].trim()}`,
+      optionA: `方案 A：${a}`,
+      optionB: `方案 B：${b}`,
       domain: intent.decisionDomain,
       optionALabel: intent.optionALabel,
       optionBLabel: intent.optionBLabel

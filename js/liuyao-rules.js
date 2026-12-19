@@ -295,16 +295,29 @@ export function applyHiddenLines(ctx) {
         line._hiddenSupported === true
       );
 
+    // 飛神受制需程式實算：不只自身空破衰，還要計入「月令剋飛神」與「動爻剋飛神」
+    const flyMonthSuppressed = Boolean(monthBranch && (
+      BRANCH_CLASH[line.branch] === monthBranch ||
+      OVERCOMES[BRANCH_ELEMENT[monthBranch]] === line.element ||
+      OVERCOMES[line.element] === BRANCH_ELEMENT[monthBranch] // 爻剋月為囚
+    ));
+    const flyMovingOvercome = yaoList.some(m =>
+      m.moving && m.position !== line.position && OVERCOMES[m.element] === line.element
+    );
     const flyWeak =
       (line.states || []).some(s => s === '空' || s === '月破' || s === '日破') ||
-      line.strength?.level === '衰';
+      line.strength?.level === '衰' ||
+      flyMonthSuppressed ||
+      flyMovingOvercome;
+
+    const flySuppressNote = [flyMonthSuppressed && `月令${monthBranch}剋／沖飛神`, flyMovingOvercome && '飛神受動爻剋'].filter(Boolean).join('、');
 
     let canEmerge = false;
     let emergeReason = '';
     if (flyRel === '剋') {
       if (hiddenStrong || flyWeak) {
         canEmerge = true;
-        emergeReason = '飛神雖剋伏神，但伏神得助或飛神休囚受制，仍可出伏';
+        emergeReason = `飛神雖剋伏神，但${[hiddenStrong ? `伏神${hiddenBase.branch}得日月旺相` : '', flyWeak ? `飛神${line.branch}（${line.element}）休囚受制${flySuppressNote ? `（${flySuppressNote}）` : ''}` : ''].filter(Boolean).join('、')}，仍可出伏`;
       } else {
         canEmerge = false;
         emergeReason = '飛神剋伏神且伏神休囚無助，暫難出伏';
@@ -874,9 +887,11 @@ export function buildInteractions(ctx) {
       );
     }
 
+    // 日辰層須覆蓋忌神（不可只列動爻／應爻／日破／日合，否則忌神會從因果流蒸發）
     const extraDayLines = yaoList.filter(l =>
       l.moving ||
       l.isYing ||
+      l.role === '忌神' ||
       (l.states || []).includes('日破') ||
       (l.states || []).includes('日合')
     );
@@ -1148,6 +1163,14 @@ export function buildNetImpactLedger(ctx = {}) {
     pushActor(org, '原神');
   }
   pushActor(yingYao, '應爻');
+  // 忌神列固定納入（可多現），避免日辰生扶忌神之壓力從結算表蒸發；
+  // 同一爻已以世／應／用神身分入列時，改為併註「兼忌神」而非另起一列。
+  const compositeTabooPositions = new Set();
+  for (const tab of yaoList.filter(l => l.role === '忌神')) {
+    const existed = actors.find(a => a.line.position === tab.position && !a.line.isHidden && !tab.isHidden);
+    if (existed) compositeTabooPositions.add(tab.position);
+    else pushActor(tab, '忌神');
+  }
 
   const moving = yaoList.filter(l => l.moving);
 
@@ -1205,7 +1228,10 @@ export function buildNetImpactLedger(ctx = {}) {
     }
 
     // 自身狀態折扣、飛伏壓制（若為伏神）、本位變爻作用與跨爻變爻參考
-    if ((line.states || []).includes('空')) discounts.push('旬空（待填實／沖實）');
+    if ((line.states || []).includes('空')) {
+      // 空破優先級：已判日破者不得再寫「待沖實」
+      discounts.push((line.states || []).includes('日破') ? '空破並見（非沖實）' : '旬空（待填實／沖實）');
+    }
     if (line.isHidden) {
       const host = yaoList.find(l => l.position === (line.hiddenHost || line.position));
       const hostKong = host && (host.states || []).includes('空');
@@ -1287,7 +1313,8 @@ export function buildNetImpactLedger(ctx = {}) {
       discounts,
       crossChanged,
       trioNotes,
-      verdict
+      verdict,
+      compositeTaboo: compositeTabooPositions.has(line.position)
     };
   });
 }

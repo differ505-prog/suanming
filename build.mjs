@@ -122,6 +122,9 @@ const mainBuild = await esbuild.build({
   // 上市紅線：移除第三方授權註解（約 1 KB），讓主 bundle 穩定低於 800 KB。
   // 授權條款仍保留於各 node_modules 套件原始碼，不影響使用者功能。
   legalComments: 'none',
+  // 中文文案以 UTF-8 原字輸出（index.html 已宣告 charset=UTF-8），
+  // 避免 esbuild 預設將每個中文字轉成 \uXXXX 逃脫序列而虛胖約 57 KB。
+  charset: 'utf8',
   sourcemap: isDev,
   outdir: 'dist',
   entryNames: 'bundle',

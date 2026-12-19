@@ -26,7 +26,8 @@ function withBuildTimeAuditLoop(prompt) {
   if (!prompt || !ENABLE_LLM_AUDIT_LOOP || !AUDIT_LOOP_APPENDIX) return prompt;
   const separated = prompt.replace(
     /# 字數\n(全文不超過\s*\d+\s*字。)/,
-    '# 字數\n$1（**僅計算上方正式解讀內容，不含文末「引擎閉環評分與除錯回饋」附錄字數**）'
+    // 不在此硬寫附錄標題，避免標題字串被打包進正式版 bundle
+    '# 字數\n$1（**僅計算上方正式解讀內容，不含文末稽核附錄字數**）'
   );
   return `${separated}\n\n${AUDIT_LOOP_APPENDIX}`;
 }
@@ -207,7 +208,8 @@ function buildLiuYaoPrompt(ctx) {
       const cross = (a.crossChanged || []).length ? `｜跨爻變參考：${a.crossChanged.join('、')}` : '';
       const trios = (a.trioNotes || []).length ? `｜三合：${a.trioNotes.join('、')}` : '';
       const axes = a.selfAxis ? `｜${a.selfAxis}｜${a.externalAxis}` : '';
-      return `  ・${a.label}（${a.position}爻${a.stemBranch}・${a.relative}・${a.strengthLevel}）${axes}｜助：${a.helps.join('、') || '無'}｜阻：${a.drags.join('、') || '無'}｜折損：${a.discounts.join('、') || '無'}${cross}${trios}｜淨偏向：${a.verdict}`;
+      const composite = a.compositeTaboo ? '（※ 複合角色：兼【忌神】）' : '';
+      return `  ・${a.label}（${a.position}爻${a.stemBranch}・${a.relative}・${a.strengthLevel}）${composite}${axes}｜助：${a.helps.join('、') || '無'}｜阻：${a.drags.join('、') || '無'}｜折損：${a.discounts.join('、') || '無'}${cross}${trios}｜淨偏向：${a.verdict}`;
     }).join('\n')
     : '';
 
@@ -285,7 +287,7 @@ function buildLiuYaoPrompt(ctx) {
   const optBAnchors = [
     result.advanced?.sixClashCombine?.hasPattern ? `${result.advanced.sixClashCombine.pattern}` : '',
     result.useGod ? `主用神${result.useGod.isHidden ? `伏神${result.useGod.branch}（${result.useGod.relative}）` : `${result.useGod.position}爻${result.useGod.branch}`}（${result.useGod.strength?.level || '平'}）` : '',
-    result.yingYao ? `應爻${result.yingYao.position}爻${result.yingYao.branch}${result.yingYao.relative}` : '',
+    result.yingYao ? `應爻${result.yingYao.position}爻${result.yingYao.branch}${result.yingYao.relative}${result.yingYao.states?.length ? `（${result.yingYao.states.join('・')}${result.yingYao.strength?.level ? `・${result.yingYao.strength.level}` : ''}）` : ''}` : '',
     result.shiYao?.kong ? `世爻${result.shiYao.position}爻${result.shiYao.branch}假空等待成本` : ''
   ].filter(Boolean).join('、') || '本卦格局與主用神根基';
 
@@ -358,6 +360,8 @@ ${ctx.ziweiResult.dataNote ? `　※ 資料註記：${ctx.ziweiResult.dataNote}\
 【旬空】${result.kong.join('、')}
 【六爻】由上而下
 ${yaoText}
+【逐爻權威狀態仲裁表（單一事實來源：下方各區與此表衝突時以此表為準）】
+${(result.canonicalLineStates || []).map(c => `  ${c.position}爻${c.stemBranch}（${c.relative}・${c.role}${c.moving ? '動' : '靜'}${c.isShi ? '世' : ''}${c.isYing ? '應' : ''}・${c.strength}）：${c.verdict}`).join('\n') || '  （無）'}
 【用神】${useGodText}
 【四神角色分佈】${roleText}
 　用神＝事情核心對象｜原神＝幫助用神的力量｜忌神＝阻礙用神的力量｜仇神＝削弱原神的力量｜閒神＝不直接相關
@@ -376,6 +380,8 @@ ${yingQiText}${intradayLine}
   子孫＝子女、作品、成果、快樂與解厄${decisionInfo.domain === 'study' || decisionInfo.domain === 'deadline' ? '（本題指向作品／修復進度）' : ''}
   妻財＝金錢、財物、實質收入${decisionInfo.domain === 'social' ? '（本題指向異性對象／互動關係）' : ''}
   官鬼＝壓力、責任、疾病、官方與制約
+  六獸：青龍＝喜慶與正當、朱雀＝口舌文書與訊息、勾陳＝纏絆與拖延、螣蛇＝虛驚反覆、白虎＝急迫傷損與強勢、玄武＝曖昧隱情與暗耗
+  （六獸僅為語氣修飾，不得單獨翻轉旺衰判斷）
 【本站已產生的白話摘要（僅供參考；若與上方結構化欄位／五層因果流／日破狀態衝突，一律以上方結構化資料為準）】
 ${simpleSummary || '  （無）'}
 

@@ -629,3 +629,114 @@ describe('回歸案例 #7｜巽為風 → 火澤睽（真三合入因果・中�
     expect(txt).toContain('已非六沖卦');
   });
 });
+
+describe('回歸案例 #8｜天地否 → 天山遯（空破不得再標沖起・忌神入結算・伏神實算出伏・應期綁定回頭剋）', () => {
+  const Q8 = '跟那個女同學要聯絡方式，還是說等她畢業';
+  const castPi = () => castLiuYao({
+    year: 2026,
+    month: 12,
+    day: 20,
+    hour: 3,
+    castMethod: 'manual',
+    manualValues: [8, 8, 6, 7, 7, 7],
+    scenario: 'general',
+    question: Q8
+  });
+
+  it('底層排盤：天地否三世六合卦 → 天山遯、3爻動、旬空戌亥、月破午、戊辰日起勾陳', () => {
+    const r = castPi();
+    expect(r.hexagram.name).toBe('天地否');
+    expect(r.changedHexagram.name).toBe('天山遯');
+    expect(r.movingLines).toEqual([3]);
+    expect(r.kong).toEqual(['戌', '亥']);
+    expect(r.yaoList.find(l => l.position === 4).states).toContain('月破');
+    expect(r.yaoList[0].beast).toBe('勾陳');
+    expect(r.useGod.relative).toBe('妻財');
+    expect(r.useGod.position).toBe(3);
+  });
+
+  it('[P0] 6爻壬戌空又日破：旺衰下調為衰，空亡裁決為空破，禁止沖起／沖實／假空', () => {
+    const r = castPi();
+    const line6 = r.yaoList.find(l => l.position === 6);
+    expect(line6.states).toEqual(expect.arrayContaining(['空', '日破']));
+    expect(line6.strength.level).toBe('衰');
+
+    expect(r.advanced.void.type).toBe('空破');
+    expect(r.advanced.void.plainText).toContain('空破');
+    expect(r.advanced.void.plainText).not.toContain('沖起');
+    expect(r.advanced.void.plainText).not.toContain('假空');
+    // 允許否定式提醒（「不可按沖實樂觀解讀」），但不得把沖實列為正面條件
+    expect(r.advanced.void.plainText).not.toMatch(/沖實(?!樂觀)/);
+    expect(r.advanced.void.effect).toBe('negative');
+
+    const ying = r.netImpactLedger.find(a => a.label.startsWith('應爻'));
+    // 不得把「沖實」列為可期待的折扣，但允許否定式標註「非沖實」
+    expect(ying.discounts.join()).not.toMatch(/沖實(?!）)/);
+    expect(ying.discounts.join()).toContain('空破');
+
+    const canonical6 = r.canonicalLineStates.find(c => c.position === 6);
+    expect(canonical6.verdict).toContain('忌沖起');
+  });
+
+  it('[P1] 5爻壬申忌神須進入日辰層與結算表，並計入日辰辰土生扶', () => {
+    const r = castPi();
+    const dayToShen = r.interactions.find(i => i.layer === '日辰' && i.toLabel.includes('壬申'));
+    expect(dayToShen).toBeTruthy();
+    expect(dayToShen.relation).toBe('生');
+    expect(dayToShen.effect).toBe('positive');
+
+    const taboo = r.netImpactLedger.find(a => a.label === '忌神');
+    expect(taboo).toBeTruthy();
+    expect(taboo.stemBranch).toBe('壬申');
+    expect(taboo.helps.join()).toContain('日辰生');
+  });
+
+  it('[P1] 伏神甲子臨月建、飛神乙未受月令與動爻剋 → 實算為可出伏並附具體理由', () => {
+    const r = castPi();
+    const hidden = r.yaoList.find(l => l.position === 1).hiddenLine;
+    expect(hidden.branch).toBe('子');
+    expect(hidden.relative).toBe('子孫');
+    expect(hidden.canEmerge).toBe(true);
+    expect(hidden.emergeReason).toContain('伏神子得日月旺相');
+    expect(hidden.emergeReason).toContain('飛神未（土）休囚受制');
+    expect(hidden.emergeReason).toContain('月令子剋／沖飛神');
+    expect(hidden.emergeReason).toContain('飛神受動爻剋');
+  });
+
+  it('[P1] 應期須對應制申（火／沖）、生卯（亥子）、補合局缺支與應爻出空日', () => {
+    const r = castPi();
+    const yq = r.advanced.yingQi.plainText;
+    expect(yq).toContain('解回頭剋');
+    expect(yq).toMatch(/制／沖第3爻變申金/);
+    expect(yq).toContain('生用神木');
+    expect(yq).toContain('亥卯未合木局缺亥支');
+    expect(yq).toContain('應爻出空填實');
+  });
+
+  it('[P2] 六合卦遇回頭剋須降權、感情題不得外洩財務詞彙、方案不截斷、應爻風險須帶空與日破', () => {
+    const r = castPi();
+    const six = r.advanced.sixClashCombine;
+    expect(six.pattern).toBe('六合卦');
+    expect(six.effect).toBe('neutral');
+    expect(six.plainText).not.toContain('事情易成');
+    expect(six.plainText).toContain('回頭剋');
+
+    const useGodSummary = r.summary.find(s => s.title.startsWith('用神狀態')).text;
+    for (const kw of ['報價', '預算', '收入成本']) {
+      expect(useGodSummary).not.toContain(kw);
+    }
+    expect(useGodSummary).toContain('用神持世');
+
+    const decision = detectDecisionQuestion(Q8);
+    expect(decision.isDecision).toBe(true);
+    expect(decision.optionA).toBe('方案 A：跟那個女同學要聯絡方式');
+    expect(decision.optionB).toBe('方案 B：等她畢業');
+    expect(decision.optionB).not.toContain('等畢');
+
+    const prompt = buildLiuYaoPrompt({ result: r, scenario: r.scenario, question: Q8 });
+    const risk = prompt.split('【方案風險映射')[1].split('【')[0];
+    expect(risk).toContain('6爻戌父母');
+    expect(risk).toContain('空');
+    expect(risk).toContain('日破');
+  });
+});

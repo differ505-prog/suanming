@@ -218,9 +218,24 @@ function castLiuYao(options = {}) {
   }));
 
   // ===== 7. B3：完整狀態徽章（月破／日破／暗動／月合／日合）=====
+  // 空破優先級：休囚靜爻逢空又逢日沖，一律裁決為「日破（空破）」，並下調旺衰，不可再標沖起／沖實
   yaoList = yaoList.map(l => {
     const { states, flags } = getLineStates(l, { kongBranches: kong, monthBranch, dayBranch });
-    return { ...l, states, flags, kong: flags.kong };
+    if (!flags.dayBreak || !l.strength || l.strength.level === '衰') {
+      return { ...l, states, flags, kong: flags.kong };
+    }
+    return {
+      ...l,
+      states,
+      flags,
+      kong: flags.kong,
+      strength: {
+        ...l.strength,
+        level: '衰',
+        score: Math.min(l.strength.score ?? 0, -2),
+        desc: `${l.strength.desc || '無明顯生剋'}、日破（沖散偏弱，非沖起）`
+      }
+    };
   });
 
   // ===== 8. LY2：飛伏神（僅缺位六親掛載伏神，含日月出伏判定）=====
@@ -354,6 +369,34 @@ function castLiuYao(options = {}) {
     tripleHarmonies: advanced.tripleHarmonies || []
   });
 
+  // ===== 15b. 逐爻權威狀態仲裁表（Canonical Line State，單一事實來源）=====
+  // 每爻只保留唯一最終裁決，供【本卦格局】【五層因果流】【應期時窗】【方案風險映射】【白話摘要】統一引用
+  const canonicalLineStates = yaoList.map(l => {
+    const st = l.states || [];
+    const isVoid = st.includes('空');
+    const isDayBreak = st.includes('日破');
+    const flag = isVoid && isDayBreak ? '空破並見' : isDayBreak ? '日破' : isVoid ? '旬空' : st.includes('月破') ? '月破' : '';
+    const body = flag === '空破並見'
+      ? '忌沖起：空且日破、非旺相，按散亂難用論'
+      : flag === '日破' ? '沖散偏弱，非沖起'
+        : flag === '旬空' ? '待填實／出空'
+          : flag === '月破' ? '受月令壓制，力道打折'
+            : '無特殊空破';
+    const h = l.hiddenLine;
+    return {
+      position: l.position,
+      stemBranch: `${l.stem}${l.branch}`,
+      relative: l.relative,
+      role: l.role || '閒神',
+      moving: l.moving,
+      isShi: l.isShi,
+      isYing: l.isYing,
+      strength: l.strength?.level || '平',
+      flags: flag ? [flag] : [],
+      verdict: `${flag ? `${flag}｜` : ''}${body}${h ? `；伏神${h.stem}${h.branch}（${h.relative}・${h.strength?.level || '平'}）${h.canEmerge ? '可出伏' : '暫難出伏'}：${h.emergeReason}` : ''}`
+    };
+  });
+
   // ===== 16. 白話決策摘要 =====
   const summary = buildSummary({
     hexagram: { ...hexagram, ying: yingPos }, yaoList, changed, movingLines, useGod,
@@ -418,6 +461,7 @@ function castLiuYao(options = {}) {
     changeRelations,
     interactions,
     netImpactLedger,
+    canonicalLineStates,
     keyInteractions,
     tripleHarmony: detectTripleHarmony(yaoList.map(l => l.branch)),
     summary,
@@ -464,6 +508,11 @@ function buildSummary(ctx) {
 
   // 2. 用神狀態
   if (useGod) {
+    // 六親語意依領域切分：感情／社交題不得外洩金錢、報價、預算等財務詞彙
+    const socialHint = scenario === 'love' || (scenarioCfg.hint || '').includes('異性');
+    const SOCIAL_MEANING = { 妻財: '異性對象／互動關係（非本題的財務意涵）', 官鬼: '對方態度、壓力與關係中的制約' };
+    const hintText = socialHint ? (SOCIAL_MEANING[scenarioCfg.relative] || RELATIVE_MEANING[scenarioCfg.relative] || scenarioCfg.relative) : scenarioCfg.hint;
+    const shiUseGodNote = useGod.isShi ? '（※ 用神持世：核心訊號）' : '';
     const stateText = useGod.states?.length ? `，目前${useGod.states.join('、')}` : '';
     const strengthDesc = {
       旺: '力量充沛，事在人為',
@@ -486,7 +535,7 @@ function buildSummary(ctx) {
 
     paras.push({
       title: `用神狀態（${scenarioCfg.label}）`,
-      text: `以${scenarioCfg.relative}為用神（${scenarioCfg.hint}）。${posDesc}。` +
+      text: `以${scenarioCfg.relative}為用神（${hintText}）${shiUseGodNote}。${posDesc}。` +
         `以${dayGanZhi}日推之，${strengthDesc}（${strength.desc || '無明顯生剋'}）。` +
         (useGod.kong ? '需注意：用神逢空亡，此事可能落空或延後，別把希望全押在這一項。' : '') +
         (useGod.states?.includes('日沖') ? '用神受日沖，容易生變或被迫調整，時程上要留彈性。' : '') +
