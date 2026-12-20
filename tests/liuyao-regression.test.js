@@ -5,8 +5,9 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
 import { castLiuYao } from '../js/liuyao.js';
-import { computeChangeRelations, buildInteractions } from '../js/liuyao-rules.js';
-import { inferUseGodFromQuestion, detectDecisionQuestion } from '../js/liuyao-scenarios.js';
+import { computeChangeRelations, buildInteractions, buildNetImpactLedger } from '../js/liuyao-rules.js';
+import { inferUseGodFromQuestion, detectDecisionQuestion, detectIntradayHour } from '../js/liuyao-scenarios.js';
+import { shiftGanZhi } from '../js/liuyao-core.js';
 import { buildLiuYaoPrompt, buildPrompt } from '../js/prompt.js';
 import { appendAuditLoop, loadAuditAppendix } from '../scripts/export-audit-prompt.mjs';
 
@@ -699,7 +700,11 @@ describe('回歸案例 #8｜天地否 → 天山遯（空破不得再標沖起�
     expect(hidden.canEmerge).toBe(true);
     expect(hidden.emergeReason).toContain('伏神子得日月旺相');
     expect(hidden.emergeReason).toContain('飛神未（土）休囚受制');
-    expect(hidden.emergeReason).toContain('月令子剋／沖飛神');
+    // P1：出伏理由須動態反映實際關係（未土剋子水為囚、子未相害），不得寫死「月令剋／沖飛神」
+    expect(hidden.emergeReason).toContain('月令子與飛神未相害');
+    expect(hidden.emergeReason).toContain('飛神土剋月令水（爻剋月為囚）');
+    expect(hidden.emergeReason).not.toContain('月令子剋飛神');
+    expect(hidden.emergeReason).not.toContain('月令子沖飛神');
     expect(hidden.emergeReason).toContain('飛神受動爻剋');
   });
 
@@ -707,7 +712,9 @@ describe('回歸案例 #8｜天地否 → 天山遯（空破不得再標沖起�
     const r = castPi();
     const yq = r.advanced.yingQi.plainText;
     expect(yq).toContain('解回頭剋');
-    expect(yq).toMatch(/制／沖第3爻變申金/);
+    // P0：巳火對申金只有五行相剋（火剋金），無六沖（寅申才相沖），不得寫「制／沖」
+    expect(yq).toMatch(/制第3爻變申金/);
+    expect(yq).not.toMatch(/制／沖第3爻變申金/);
     expect(yq).toContain('生用神木');
     expect(yq).toContain('亥卯未合木局缺亥支');
     expect(yq).toContain('應爻出空填實');
@@ -738,5 +745,81 @@ describe('回歸案例 #8｜天地否 → 天山遯（空破不得再標沖起�
     expect(risk).toContain('6爻戌父母');
     expect(risk).toContain('空');
     expect(risk).toContain('日破');
+  });
+});
+
+describe('回歸案例 #9｜點評回饋：複合角色不污染伏神・午不沖申・明日檢核與時窗同源・旺爻不硬貼偏弱', () => {
+  it('六獸排法：己日起螣蛇（1 爻螣蛇至 6 爻勾陳）', () => {
+    const r = castLiuYao({ year: 2026, month: 12, day: 21, hour: 3, castMethod: 'manual', manualValues: [7, 8, 8, 8, 8, 6], scenario: 'general', question: '家具修復課明天會更順嗎' });
+    expect(r.dayGanZhi).toBe('己巳');
+    expect(r.yaoList.map(l => l.beast)).toEqual(['螣蛇', '白虎', '玄武', '青龍', '朱雀', '勾陳']);
+  });
+
+  it('[P0] 主用神（伏神甲子）不得被同爻位飛神標為「兼忌神」；複合角色鍵須含伏神與六親', () => {
+    const r = castLiuYao({ year: 2026, month: 12, day: 20, hour: 3, castMethod: 'manual', manualValues: [8, 8, 6, 7, 7, 7], scenario: 'general', question: '跟那個女同學要聯絡方式' });
+    const host = r.yaoList.find(l => l.position === 1);
+    const fakeHiddenUseGod = { ...host.hiddenLine, isHidden: true, position: 1, hiddenHost: 1, role: '用神' };
+    const ledger = buildNetImpactLedger({
+      yaoList: r.yaoList.map(l => l.position === 1 ? { ...l, hiddenLine: { ...l.hiddenLine, role: '忌神' } } : l),
+      useGod: fakeHiddenUseGod,
+      shiYao: r.yaoList.find(l => l.isShi),
+      yingYao: r.yaoList.find(l => l.isYing),
+      monthBranch: r.monthBranch,
+      dayBranch: r.dayBranch,
+      changeRelations: [],
+      changedByPosition: new Map(),
+      tripleHarmonies: []
+    });
+    const useGodRow = ledger.find(a => a.label === '主用神');
+    expect(useGodRow.stemBranch).toBe('甲子');
+    expect(useGodRow.compositeTaboo).toBe(false);
+  });
+
+  it('[P1] 伏神出伏理由動態反映實際關係（爻剋月為囚、子未相害），不得寫死月令剋／沖', () => {
+    const r = castLiuYao({ year: 2026, month: 12, day: 20, hour: 3, castMethod: 'manual', manualValues: [8, 8, 6, 7, 7, 7], scenario: 'general', question: '跟那個女同學要聯絡方式' });
+    const hidden = r.yaoList.find(l => l.position === 1).hiddenLine;
+    expect(hidden.emergeReason).toContain('飛神土剋月令水（爻剋月為囚）');
+    expect(hidden.emergeReason).toContain('月令子與飛神未相害');
+    expect(hidden.emergeReason).not.toContain('月令子剋飛神');
+    expect(hidden.emergeReason).not.toContain('月令子沖飛神');
+  });
+
+  it('[P0] +N 日干支一律走 60 甲子循環：己巳 +1 = 庚午、+7 = 乙亥（干、支不得各自加）', () => {
+    expect(shiftGanZhi('己巳', 1).ganZhi).toBe('庚午');
+    expect(shiftGanZhi('己巳', 7).ganZhi).toBe('丙子');
+    expect(shiftGanZhi('丁卯', 1).ganZhi).toBe('戊辰');
+  });
+
+  it('[P0] 明日庚午：午火對申金只寫「制」，不得寫「沖」', () => {
+    const r = castLiuYao({ year: 2026, month: 12, day: 21, hour: 3, castMethod: 'manual', manualValues: [7, 8, 8, 8, 8, 6], scenario: 'general', question: '家具修復課明天會更順嗎' });
+    expect(r.dayGanZhi).toBe('己巳');
+    const prompt = buildLiuYaoPrompt({ result: r, scenario: r.scenario, question: '家具修復課明天會更順嗎' });
+    const yq = prompt.split('【應期時窗】')[1].split('【六親意涵】')[0];
+    expect(yq).not.toMatch(/午.{0,4}沖第\d爻變申/);
+    expect(yq).toContain('庚午日');
+  });
+
+  it('[P0] 全維度事件陣列：明日午日必須掃到伏神子（子午沖）與月建子，不得判為平順過渡日', () => {
+    const tomorrow = detectIntradayHour('家具修復課明天會更順嗎', '己', '巳', [
+      { position: 1, branch: '未', relative: '父母', stem: '乙', hiddenLine: { branch: '子', relative: '子孫', stem: '甲' } }
+    ], '子', '己巳');
+    expect(tomorrow.ganZhi).toBe('庚午日');
+    expect(tomorrow.events.some(e => e.text.includes('伏神子孫甲子逢沖'))).toBe(true);
+    expect(tomorrow.events.some(e => e.text === '日沖月建子')).toBe(true);
+    expect(tomorrow.note).not.toContain('平順過渡日');
+  });
+
+  it('[P1] 預設搖卦：旺爻不再被硬貼偏弱受制，結算表附加權淨分', () => {
+    const r = castLiuYao({ year: 2026, month: 12, day: 19, hour: 3, castMethod: 'manual', manualValues: [6, 7, 9, 6, 9, 7], scenario: 'general', question: '家具修復課明天會更順嗎' });
+    const shi = r.netImpactLedger.find(a => a.label === '世爻');
+    expect(shi.strengthLevel).toBe('旺');
+    expect(shi.verdict).not.toBe('偏弱受制');
+    expect(shi.externalAxis).toContain('加權淨分');
+  });
+
+  it('[P2] 白話摘要不得把「臨月建」歸因到日辰', () => {
+    const r = castLiuYao({ year: 2026, month: 12, day: 21, hour: 3, castMethod: 'manual', manualValues: [7, 8, 8, 8, 8, 6], scenario: 'general', question: '家具修復課明天會更順嗎' });
+    const text = r.summary.find(s => s.title.startsWith('用神狀態')).text;
+    expect(text).not.toMatch(/以.{2}日推之，[^。]*臨月建/);
   });
 });

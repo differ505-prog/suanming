@@ -753,6 +753,12 @@
     
     <!-- ===== 命盤面板 ===== -->
     <div class="panel hidden" data-panel="chart">
+      <div class="chart-mode-switch" id="chart-mode-switch" role="tablist" aria-label="命盤系統切換">
+        <button type="button" class="chart-mode-btn active" role="tab" id="chart-mode-ziwei" aria-selected="true" aria-controls="chart-view-ziwei" data-chart-mode="ziwei">紫微斗數</button>
+        <button type="button" class="chart-mode-btn" role="tab" id="chart-mode-bazi" aria-selected="false" aria-controls="chart-view-bazi" data-chart-mode="bazi">八字四柱</button>
+      </div>
+
+      <div class="chart-view" id="chart-view-ziwei" role="tabpanel" aria-labelledby="chart-mode-ziwei">
       <form id="chart-form">
         <div class="input-section">
           <span class="seal-mark" aria-hidden="true">命</span>
@@ -796,6 +802,55 @@
       
       <div id="chart-result">
         <div class="placeholder">填寫生日，系統將自動計算命盤</div>
+      </div>
+      </div>
+
+      <!-- 八字四柱（共用同一份生辰輸入） -->
+      <div class="chart-view hidden" id="chart-view-bazi" role="tabpanel" aria-labelledby="chart-mode-bazi">
+        <form id="bazi-form">
+          <div class="input-section">
+            <span class="seal-mark" aria-hidden="true">八</span>
+            <div class="input-title">八字四柱排盤</div>
+            <p class="bazi-form-note" id="bazi-persona-note">尚未帶入人物生辰，請填寫或於右上角切換人物。</p>
+            <div class="form-group">
+              <label class="form-label" for="bazi-birth-year">出生日期</label>
+              <div class="row">
+                <input type="number" inputmode="numeric" id="bazi-birth-year" placeholder="年（如 1990）" min="1900" max="2100">
+                <input type="number" inputmode="numeric" id="bazi-birth-month" placeholder="月（1-12）" min="1" max="12">
+                <input type="number" inputmode="numeric" id="bazi-birth-day" placeholder="日（1-31）" min="1" max="31">
+                <input type="number" inputmode="numeric" id="bazi-birth-hour" placeholder="時（0-23）" min="0" max="23">
+              </div>
+            </div>
+            <div class="chart-shichen-block">
+              <div class="form-label">出生時辰（點選或輸入 0–23）</div>
+              <div class="chart-shichen-grid" id="bazi-shichen-grid" role="group" aria-label="十二時辰點選"></div>
+              <div class="chart-shichen-row">
+                <span class="chart-shichen-badge" id="bazi-shichen-badge" aria-live="polite">尚未選擇時辰</span>
+                <button type="button" class="btn-ghost" id="bazi-shichen-unknown">不確定時辰（只看三柱）</button>
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="bazi-gender-select">性別（影響大運順逆）</label>
+              <select id="bazi-gender-select">
+                <option value="m">男</option>
+                <option value="f">女</option>
+              </select>
+            </div>
+            <details class="bazi-advanced">
+              <summary>進階設定（真太陽時／農曆對照）</summary>
+              <div class="form-group">
+                <label class="form-label" for="bazi-longitude">出生地經度（東經為正，選填）</label>
+                <input type="text" inputmode="decimal" id="bazi-longitude" placeholder="例：121.5（未填則以標準時計算）" autocomplete="off" aria-describedby="bazi-true-solar-hint">
+                <p class="bazi-field-hint" id="bazi-true-solar-hint">真太陽時＝標準時＋經度時差＋均時差，會微調時柱。</p>
+              </div>
+            </details>
+            <div class="mh-inline-error" id="bazi-error" role="alert" hidden></div>
+            <button type="submit" class="btn-primary" id="bazi-submit">排八字盤</button>
+          </div>
+        </form>
+        <div id="bazi-result" aria-live="polite">
+          <div class="placeholder">填寫生日，系統將排出四柱、五行與大運</div>
+        </div>
       </div>
     </div>
     

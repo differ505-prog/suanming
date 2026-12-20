@@ -39,6 +39,7 @@ import { renderAndShowStoryCard, escapeCardHtml } from './share-card.js';
 import { icon } from './icons.js';
 import { animatePanelEnter } from './animations.js';
 import { trackEvent } from './analytics.js';
+import { initChartModeSwitch, initBaziForm, fillBaziFromProfile, setZiweiContext } from './bazi-ui.js';
 
 // ===== 全域狀態 =====
 let currentMode = 'liuyao';
@@ -130,6 +131,8 @@ document.addEventListener('DOMContentLoaded', () => {
   initDecisionMode();
   initLiuYaoMode();
   initChartMode();
+  initChartModeSwitch();
+  initBaziForm();
   loadDashboard();
   initSoundToggle();
 
@@ -187,6 +190,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 刷新命盤面板（人物改變時強制更新欄位，避免顯示上一位人物的資料）
     autoFillChartForm(true);
+    // 八字與紫微共用同一份生辰資料，切換人物時同步刷新
+    fillBaziFromProfile(getCurrentProfile(), true);
 
     // 刷新儀表板
     loadDashboard();
@@ -201,6 +206,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // 同步完成後刷新命盤欄位（命盤面板預填）
   window.addEventListener('syncApplied', () => {
     autoFillChartForm(true);
+    fillBaziFromProfile(getCurrentProfile(), true);
     loadDashboard();
   });
 
@@ -285,6 +291,8 @@ function switchMode(mode) {
   if (mode === 'chart' && currentResult?.type === 'ziwei') {
     renderZiweiResult(currentResult.data, currentResult.readings);
   }
+  // 八字表單與紫微共用人物生辰：進入命盤時補齊尚未填寫的欄位
+  if (mode === 'chart') fillBaziFromProfile(getCurrentProfile());
 
   // 手機端切頁自動平滑回捲頂部：
   // 底部 Tab Bar 讓拇指輕鬆切頁，但切頁後若停在上一頁的深處，
@@ -2026,6 +2034,8 @@ function handleChartCast() {
     const readings = generateReading(result);
     currentResult = { type: 'ziwei', data: result, readings };
     renderZiweiResult(result, readings);
+    // 供八字頁合參（P2）：命宮主星＋宮位資料
+    setZiweiContext({ mingStars: result.mingStars, palaceMap: result.palaces });
 
     // 如果用戶還沒認領過主星，自動儲存
     if (!userBirthData) {

@@ -151,7 +151,7 @@ function buildLiuYaoPrompt(ctx) {
   const secLines = secRel ? (result.yaoList || []).filter(l => l.relative === secRel) : [];
   const secLineText = secRel
     ? (secLines.length
-      ? `\n【副用神（${secRel}）】${secLines.map(l => `第${l.position}爻${l.stem}${l.branch}（${l.element}）${l.moving ? '【動】' : '【靜】'}，旺衰：${l.strength?.level || '平'}${l.states?.length ? '，狀態：' + l.states.join('、') : ''}${l.states?.includes('月破') ? '（逢月破，實質力道偏弱）' : ''}${l.role === '忌神' ? '（※ 複合角色：兼【忌神】，同時剋制主用神）' : ''}`).join('；')}`
+      ? `\n【副用神（${secRel}）】${secLines.map(l => `第${l.position}爻${l.stem}${l.branch}（${l.element}）${l.moving ? '【動】' : '【靜】'}，旺衰：${l.strength?.level || '平'}${l.states?.length ? '，狀態：' + l.states.join('、') : ''}${l.states?.includes('月破') ? '（逢月破，實質力道偏弱）' : ''}${l.role === '忌神' && l.relative !== secRel ? '（※ 複合角色：兼【忌神】，同時剋制主用神）' : ''}`).join('；')}`
       : `\n【副用神（${secRel}）】本卦未上卦`)
     : '';
 
@@ -224,7 +224,7 @@ function buildLiuYaoPrompt(ctx) {
     : '（無）';
 
   // 當日流時換算（五鼠遁：針對「今天6點後」類提問）
-  const intradayHour = detectIntradayHour(question, result.dayStem, result.dayBranch, result.yaoList);
+  const intradayHour = detectIntradayHour(question, result.dayStem, result.dayBranch, result.yaoList, result.monthBranch, result.dayGanZhi);
   const intradayLine = intradayHour
     ? (intradayHour.hour === null
       ? `\n  ・明日單日檢核（提問問「明天」，不可跳過）：${intradayHour.label}「${intradayHour.ganZhi}」→ ${intradayHour.note}`
@@ -233,6 +233,14 @@ function buildLiuYaoPrompt(ctx) {
   const yingQiText = result.advanced?.yingQi
     ? `  ・${result.advanced.yingQi.plainText}`
     : '  （卦象未直接給出應期線索）';
+
+  // 指定日期／明日全維度事件陣列：明爻 6 爻 + 伏神 + 月建 + 動變爻 共用同一份事實來源，
+  // 讓「轉機觀察時窗」與「明日單日檢核」不得各自表述、互相矛盾。
+  const eventArrayText = (Array.isArray(intradayHour?.events) && intradayHour.events.length)
+    ? `\n  ・【${intradayHour.ganZhi}全維度事件陣列】（明爻 6 爻＋伏神＋月建＋動變爻，單一事實來源）\n` +
+      intradayHour.events.map(e => `    - [${e.type}] ${e.text}`).join('\n') +
+      (intradayHour.events.some(e => e.type === '六沖') ? '' : '\n    - （本日無六沖命中）')
+    : '';
 
   // 合局作用層（triad_effect_layer）：成形之三合局必須作為獨立作用層計入，不可只宣告「真三合」卻不入因果
   const triadEffectText = (result.advanced?.triadEffects || []).length
@@ -373,7 +381,7 @@ ${changeRelationText}
 ${interactionText}
 　※ 口徑說明：京房主流論變爻主作用本位動爻，上方【變爻】層另列跨爻趨勢參考，解讀時以【變爻作用】為優先。${ledgerText ? `\n【主要角色淨作用結算表】${ledgerText}` : ''}${decisionRiskMap}
 【應期時窗】
-${yingQiText}${intradayLine}
+${yingQiText}${intradayLine}${eventArrayText}
 【六親意涵】
   父母＝文件、證照、權限、長輩與上司${decisionInfo.domain === 'study' || decisionInfo.domain === 'deadline' ? '（本題指向課程／結業憑證）' : ''}
   兄弟＝同輩、夥伴、競爭者

@@ -948,7 +948,11 @@ export function estimateYingQi(ctx = {}) {
   } else if (godStrong && !tabooThreat) {
     pattern = '藥旺病輕';
     target = god.branch;
-    plainText = `用神${god.branch}爻有氣（藥旺）、忌神${taboo ? `${taboo.position}爻${taboo.branch}休囚未動（病輕）` : '不顯（無顯忌）'}${originNote}：事情根基較穩，應期在用神值日或值月前後${isVolatile ? `（但卦見${volatileReasons.join('、')}，過程中仍有明顯調整）` : ''}。`;
+    // 忌神狀態一律讀取實際旺衰與動靜，不得寫死「休囚未動」而與仲裁表互打。
+    const tabooBrief = taboo
+      ? `${taboo.position}爻${taboo.branch}（旺衰：${taboo.strength?.level || '平'}${onMonthNote(taboo)}・${taboo.moving ? '發動' : '靜爻'}${tabooStateTag(taboo)}${tabooThreat ? '・仍有威脅' : '・病輕'}）`
+      : '不顯（無顯忌）';
+    plainText = `用神${god.branch}爻有氣（藥旺）、忌神${tabooBrief}${originNote}：事情根基較穩，應期在用神值日或值月前後${isVolatile ? `（但卦見${volatileReasons.join('、')}，過程中仍有明顯調整）` : ''}。`;
     effect = 'positive';
   } else if (godStrong && tabooThreat) {
     pattern = tabooMoving ? '藥旺忌動' : '藥旺忌重';
@@ -1013,8 +1017,14 @@ export function estimateYingQi(ctx = {}) {
       const cB = normBranch(l.changedLine?.branch);
       const cEl = cB && BRANCH_ELEMENT[cB];
       if (!cEl) continue;
-      const hit = nearestDay(Object.keys(BRANCH_ELEMENT).filter(b => OVERCOMES[BRANCH_ELEMENT[b]] === cEl || BRANCH_CLASH[b] === cB));
-      if (hit) keyWinParts.push(`約${hit.d}日後${hit.b}日（制／沖第${l.position}爻變${cB}${cEl}，解回頭剋）`);
+      const isKe = (b) => OVERCOMES[BRANCH_ELEMENT[b]] === cEl;
+      const isClash = (b) => BRANCH_CLASH[b] === cB;
+      const hit = nearestDay(Object.keys(BRANCH_ELEMENT).filter(b => isKe(b) || isClash(b)));
+      if (hit) {
+        // 僅在該日真正與變爻相沖時才寫「沖」；午火對申金只有五行相剋（火剋金），寅申才六沖。
+        const action = [isKe(hit.b) ? '制' : '', isClash(hit.b) ? '沖' : ''].filter(Boolean).join('／');
+        keyWinParts.push(`約${hit.d}日後${hit.b}日（${action}第${l.position}爻變${cB}${cEl}，解回頭剋）`);
+      }
     }
     const godEl = god.element;
     const support = nearestDay(Object.keys(BRANCH_ELEMENT).filter(b => GENERATES[BRANCH_ELEMENT[b]] === godEl));

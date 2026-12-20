@@ -34,6 +34,27 @@ export const STEM_ELEMENT = {
   己: '土', 庚: '金', 辛: '金', 壬: '水', 癸: '水'
 };
 
+/** 地支索引（子0 丑1 … 亥11） */
+export const BRANCH_ORDER = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
+
+/**
+ * 依「起柱干支」推算任意天數偏移後的干支（60 甲子循環）。
+ * 日辰層專用：明日＋1、應期＋N 一律以此為準，禁止各區塊自行推算而互相矛盾。
+ * @param {string} ganZhi 基準干支（例：己巳）
+ * @param {number} offset 天數偏移（可為負）
+ * @returns {{stem: string, branch: string, ganZhi: string}|null}
+ */
+export function shiftGanZhi(ganZhi, offset = 0) {
+  if (typeof ganZhi !== 'string' || ganZhi.length < 2) return null;
+  const STEMS = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'];
+  const si = STEMS.indexOf(ganZhi[0]);
+  const bi = BRANCH_ORDER.indexOf(ganZhi[1]);
+  if (si < 0 || bi < 0) return null;
+  const s = STEMS[((si + offset) % 10 + 10) % 10];
+  const b = BRANCH_ORDER[((bi + offset) % 12 + 12) % 12];
+  return { stem: s, branch: b, ganZhi: `${s}${b}` };
+}
+
 /** 地支六沖（完整 6 組） */
 export const BRANCH_CLASH = {
   子: '午', 午: '子',

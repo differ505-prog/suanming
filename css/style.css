@@ -5854,3 +5854,137 @@ input.has-error:focus-visible {
 @media (max-width: 640px) {
   .ai-prompt-section .ai-next-cast-btn { width: 100%; }
 }
+
+/* ==========================================================================
+   八字四柱（命盤內雙系統）
+   ========================================================================== */
+.chart-mode-switch {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 16px;
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  background: var(--bg-card);
+}
+.chart-mode-btn {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-serif);
+  font-size: 0.9375rem;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+.chart-mode-btn:hover { color: var(--text); background: var(--bg-card-hover); }
+.chart-mode-btn.active { background: var(--accent-glow); color: var(--accent); }
+.chart-mode-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.bazi-form-note { margin: 0 0 16px; color: var(--text-muted); font-size: 0.8125rem; }
+.bazi-field-hint { margin: 8px 0 0; color: var(--text-dim); font-size: 0.75rem; }
+.bazi-advanced { margin: 16px 0; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 16px; }
+.bazi-advanced summary { cursor: pointer; color: var(--text-muted); font-size: 0.875rem; min-height: 44px; display: flex; align-items: center; }
+
+.bazi-header { padding: 20px; border: 1px solid var(--border-accent); border-radius: var(--radius); background: var(--bg-card); margin-bottom: 16px; }
+.bazi-overview-title { font-family: var(--font-serif); font-size: 1.5rem; letter-spacing: 0.08em; color: var(--accent); }
+.bazi-overview-sub { margin-top: 4px; color: var(--text); font-size: 0.9375rem; }
+.bazi-overview-plain { margin: 12px 0 0; color: var(--text-muted); line-height: 1.65; }
+.bazi-meta { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 12px; color: var(--text-dim); font-size: 0.75rem; }
+.bazi-warn, .bazi-solar-note { margin-top: 12px; padding: 8px 12px; border-radius: var(--radius-sm); font-size: 0.8125rem; background: var(--bg-input); color: var(--text-muted); border-left: 2px solid var(--accent); }
+.bazi-solar-note.is-warn { border-left-color: var(--red); color: var(--text); }
+
+.bazi-table-wrap { overflow-x: auto; margin-bottom: 16px; border: 1px solid var(--border); border-radius: var(--radius); }
+.bazi-table { width: 100%; border-collapse: collapse; font-size: 0.8125rem; }
+.bazi-table th, .bazi-table td { padding: 8px 4px; text-align: center; border-bottom: 1px solid var(--border); }
+.bazi-table thead th { color: var(--accent); font-family: var(--font-serif); font-size: 0.8125rem; letter-spacing: 0.1em; }
+.bazi-table tbody th { color: var(--text-dim); font-weight: 400; white-space: nowrap; padding-left: 8px; }
+.bazi-table tr:last-child th, .bazi-table tr:last-child td { border-bottom: 0; }
+.bazi-row-main td { font-family: var(--font-serif); font-size: 1.25rem; color: var(--text); }
+.bazi-table td.is-day-master { color: var(--accent); }
+.bazi-me-badge { display: inline-block; margin-left: 2px; padding: 0 4px; border-radius: 9999px; font-size: 0.75rem; background: var(--accent-glow); color: var(--accent); vertical-align: super; }
+.bazi-hidden-cell span { display: inline-flex; flex-direction: column; margin: 0 2px; }
+.bazi-hidden-cell small { color: var(--text-dim); font-size: 0.75rem; }
+.bazi-small { font-size: 0.75rem; color: var(--text-muted); }
+
+.bazi-section { margin-bottom: 16px; padding: 20px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-card); }
+.bazi-section-title { font-family: var(--font-serif); font-size: 1.125rem; letter-spacing: 0.1em; color: var(--text); margin-bottom: 16px; }
+.bazi-caption { margin: 8px 0 0; color: var(--text-dim); font-size: 0.75rem; line-height: 1.65; }
+.bazi-caption-inline { font-family: var(--font-sans); font-size: 0.75rem; letter-spacing: 0; color: var(--text-dim); }
+
+.bazi-elements { display: flex; flex-direction: column; gap: 8px; }
+.bazi-element-row { display: grid; grid-template-columns: 20px 1fr 48px; align-items: center; gap: 12px; }
+.bazi-element-name { font-family: var(--font-serif); color: var(--text); }
+.bazi-element-track { height: 12px; border-radius: 9999px; background: var(--bg-input); overflow: hidden; }
+.bazi-element-fill { height: 100%; border-radius: 9999px; background: var(--accent); transition: width 0.4s ease; }
+.bazi-element-fill.el-木 { background: #4a9465; }
+.bazi-element-fill.el-火 { background: #c95454; }
+.bazi-element-fill.el-土 { background: #b08a5a; }
+.bazi-element-fill.el-金 { background: #c9a84c; }
+.bazi-element-fill.el-水 { background: #6a8ca8; }
+.bazi-element-pct { text-align: right; color: var(--text-muted); font-size: 0.8125rem; }
+
+.bazi-luck-timeline { display: flex; gap: 8px; overflow-x: auto; padding: 0 0 8px; scroll-snap-type: x mandatory; }
+.bazi-luck-timeline:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: var(--radius-sm); }
+.bazi-luck-card { flex: 0 0 auto; min-width: 88px; min-height: 88px; scroll-snap-align: start; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-input); color: var(--text-muted); cursor: pointer; transition: border-color 0.2s ease, background 0.2s ease; }
+.bazi-luck-card:hover { border-color: var(--border-accent); background: var(--bg-card-hover); }
+.bazi-luck-card:active { transform: scale(0.98); }
+.bazi-luck-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bazi-luck-card.is-current { border-color: var(--border-accent); background: var(--accent-glow); color: var(--accent); }
+.bazi-luck-card[aria-selected="true"] { border-color: var(--accent); }
+.bazi-luck-age { font-size: 0.75rem; }
+.bazi-luck-gz { font-family: var(--font-serif); font-size: 1.125rem; color: var(--text); }
+.bazi-luck-card.is-current .bazi-luck-gz { color: var(--accent); }
+.bazi-luck-year { font-size: 0.75rem; color: var(--text-dim); }
+.bazi-luck-detail { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.bazi-luck-detail-title { color: var(--text); font-size: 0.875rem; margin-bottom: 8px; }
+.bazi-fortune-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.bazi-fortune { display: inline-flex; flex-direction: column; padding: 4px 10px; border-radius: var(--radius-sm); background: var(--bg-input); font-size: 0.8125rem; }
+.bazi-fortune.is-now { background: var(--accent-glow); color: var(--accent); }
+.bazi-fortune small { color: var(--text-dim); font-size: 0.75rem; }
+
+.bazi-acc { border-bottom: 1px solid var(--border); }
+.bazi-acc:last-child { border-bottom: 0; }
+.bazi-acc summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--text); font-size: 0.9375rem; }
+.bazi-acc summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.bazi-acc-body { padding: 0 0 16px; color: var(--text-muted); line-height: 1.65; font-size: 0.875rem; }
+.bazi-acc-body p { margin: 0 0 8px; }
+.bazi-audit ul { margin: 4px 0 12px; padding-left: 20px; }
+.bazi-audit li { margin-bottom: 4px; }
+.bazi-audit-meta { color: var(--text-dim); font-size: 0.75rem; }
+
+.bazi-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+.bazi-actions .btn-ghost { min-height: 44px; }
+.bazi-disclaimer { color: var(--text-dim); font-size: 0.75rem; line-height: 1.65; }
+
+.bazi-skeleton { padding: 20px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-card); }
+.bazi-skeleton .sk-line { height: 14px; margin-bottom: 12px; border-radius: 9999px; background: var(--bg-card-hover); animation: bazi-shimmer 1.4s ease-in-out infinite; }
+.bazi-skeleton .sk-title { height: 24px; width: 40%; }
+.bazi-skeleton .sk-short { width: 60%; }
+.bazi-skeleton .sk-table { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+.bazi-skeleton .sk-cell { height: 72px; border-radius: var(--radius-sm); background: var(--bg-card-hover); animation: bazi-shimmer 1.4s ease-in-out infinite; }
+@keyframes bazi-shimmer { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .bazi-skeleton .sk-line, .bazi-skeleton .sk-cell { animation: none; }
+  .bazi-element-fill { transition: none; }
+}
+
+@media (max-width: 640px) {
+  .chart-mode-switch { display: flex; width: 100%; }
+  .chart-mode-btn { flex: 1; padding: 0 8px; }
+  .bazi-table { font-size: 0.75rem; }
+  .bazi-table th, .bazi-table td { padding: 8px 2px; }
+  .bazi-row-main td { font-size: 1rem; }
+  .bazi-header, .bazi-section { padding: 16px; }
+  .bazi-actions .btn-ghost { width: 100%; justify-content: center; }
+}
+
+.bazi-cross-item { padding: 12px 0; border-bottom: 1px solid var(--border); }
+.bazi-cross-item:last-of-type { border-bottom: 0; }
+.bazi-cross-title { font-family: var(--font-serif); color: var(--accent); font-size: 0.9375rem; margin-bottom: 4px; letter-spacing: 0.06em; }
+.bazi-cross-item p { margin: 0 0 4px; color: var(--text-muted); line-height: 1.65; font-size: 0.875rem; }
+.bazi-no-luck { color: var(--text-muted); }

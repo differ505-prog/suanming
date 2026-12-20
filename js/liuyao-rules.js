@@ -296,11 +296,14 @@ export function applyHiddenLines(ctx) {
       );
 
     // 飛神受制需程式實算：不只自身空破衰，還要計入「月令剋飛神」與「動爻剋飛神」
-    const flyMonthSuppressed = Boolean(monthBranch && (
-      BRANCH_CLASH[line.branch] === monthBranch ||
-      OVERCOMES[BRANCH_ELEMENT[monthBranch]] === line.element ||
-      OVERCOMES[line.element] === BRANCH_ELEMENT[monthBranch] // 爻剋月為囚
-    ));
+    // 飛神受制需程式實算，且理由文字必須動態反映實際關係（生剋／六沖／六合／六害），禁止寫死字串。
+    const monthEl = BRANCH_ELEMENT[monthBranch];
+    const flyMonthClash = Boolean(monthBranch && BRANCH_CLASH[line.branch] === monthBranch);
+    const flyMonthOvercome = Boolean(monthBranch && OVERCOMES[monthEl] === line.element);
+    const flyOverMonth = Boolean(monthBranch && OVERCOMES[line.element] === monthEl); // 爻剋月為囚
+    const flyMonthHarm = Boolean(monthBranch && BRANCH_HARM[line.branch] === monthBranch);
+    const flyMonthCombine = Boolean(monthBranch && BRANCH_COMBINE[line.branch] === monthBranch);
+    const flyMonthSuppressed = flyMonthClash || flyMonthOvercome || flyOverMonth;
     const flyMovingOvercome = yaoList.some(m =>
       m.moving && m.position !== line.position && OVERCOMES[m.element] === line.element
     );
@@ -310,7 +313,14 @@ export function applyHiddenLines(ctx) {
       flyMonthSuppressed ||
       flyMovingOvercome;
 
-    const flySuppressNote = [flyMonthSuppressed && `月令${monthBranch}剋／沖飛神`, flyMovingOvercome && '飛神受動爻剋'].filter(Boolean).join('、');
+    const flySuppressNote = [
+      flyMonthClash && `月令${monthBranch}沖飛神`,
+      flyMonthOvercome && `月令${monthBranch}剋飛神`,
+      flyOverMonth && `飛神${line.element}剋月令${monthEl}（爻剋月為囚）`,
+      flyMonthHarm && `月令${monthBranch}與飛神${line.branch}相害`,
+      flyMonthCombine && `月令${monthBranch}與飛神${line.branch}相合（合絆）`,
+      flyMovingOvercome && '飛神受動爻剋'
+    ].filter(Boolean).join('、');
 
     let canEmerge = false;
     let emergeReason = '';
@@ -328,7 +338,7 @@ export function applyHiddenLines(ctx) {
         ? '飛神生伏神（長生相生），易於出伏'
         : (hiddenRel === '剋'
           ? '伏神剋飛神（伏去剋飛），可得出伏'
-          : '伏神得日月生扶或飛神休囚，可出伏');
+          : `伏神得日月生扶或飛神休囚${flySuppressNote ? `（${flySuppressNote}）` : ''}，可出伏`);
     } else {
       canEmerge = false;
       emergeReason = '伏神平和伏藏，待日月生扶或沖飛神之時出伏';
@@ -1146,9 +1156,11 @@ export function buildNetImpactLedger(ctx = {}) {
   } = ctx;
 
   const actors = [];
+  // 複合角色與去重鍵必須是「爻位 + 是否伏神 + 六親」：同一爻位上的飛神忌神不得污染伏神用神。
+  const actorKey = (l) => `${l.position}|${l.isHidden ? 'hidden' : 'fly'}|${l.relative || ''}`;
   const pushActor = (line, label) => {
     if (!line) return;
-    if (actors.some(a => a.line.position === line.position && !a.line.isHidden && !line.isHidden)) return;
+    if (actors.some(a => actorKey(a.line) === actorKey(line))) return;
     actors.push({ line, label });
   };
 
@@ -1165,10 +1177,10 @@ export function buildNetImpactLedger(ctx = {}) {
   pushActor(yingYao, '應爻');
   // 忌神列固定納入（可多現），避免日辰生扶忌神之壓力從結算表蒸發；
   // 同一爻已以世／應／用神身分入列時，改為併註「兼忌神」而非另起一列。
-  const compositeTabooPositions = new Set();
+  const compositeTabooKeys = new Set();
   for (const tab of yaoList.filter(l => l.role === '忌神')) {
-    const existed = actors.find(a => a.line.position === tab.position && !a.line.isHidden && !tab.isHidden);
-    if (existed) compositeTabooPositions.add(tab.position);
+    const existed = actors.find(a => actorKey(a.line) === actorKey(tab));
+    if (existed) compositeTabooKeys.add(actorKey(tab));
     else pushActor(tab, '忌神');
   }
 
@@ -1222,9 +1234,15 @@ export function buildNetImpactLedger(ctx = {}) {
       }
       if (isClash) drags.push(`${mv.position}爻${mv.branch}動沖`);
     }
-    // 靜爻世應相沖亦計入阻力欄，與白話摘要對齊
-    if (line.isShi && yingYao && !yingYao.moving && BRANCH_CLASH[line.branch] === yingYao.branch) {
-      drags.push(`應爻${yingYao.position}爻${yingYao.branch}靜沖`);
+    // 靜爻世應關係亦計入：相沖入阻力、相生入助力（不可只在摘要有、結算表卻漏計）
+    if (line.isShi && yingYao && !yingYao.moving) {
+      if (BRANCH_CLASH[line.branch] === yingYao.branch) {
+        drags.push(`應爻${yingYao.position}爻${yingYao.branch}靜沖`);
+      } else if (GENERATES[yingYao.element] === line.element) {
+        helps.push(`應爻${yingYao.branch}靜生`);
+      } else if (OVERCOMES[yingYao.element] === line.element) {
+        drags.push(`應爻${yingYao.branch}靜剋`);
+      }
     }
 
     // 自身狀態折扣、飛伏壓制（若為伏神）、本位變爻作用與跨爻變爻參考
@@ -1280,7 +1298,22 @@ export function buildNetImpactLedger(ctx = {}) {
     const hasClashDrag = drags.some(d => d.includes('動沖') || d.includes('日沖'));
     const hasKeDrag = drags.some(d => d.includes('動剋') || d.includes('合中帶剋') || d.includes('日剋'));
     const hasHardDrag = hasClashDrag || hasKeDrag;
-    const net = helps.length - drags.length - discounts.length;
+    // 淨分不可只數條目：依層級加權（月建 > 日辰 > 有力動爻 > 變爻 > 靜爻），避免「臨月建旺卻被判偏弱受制」。
+    const weightOf = (text, isHelp) => {
+      if (/臨月建|與月建.*同氣/.test(text)) return 3;
+      if (/^月令/.test(text)) return -3;
+      if (/^日/.test(text) || /^耗於日/.test(text)) return 2;
+      if (/應爻.*靜/.test(text)) return 1;
+      if (/變爻/.test(text)) return 2;
+      if (/^伏/.test(text)) return 2;
+      if (/動(生|剋|沖|洩)/.test(text)) return /月破/.test(text) ? 1 : 2;
+      return isHelp ? 1 : 1;
+    };
+    const helpScore = helps.reduce((s, t) => s + weightOf(t, true), 0);
+    const dragScore = drags.reduce((s, t) => s + weightOf(t, false), 0);
+    const discountScore = discounts.length * 0.5;
+    const net = helpScore - dragScore - discountScore;
+    const netLabel = `${Math.round(net * 10) / 10 >= 0 ? '+' : ''}${Math.round(net * 10) / 10}`;
 
     const curStrong = line.moving && (line.strength?.level === '旺' || line.strength?.level === '相');
     // 自身旺衰 vs 外部受力：旺爻受沖不得直接貼「偏弱受制」，須標「旺而受沖（攻守拉扯）」
@@ -1294,7 +1327,8 @@ export function buildNetImpactLedger(ctx = {}) {
       else if (hasClashDrag) verdict = '空而逢沖（落實遲緩）';
       else if (hasKeDrag) verdict = '空而受剋（落實遲緩）';
       else verdict = '懸空待實';
-    } else if (net >= 1 && !hasHardDrag) verdict = '偏強';
+    } else if (selfStrong && net < 0) verdict = '旺而受制（底子仍在，外力拉扯）';
+    else if (net >= 1 && !hasHardDrag) verdict = '偏強';
     else if (net >= 0 && hasHardDrag) verdict = '底子在但受牽制';
     else if (net <= -1) verdict = '偏弱受制';
     else verdict = '持平偏緊';
@@ -1307,14 +1341,14 @@ export function buildNetImpactLedger(ctx = {}) {
       strengthLevel: line.strength?.level || '平',
       // 結算表拆為「自身旺衰」與「外部受力」兩欄，避免旺爻被外部壓力直接蓋成偏弱
       selfAxis: `自身旺衰：${line.strength?.level || '平'}${line.strength?.desc ? `（${line.strength.desc}）` : ''}`,
-      externalAxis: `外部受力：助 ${helps.length}／阻 ${drags.length}／折損 ${discounts.length}${hasClashDrag ? '（含沖）' : ''}`,
+      externalAxis: `外部受力：助 ${helps.length}／阻 ${drags.length}／折損 ${discounts.length}${hasClashDrag ? '（含沖）' : ''}｜加權淨分：${netLabel}`,
       helps,
       drags,
       discounts,
       crossChanged,
       trioNotes,
       verdict,
-      compositeTaboo: compositeTabooPositions.has(line.position)
+      compositeTaboo: compositeTabooKeys.has(actorKey(line))
     };
   });
 }

@@ -13,6 +13,7 @@
  */
 
 import { toTraditionalList } from './zh-hant.js';
+import { shiftGanZhi } from './liuyao-core.js';
 
 // ==========================================================================
 // 1. 10 大主題 × 36 細項
@@ -598,8 +599,12 @@ export function detectDecisionQuestion(question) {
 /**
  * 偵測當日指定鐘點並以五鼠遁推算流時干支（供「今天6點後」類題型對齊時間尺度）
  */
-export function detectIntradayHour(question, dayStem, dayBranch, yaoList = []) {
+export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], monthBranch = null, dayGanZhi = null) {
   if (typeof question !== 'string' || !dayStem) return null;
+  // 所有 +N 日一律由起柱干支統一換算（60 甲子循環），避免干、支各自 +N 造成錯日。
+  const shiftDay = (n) => (dayGanZhi
+    ? shiftGanZhi(dayGanZhi, n)
+    : shiftGanZhi(`${dayStem}${dayBranch}`, n));
   let hour = null;
   let periodNote = '';
   const isTomorrow = /(明天|明日|隔天|明早)/.test(question);
@@ -633,24 +638,58 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = []) {
     return { hour: h, ganZhi: `${hStem}${hBranch}時`, branch: hBranch, label, note: notes.join('、') || '無明顯日變沖合' };
   };
 
-  // 明天／翌日：優先輸出單日檢核列（戊辰日＋1日），不可被 +2／+5／+8 應期跳過
+  // 明日單日檢核：明爻 6 爻 + 伏神 + 月建 + 動變爻，全部由同一份事件陣列產生，
+  // 避免「轉機觀察時窗」與「明日單日檢核」對同一天給出互相矛盾的結論。
+  // 六沖一律以 CLASH 對照（午火對申金只有五行相剋，無六沖；寅申才相沖）。
+  const buildTomorrowEvents = () => {
+    const shifted = shiftDay(1) || { stem: STEMS[(STEMS.indexOf(dayStem) + 1) % 10], branch: BRANCHES[(BRANCHES.indexOf(dayBranch) + 1 + 12) % 12] };
+    const tomorrowBranch = shifted.branch;
+    const tomorrowStem = shifted.stem;
+    const events = [];
+    const seen = new Set();
+    const pushEvent = (key, type, text) => {
+      if (seen.has(key)) return;
+      seen.add(key);
+      events.push({ type, text });
+    };
+    const scan = (l, tag) => {
+      const name = `${l.position}爻${tag}${l.stem || ''}${l.branch}`;
+      if (l.branch === tomorrowBranch) pushEvent(`val-${name}`, '值日', `${name}值日`);
+      if (CLASH[l.branch] === tomorrowBranch) {
+        pushEvent(`clash-${name}`, '六沖',
+          `${name}逢沖${tag ? '' : (l.moving ? '（動）' : ((l.states || []).includes('暗動') ? '（暗動）' : ''))}`);
+      }
+      if (l.changedLine?.branch === tomorrowBranch) pushEvent(`chg-${l.position}`, '值日', `${l.position}爻變${tomorrowBranch}值日`);
+    };
+    for (const l of (yaoList || [])) {
+      scan(l, l.isShi ? '世' : (l.isYing ? '應' : (l.relative || '')));
+      if (l.hiddenLine?.branch) {
+        scan({ ...l.hiddenLine, position: l.position, states: [] }, `伏神${l.hiddenLine.relative || ''}`);
+      }
+    }
+    if (monthBranch) {
+      if (CLASH[monthBranch] === tomorrowBranch) pushEvent('month-clash', '六沖', `日沖月建${monthBranch}`);
+      else if (monthBranch === tomorrowBranch) pushEvent('month-val', '值日', `值月建${monthBranch}`);
+    }
+    return {
+      branch: tomorrowBranch,
+      ganZhi: `${tomorrowStem}${tomorrowBranch}日`,
+      events
+    };
+  };
+
   if (isTomorrow) {
-    const tomorrowBranch = BRANCHES[(BRANCHES.indexOf(dayBranch) + 1 + 12) % 12];
-    const tomorrowStem = STEMS[(STEMS.indexOf(dayStem) + 1) % 10];
-    const tomorrowLines = (yaoList || []).flatMap(l => {
-      const tags = [];
-      if (l.branch === tomorrowBranch) tags.push(`${l.position}爻${l.isShi ? '世' : (l.isYing ? '應' : l.relative || '')}值日`);
-      if (CLASH[l.branch] === tomorrowBranch) tags.push(`${l.position}爻${l.branch}逢沖${l.moving ? '（動）' : ((l.states || []).includes('暗動') ? '（暗動）' : '')}`);
-      if (l.changedLine?.branch === tomorrowBranch) tags.push(`${l.position}爻變${tomorrowBranch}值日`);
-      return tags;
-    });
+    const tomorrow = buildTomorrowEvents();
     if (hour === null) {
       return {
         hour: null,
-        ganZhi: `${tomorrowStem}${tomorrowBranch}日`,
-        branch: tomorrowBranch,
+        ganZhi: tomorrow.ganZhi,
+        branch: tomorrow.branch,
         label: '明日（+1日）',
-        note: tomorrowLines.length ? tomorrowLines.join('、') : '明日無爻位值日／逢沖，屬平順過渡日'
+        events: tomorrow.events,
+        note: tomorrow.events.length
+          ? tomorrow.events.map(e => e.text).join('、')
+          : '明日無爻位／伏神／月建值日或逢沖，屬平順過渡日'
       };
     }
     periodNote = `${periodNote}明日`;
@@ -660,14 +699,9 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = []) {
   const built = buildHour(hour, `${periodNote}${hour}:00`);
   if (!built) return null;
   if (isTomorrow) {
-    const tomorrowBranch = BRANCHES[(BRANCHES.indexOf(dayBranch) + 1 + 12) % 12];
-    const tomorrowLines = (yaoList || []).flatMap(l => {
-      const tags = [];
-      if (l.branch === tomorrowBranch) tags.push(`${l.position}爻${l.isShi ? '世' : (l.isYing ? '應' : l.relative || '')}值日`);
-      if (CLASH[l.branch] === tomorrowBranch) tags.push(`${l.position}爻${l.branch}逢沖`);
-      return tags;
-    });
-    built.note = [built.note, `明日${tomorrowBranch}日：${tomorrowLines.length ? tomorrowLines.join('、') : '無爻位值日／逢沖'}`].filter(Boolean).join('；');
+    const tomorrow = buildTomorrowEvents();
+    built.events = tomorrow.events;
+    built.note = [built.note, `明日${tomorrow.branch}日：${tomorrow.events.length ? tomorrow.events.map(e => e.text).join('、') : '無爻位／伏神／月建值日或逢沖'}`].filter(Boolean).join('；');
   }
   return built;
 }

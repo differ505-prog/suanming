@@ -536,7 +536,8 @@ function buildSummary(ctx) {
     paras.push({
       title: `用神狀態（${scenarioCfg.label}）`,
       text: `以${scenarioCfg.relative}為用神（${hintText}）${shiUseGodNote}。${posDesc}。` +
-        `以${dayGanZhi}日推之，${strengthDesc}（${strength.desc || '無明顯生剋'}）。` +
+        // 旺衰歸因必須說明來源：臨月建屬月令，不可寫進「以某日推之」的日辰句。
+        `整體對照${ctx.monthGanZhi ? `${ctx.monthGanZhi}月、` : ''}${dayGanZhi}日，${strengthDesc}（${strength.desc || '無明顯生剋'}${strength.desc?.includes('臨月建') ? '；臨月建旺來自月令，非日辰' : ''}）。` +
         (useGod.kong ? '需注意：用神逢空亡，此事可能落空或延後，別把希望全押在這一項。' : '') +
         (useGod.states?.includes('日沖') ? '用神受日沖，容易生變或被迫調整，時程上要留彈性。' : '') +
         (useGod.states?.includes('月破') ? '用神逢月破，外部大環境直接壓制這件事，短期內不容易突破。' : '') +
@@ -639,7 +640,7 @@ function getShiYingRelation(shiYao, yingYao) {
     return `世爻${shiEl}生應爻${yingEl}，你在供養對方。${clashSuffix || '這段關係需要你持續投入，對方未必等量回應，容易有「我付出比較多」的感受。要先談清楚界線。'}`;
   }
   if (GENERATES[yingEl] === shiEl) {
-    return `應爻${yingEl}生世爻${shiEl}，對方或環境主動支援你。${clashSuffix || '這是六爻裡相當舒服的組合，代表外部條件站在你這邊，該爭取就爭取。'}`;
+    return `應爻${yingEl}生世爻${shiEl}，對方或環境在方向上較願意配合你。${clashSuffix || '這是有利的立場，但仍要實際推進才會落地，不代表事情自動成。'}`;
   }
   if (OVERCOMES[shiEl] === yingEl) {
     const shiWeakTags = (!shiYao.moving ? (shiYao.states || []).filter(s => s === '日破' || s === '月破' || s === '空') : []);
