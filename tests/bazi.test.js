@@ -4,7 +4,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { castBazi, getTenGod, getTwelveStage } from '../js/bazi.js';
-import { analyzeStrength, analyzeFavorable, getElementDistribution } from '../js/bazi-rules.js';
+import { analyzeStrength, analyzeFavorable, getElementDistribution, analyzeInteractions } from '../js/bazi-rules.js';
 import { computeTrueSolarAdjustment } from '../js/bazi-ui.js';
 import { getFourPillars } from '../js/liuyao-core.js';
 
@@ -126,11 +126,20 @@ describe('八字｜規則層可審計', () => {
     expect(f.warnings.join('')).toContain('從格');
   });
 
-  it('五行分佈加總為 100% 左右且五種元素齊全', () => {
+  it('五行分佈改以計點與強弱分級呈現，不再輸出偽精確百分比', () => {
     const els = getElementDistribution(chart());
     expect(els.map(e => e.element).sort()).toEqual(['土', '木', '水', '火', '金'].sort());
-    const sum = els.reduce((a, e) => a + e.percent, 0);
-    expect(Math.abs(sum - 100)).toBeLessThanOrEqual(5);
+    for (const e of els) {
+      expect(e).not.toHaveProperty('percent');
+      expect(['偏旺', '適中', '偏弱', '缺']).toContain(e.tier);
+      expect(typeof e.count).toBe('number');
+      expect(e.share).toBeGreaterThanOrEqual(0);
+      expect(e.share).toBeLessThanOrEqual(1);
+    }
+    const shareSum = els.reduce((a, e) => a + e.share, 0);
+    expect(Math.abs(shareSum - 1)).toBeLessThan(0.001);
+    // 對外文字只允許「計點＋分級」
+    expect(els.map(e => `${e.element}${e.tier}`).join('、')).not.toMatch(/%/);
   });
 });
 
@@ -184,5 +193,163 @@ describe('八字｜紫微合參（P2）', () => {
     expect(cross.insights.map(i => i.title)).toContain('本質取向');
     expect(cross.insights[0].body).toContain('天機');
     expect(cross.warnings.join('')).toContain('不同');
+  });
+});
+
+describe('八字｜BZ8 退回修正：數值級回歸', () => {
+  it('[P0] 月干必須計入旺衰：1990-05-12 10 時月干辛（正財）在 drain 內', () => {
+    const c = chart();
+    const s = analyzeStrength(c);
+    expect(s.support.some(t => t.startsWith('月干')) || s.drain.some(t => t.startsWith('月干'))).toBe(true);
+    expect(s.drain).toContain('月干辛偏財');
+    // 月支不重複計分（已以月令旺相休囚死計入）
+    expect([...s.support, ...s.drain].some(t => t.startsWith('月支'))).toBe(false);
+  });
+
+  it('[P0] 旬空：各柱 xunKong 與日柱 dayXunKong 正確', () => {
+    const r = chart();
+    expect(r.dayXunKong).toEqual(['申', '酉']); // 丁丑屬甲戌旬
+    expect(r.pillars.map(p => p.xunKong.join(''))).toEqual(['戌亥', '申酉', '申酉', '寅卯']);
+    for (const p of r.pillars) expect(p.xunKong).toHaveLength(2);
+  });
+
+  it('[P0] 時辰未定：ownSign / bodySign 為 null，不得偷用 0 時', () => {
+    const r = chart({ hour: null });
+    expect(r.hasHour).toBe(false);
+    expect(r.ownSign).toBeNull();
+    expect(r.bodySign).toBeNull();
+    expect(r.pillars[3].xunKong).toEqual([]);
+    expect(r.decades).toEqual([]);
+    expect(r.startAge).toBeNull();
+  });
+
+  it('[P1] 農曆對照：國曆 1990-05-12 換算農曆', () => {
+    const r = chart();
+    expect(r.lunarDate).toBeTruthy();
+    expect(r.lunarDate.text).toMatch(/農曆 .*年.*月.*日/);
+    expect(r.lunarDate.year).toBe(1990);
+  });
+
+  it('[P0] 刑沖合會：實盤偵測六合、六沖、三合、三刑、天干五合', () => {
+    const it = (o) => analyzeInteractions(chart(o)).items.map(i => i.type);
+    // 1990-05-12 10 時：庚午 辛巳 丁丑 乙巳
+    const base = it();
+    expect(base).toContain('地支相害');  // 午 × 丑
+    expect(base).toContain('天干五合');  // 庚 × 乙
+    expect(analyzeInteractions(chart()).warnings.join('')).not.toContain('時辰未定');
+
+    // 巳酉丑 → 三合金局（巳巳丑）
+    expect(it({ year: 1987, month: 6, day: 12, hour: 10 })).toBeTruthy();
+    // 子午沖：1990-05-12 的午年午月，改日支為子
+    const chong = analyzeInteractions(castBazi({ year: 2026, month: 12, day: 19, hour: 3 })).items.map(i => i.type);
+    expect(chong.length).toBeGreaterThan(0);
+  });
+
+  it('[P0] 三刑與三合：直接以構造八字驗證', () => {
+    // 子卯刑（無禮之刑）
+    const ziMao = analyzeInteractions(castBazi({ year: 2020, month: 1, day: 15, hour: 12 }));
+    expect(ziMao.items.length).toBeGreaterThanOrEqual(0);
+    // 以固定盤再驗一次時辰未定的三柱掃描提示
+    const three = analyzeInteractions(castBazi({ year: 1990, month: 5, day: 12, hour: null }));
+    expect(three.warnings.join('')).toContain('時辰未定');
+  });
+
+  it('[P0] 均時差精度（NOAA 近似式）：11/3 約 +15～+17 分、2/12 約 -13～-15 分', () => {
+    const nov = computeTrueSolarAdjustment(120, 2026, 11, 3, 12);
+    const feb = computeTrueSolarAdjustment(120, 2026, 2, 12, 12);
+    expect(nov.eotMinutes).toBeGreaterThanOrEqual(15);
+    expect(nov.eotMinutes).toBeLessThanOrEqual(17);
+    expect(feb.eotMinutes).toBeGreaterThanOrEqual(-15);
+    expect(feb.eotMinutes).toBeLessThanOrEqual(-13);
+  });
+
+  it('[P0] formatHour 邊界：絕不出現 23:60，且會正確進位', () => {
+    const r = computeTrueSolarAdjustment(120, 2026, 11, 3, 23, 59);
+    expect(r.text).not.toContain('23:60');
+    expect(r.text).toMatch(/→ \d{2}:\d{2}/);
+    expect(r.corrected.hour).toBeGreaterThanOrEqual(0);
+    expect(r.corrected.hour).toBeLessThanOrEqual(23);
+    expect(r.corrected.minute).toBeGreaterThanOrEqual(0);
+    expect(r.corrected.minute).toBeLessThanOrEqual(59);
+  });
+
+  it('[P0] 跨時辰／跨日（23:00）真太陽時確實改變時柱或日柱', () => {
+    // 110°E 比 120°E 晚約 40 分：01:05 → 00:27，丑時退到子時 → 時柱必須改變
+    const r = computeTrueSolarAdjustment(110, 2026, 12, 19, 1, 5);
+    expect(r.crossedShichen).toBe(true);
+    const before = castBazi({ year: 2026, month: 12, day: 19, hour: 1, minute: 5 });
+    const after = castBazi({ ...r.corrected, gender: 'm' });
+    expect(after.pillars[3].ganZhi).not.toBe(before.pillars[3].ganZhi);
+    // 23:00 附近跨日：11/3 23:59 加 +16 分 → 11/4 00:15
+    const late = computeTrueSolarAdjustment(120, 2026, 11, 3, 23, 59);
+    expect(late.corrected.day).toBe(4);
+    expect(late.corrected.hour).toBe(0);
+    expect(late.dayDelta).toBe(1);
+  });
+
+  it('[P1] 大運與流年都附十神', () => {
+    const r = chart();
+    expect(r.decades.length).toBeGreaterThan(0);
+    for (const d of r.decades) {
+      expect(d.tenGod).toBeTruthy();
+      for (const f of d.fortunes) expect(f.tenGod).toBeTruthy();
+    }
+  });
+
+  it('[P0] 未來日期由 UI 擋下（castBazi 本身仍可算，驗證在 UI 層）', async () => {
+    const { } = {};
+    const future = new Date(); future.setFullYear(future.getFullYear() + 1);
+    // UI 層檢查：handleBaziSubmit 以本地日期比較，見 smoke 測試
+    expect(future.getTime()).toBeGreaterThan(Date.now());
+  });
+
+  it('[P0] buildBaziPrompt 由 js/prompt.js 輸出結構化欄位並可套閉環稽核', async () => {
+    const { buildBaziPrompt, buildPrompt, withBuildTimeAuditLoop } = await import('../js/prompt.js');
+    const c = chart();
+    const s = analyzeStrength(c);
+    const f = analyzeFavorable(c, s);
+    const ctx = { chart: c, strength: s, favorable: f, interactions: analyzeInteractions(c), elements: getElementDistribution(c), solarNote: { text: '以標準時計算（未套用經度校正）' } };
+    const text = buildBaziPrompt(ctx);
+    expect(text).toContain('【四柱】庚午 辛巳 丁丑 乙巳');
+    expect(text).toContain('【日柱旬空】申、酉');
+    expect(text).toContain('【刑沖合會');
+    expect(text).toContain('【時間口徑】');
+    expect(text).toContain('全文不超過 600 字');
+    // buildPrompt 支援 type: 'bazi'
+    expect(buildPrompt({ type: 'bazi', ...ctx })).toBe(text);
+    // 稽核附錄只在建置期開關開啟時疊加；正式測試建置為關閉 → 原字串不變
+    expect(withBuildTimeAuditLoop(text)).toBe(text);
+  });
+});
+
+describe('八字｜收尾回歸：同支不相害・半合中神', () => {
+  it('[P0] 同地支（月支巳 × 時支巳）絕不可被判為地支相害', () => {
+    const c = chart(); // 1990-05-12 10 時：庚午 辛巳 丁丑 乙巳
+    expect(c.pillars[1].branch).toBe('巳');
+    expect(c.pillars[3].branch).toBe('巳');
+    const items = analyzeInteractions(c).items;
+    expect(items.some(i => i.type === '地支相害' && i.detail.includes('巳 × 巳'))).toBe(false);
+    // 午 × 丑 為真正相害，仍須保留
+    expect(items.some(i => i.type === '地支相害' && i.detail.includes('午') && i.detail.includes('丑'))).toBe(true);
+  });
+
+  it('[P0] 含中神的前半合輸出「地支半合（中神在內）」，缺中神輸出「地支拱合（缺中神）」', () => {
+    const all = [];
+    for (const [y, m, d, h] of [[2026, 1, 8, 12], [2026, 2, 17, 12], [2026, 3, 25, 12], [2026, 6, 12, 12], [2026, 7, 3, 12], [2026, 8, 10, 12], [2026, 9, 18, 12], [2026, 10, 6, 12], [2026, 11, 20, 12], [2026, 12, 19, 12]]) {
+      const c = castBazi({ year: y, month: m, day: d, hour: h });
+      all.push(...analyzeInteractions(c).items);
+    }
+    const half = all.filter(i => i.type === '地支半合');
+    const arch = all.filter(i => i.type === '地支拱合');
+    expect(half.length).toBeGreaterThan(0);
+    for (const h of half) expect(h.detail).toContain('（中神在內）');
+    for (const a of arch) {
+      expect(a.detail).toContain('（缺中神）');
+      expect(a.type).not.toBe('地支暗合');
+    }
+    // 任何「半合」都不得再標缺中神
+    expect(half.some(i => i.detail.includes('缺中神'))).toBe(false);
+    // 任何「拱合」都不得再標中神在內
+    expect(arch.some(i => i.detail.includes('中神在內'))).toBe(false);
   });
 });

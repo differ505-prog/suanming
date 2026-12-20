@@ -1299,9 +1299,11 @@ export function buildNetImpactLedger(ctx = {}) {
     const hasKeDrag = drags.some(d => d.includes('動剋') || d.includes('合中帶剋') || d.includes('日剋'));
     const hasHardDrag = hasClashDrag || hasKeDrag;
     // 淨分不可只數條目：依層級加權（月建 > 日辰 > 有力動爻 > 變爻 > 靜爻），避免「臨月建旺卻被判偏弱受制」。
+    // weightOf 一律回傳正數：正負只由 helpScore − dragScore 決定，
+    // 否則 helps 內的「月令子生」會被扣分、drags 內的「月令子剋」反而被加分。
     const weightOf = (text, isHelp) => {
       if (/臨月建|與月建.*同氣/.test(text)) return 3;
-      if (/^月令/.test(text)) return -3;
+      if (/^月令|^洩於月/.test(text)) return 3;
       if (/^日/.test(text) || /^耗於日/.test(text)) return 2;
       if (/應爻.*靜/.test(text)) return 1;
       if (/變爻/.test(text)) return 2;

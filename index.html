@@ -841,7 +841,11 @@
               <div class="form-group">
                 <label class="form-label" for="bazi-longitude">出生地經度（東經為正，選填）</label>
                 <input type="text" inputmode="decimal" id="bazi-longitude" placeholder="例：121.5（未填則以標準時計算）" autocomplete="off" aria-describedby="bazi-true-solar-hint">
-                <p class="bazi-field-hint" id="bazi-true-solar-hint">真太陽時＝標準時＋經度時差＋均時差，會微調時柱。</p>
+                <p class="bazi-field-hint" id="bazi-true-solar-hint">真太陽時＝標準時＋經度時差＋均時差，會依校正後時間重排四柱。</p>
+              </div>
+              <div class="form-group">
+                <span class="form-label">農曆對照</span>
+                <p class="bazi-field-hint" id="bazi-lunar-preview" aria-live="polite">填入國曆生日後，這裡會即時顯示農曆日期。</p>
               </div>
             </details>
             <div class="mh-inline-error" id="bazi-error" role="alert" hidden></div>

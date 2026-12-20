@@ -151,7 +151,7 @@ function buildLiuYaoPrompt(ctx) {
   const secLines = secRel ? (result.yaoList || []).filter(l => l.relative === secRel) : [];
   const secLineText = secRel
     ? (secLines.length
-      ? `\n【副用神（${secRel}）】${secLines.map(l => `第${l.position}爻${l.stem}${l.branch}（${l.element}）${l.moving ? '【動】' : '【靜】'}，旺衰：${l.strength?.level || '平'}${l.states?.length ? '，狀態：' + l.states.join('、') : ''}${l.states?.includes('月破') ? '（逢月破，實質力道偏弱）' : ''}${l.role === '忌神' && l.relative !== secRel ? '（※ 複合角色：兼【忌神】，同時剋制主用神）' : ''}`).join('；')}`
+      ? `\n【副用神（${secRel}）】${secLines.map(l => `第${l.position}爻${l.stem}${l.branch}（${l.element}）${l.moving ? '【動】' : '【靜】'}，旺衰：${l.strength?.level || '平'}${l.states?.length ? '，狀態：' + l.states.join('、') : ''}${l.states?.includes('月破') ? '（逢月破，實質力道偏弱）' : ''}${l.role === '忌神' && !l.isHidden && l.relative !== result.useGod?.relative ? '（※ 複合角色：兼【忌神】，同時剋制主用神）' : ''}`).join('；')}`
       : `\n【副用神（${secRel}）】本卦未上卦`)
     : '';
 
@@ -604,6 +604,97 @@ ${personaName ? `【求卦者】${personaName}` : ''}
 }
 
 /**
+ * 八字四柱 Prompt
+ * 與其他引擎共用同一個閉環稽核開關（withBuildTimeAuditLoop），
+ * 並把「事實來源／防幻覺／輸出格式／字數」一次講清楚。
+ * @param {object} ctx
+ * @param {object} ctx.chart     castBazi() 結果
+ * @param {object} [ctx.strength] analyzeStrength() 結果
+ * @param {object} [ctx.favorable] analyzeFavorable() 結果
+ * @param {object} [ctx.interactions] analyzeInteractions() 結果
+ * @param {object} [ctx.elements] getElementDistribution() 結果
+ * @param {object} [ctx.solarNote] 真太陽時修正說明
+ * @param {object} [ctx.cross]   紫微合參結果（buildCrossReading）
+ * @param {string} [ctx.question]
+ */
+function buildBaziPrompt(ctx) {
+  const { chart, strength, favorable, interactions, elements, solarNote, cross, question } = ctx || {};
+  if (!chart) return '';
+  const hourNote = chart.hasHour ? '' : '（時辰未定，時柱與依時柱的解讀從缺）';
+
+  const pillarLines = chart.pillars.map(p => p.stem
+    ? `【${p.label}】${p.ganZhi}｜十神 ${p.tenGod}｜藏干 ${p.hiddenStems.map(h => `${h.stem}${h.tenGod}`).join('、') || '無'}｜十二長生 ${p.stage || '—'}｜納音 ${p.sound || '—'}｜旬空 ${(p.xunKong || []).join('') || '無'}`
+    : `【${p.label}】時辰未定（不推算）`).join('\n');
+
+  const elementLine = (elements || []).map(e => `${e.element}${e.tier}（${e.count} 點）`).join('、');
+
+  const luckLines = (chart.decades || []).slice(0, 9).map(d => {
+    const fortunes = (d.fortunes || []).slice(0, 10).map(f => `${f.ganZhi}${f.tenGod ? `（${f.tenGod}）` : ''}${f.year ? ` ${f.year}` : ''}`).join('、');
+    return `【大運】${d.ganZhi}${d.tenGod ? `（${d.tenGod}）` : ''}｜${d.startAge}-${d.endAge} 歲｜${d.startYear ?? ''}-${d.endYear ?? ''}${d.isCurrent ? '（當前）' : ''}｜流年：${fortunes || '無'}`;
+  }).join('\n');
+
+  const interactionLines = (interactions?.items || []).length
+    ? interactions.items.map(i => `  - ${i.type}：${i.detail}`).join('\n')
+    : '  - 四柱之間無刑沖合會';
+
+  const solarLine = solarNote?.text
+    ? `【時間口徑】${solarNote.text}${solarNote.crossedShichen ? '（跨時辰，四柱已依真太陽時重排）' : ''}`
+    : '【時間口徑】以標準時計算（未套用經度校正）';
+
+  return withBuildTimeAuditLoop(`你是一位精通子平八字的命理顧問，正在為使用者解讀一份已排定的八字命盤。
+
+# 規則（務必遵守）
+1. 只能引用下方「命盤資料」中出現的干支、十神、旺衰、喜用、刑沖合會與大運流年。**絕不可杜撰**任何干支、十神、格局或歲數。
+2. 命盤資料是唯一事實來源。你做的是「解讀」，不是「排盤」，不得自行改寫四柱或另算大運。
+3. 資料不足就明說「命盤未直接給出這個資訊」，不可推測或編造。
+4. 必須引用至少兩處原文（例如「月柱辛巳」「喜用金」、「乙丑運」）並標明出處。
+5. 禁止雞湯與巴納姆式描述；寫具體、可執行的內容。
+6. 凡出現術語（身強身弱、喜用、十神、月令、刑沖合會），立刻翻成日常白話。
+7. 旺衰與喜用屬流派判斷：引用模型名稱，並說明不同流派可能有別。
+${chart.hasHour ? '' : '8. 時辰未定：禁止談論子女、晚運與任何依賴時柱的內容。'}
+9. 嚴格遵守輸出格式，不要輸出格式以外的內容。
+
+# 命盤資料（唯一事實來源）
+【性別】${chart.gender}
+【出生】${chart.solarDate.year}-${chart.solarDate.month}-${chart.solarDate.day}${chart.hasHour ? ` ${chart.solarDate.hour} 時` : '（時辰未定）'}${hourNote}
+【四柱】${chart.fourPillarsText || '（三柱）'}
+【日主】${chart.dayMaster.stem}（${chart.dayMaster.element}・${chart.dayMaster.yinYang}）
+${pillarLines}
+【日柱旬空】${(chart.dayXunKong || []).join('、') || '無'}
+【胎元／命宮／身宮】${chart.fetalOrigin} / ${chart.ownSign ?? '時辰未定（不推算）'} / ${chart.bodySign ?? '時辰未定（不推算）'}
+【五行計點】${elementLine || '—'}
+【旺衰・模型 ${strength?.model || 'strength-v1'}】${strength?.level || '—'}（月令${strength?.seasonState || '—'}）
+${(strength?.trace || []).map(t => `  - ${t}`).join('\n')}
+【喜用・模型 ${favorable?.model || 'favorable-v1'}（${favorable?.method || '扶抑法'}）】喜用 ${favorable?.favorable?.join('、') || '不強取'}；忌 ${favorable?.unfavorable?.join('、') || '—'}
+${(favorable?.trace || []).map(t => `  - ${t}`).join('\n')}
+【刑沖合會・模型 ${interactions?.model || 'interactions-v1'}】
+${interactionLines}
+【起運】${chart.startAge ? `${chart.startAge.years} 歲 ${chart.startAge.months} 個月（${chart.startAge.forward ? '順行' : '逆行'}）` : '未計算（時辰未定或資料不足）'}
+${luckLines}
+${solarLine}
+${cross?.available ? `\n【紫微 × 八字合參】${cross.insights.map(i => `\n  - ${i.title}：${i.body}（依據：${i.basis}）`).join('')}` : ''}
+
+# 提問情境
+${question ? `【使用者提問】${question}` : '【使用者提問】（未指定具體問題，請給出整體命盤指引）'}
+
+# 輸出格式（嚴格遵守）
+## 白話解讀（先講人話）
+（3-4 句完全白話，禁止術語：像了解你的朋友說明你的做事節奏與盲點。）
+
+## 命盤直說
+（2-3 句，引用四柱與旺衰原文，說明它在現實生活中的樣子。）
+
+## 關鍵提醒
+（2-4 條，以「・」開頭。聚焦月令、日主強弱、刑沖合會與當前大運。）
+
+## 具體行動
+（2-3 條，以「・」開頭，格式「做什麼 → 為什麼」。）
+
+# 字數
+全文不超過 600 字。`);
+}
+
+/**
  * 場景中文標籤
  */
 function scenarioLabel(scenario) {
@@ -623,7 +714,9 @@ function scenarioLabel(scenario) {
  * @param {'meihua'|'liuyao'|'ziwei'} ctx.engine
  */
 function buildPrompt(ctx) {
-  if (!ctx || !ctx.engine) return '';
+  if (!ctx) return '';
+  if (ctx.type === 'bazi' || ctx.engine === 'bazi') return buildBaziPrompt(ctx);
+  if (!ctx.engine) return '';
   if (ctx.engine === 'liuyao') return buildLiuYaoPrompt(ctx);
   if (ctx.engine === 'ziwei') return buildZiweiPrompt(ctx);
   return buildMeihuaPrompt(ctx);
@@ -665,6 +758,7 @@ export {
   buildMeihuaPrompt,
   buildLiuYaoPrompt,
   buildZiweiPrompt,
+  buildBaziPrompt,
   buildDailyPrompt,
   withBuildTimeAuditLoop,
   ENABLE_LLM_AUDIT_LOOP,

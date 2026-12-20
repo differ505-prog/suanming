@@ -5915,17 +5915,34 @@ input.has-error:focus-visible {
 .bazi-caption { margin: 8px 0 0; color: var(--text-dim); font-size: 0.75rem; line-height: 1.65; }
 .bazi-caption-inline { font-family: var(--font-sans); font-size: 0.75rem; letter-spacing: 0; color: var(--text-dim); }
 
-.bazi-elements { display: flex; flex-direction: column; gap: 8px; }
-.bazi-element-row { display: grid; grid-template-columns: 20px 1fr 48px; align-items: center; gap: 12px; }
-.bazi-element-name { font-family: var(--font-serif); color: var(--text); }
-.bazi-element-track { height: 12px; border-radius: 9999px; background: var(--bg-input); overflow: hidden; }
-.bazi-element-fill { height: 100%; border-radius: 9999px; background: var(--accent); transition: width 0.4s ease; }
-.bazi-element-fill.el-木 { background: #4a9465; }
-.bazi-element-fill.el-火 { background: #c95454; }
-.bazi-element-fill.el-土 { background: #b08a5a; }
-.bazi-element-fill.el-金 { background: #c9a84c; }
-.bazi-element-fill.el-水 { background: #6a8ca8; }
-.bazi-element-pct { text-align: right; color: var(--text-muted); font-size: 0.8125rem; }
+.bazi-elements { display: flex; flex-direction: column; gap: 12px; }
+.bazi-element-stack { display: flex; height: 16px; border-radius: 9999px; overflow: hidden; background: var(--bg-input); }
+.bazi-stack-seg { height: 100%; min-width: 4px; }
+.bazi-stack-seg.el-木, .bazi-legend-swatch.el-木 { background: #4a9465; }
+.bazi-stack-seg.el-火, .bazi-legend-swatch.el-火 { background: #c95454; }
+.bazi-stack-seg.el-土, .bazi-legend-swatch.el-土 { background: #b08a5a; }
+.bazi-stack-seg.el-金, .bazi-legend-swatch.el-金 { background: #c9a84c; }
+.bazi-stack-seg.el-水, .bazi-legend-swatch.el-水 { background: #6a8ca8; }
+.bazi-element-legend { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.bazi-element-legend li { display: flex; align-items: center; gap: 6px; font-size: 0.8125rem; color: var(--text-muted); }
+.bazi-legend-swatch { width: 10px; height: 10px; border-radius: 2px; flex: 0 0 auto; }
+.bazi-legend-name { font-family: var(--font-serif); color: var(--text); }
+.bazi-legend-tier { color: var(--text); }
+.bazi-legend-count { margin-left: auto; color: var(--text-dim); font-size: 0.75rem; }
+
+.bazi-interactions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 0.875rem; color: var(--text-muted); }
+.bazi-interactions li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; border-radius: var(--radius-sm); background: var(--bg-input); }
+.bazi-inter-tag { flex: 0 0 auto; padding: 1px 8px; border-radius: 9999px; border: 1px solid var(--border-accent); color: var(--accent); font-size: 0.75rem; }
+
+.bazi-detail-acc { margin-top: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0 12px; }
+.bazi-table-detail th, .bazi-table-detail td { font-size: 0.8125rem; }
+
+.bazi-cta-link { min-height: 44px; margin-top: 8px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; text-align: left; }
+.bazi-cta-link:hover { text-decoration: underline; }
+.bazi-cta-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.bazi-luck-god { font-size: 0.75rem; color: var(--text-dim); }
+.bazi-fortune-god { font-style: normal; color: var(--text-dim); font-size: 0.75rem; }
 
 .bazi-luck-timeline { display: flex; gap: 8px; overflow-x: auto; padding: 0 0 8px; scroll-snap-type: x mandatory; }
 .bazi-luck-timeline:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: var(--radius-sm); }
@@ -5970,7 +5987,6 @@ input.has-error:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   .bazi-skeleton .sk-line, .bazi-skeleton .sk-cell { animation: none; }
-  .bazi-element-fill { transition: none; }
 }
 
 @media (max-width: 640px) {

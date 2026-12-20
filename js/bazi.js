@@ -4,7 +4,7 @@
  * - 十神、藏干、十二長生、納音、胎元／命宮／身宮、大運、流年：tyme4ts 原生能力
  * - 本檔只輸出「計算＋事實」；旺衰、喜用神等流派判斷一律留在 bazi-rules.js
  */
-import { SolarTime, ChildLimit, Gender } from 'tyme4ts';
+import { SolarTime, SolarDay, ChildLimit, Gender } from 'tyme4ts';
 
 export const STEMS = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'];
 export const BRANCHES = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
@@ -60,6 +60,39 @@ export function getTwelveStage(stem, branch) {
   return STAGES[yang ? (bi - si + 12) % 12 : (si - bi + 12) % 12];
 }
 
+/**
+ * 國曆 → 農曆對照（tyme4ts 原生，只換算日期不重排全盤）
+ * @returns {{year:number, month:number, day:number, isLeap:boolean, text:string}|null}
+ */
+export function getLunarDate(year, month, day) {
+  if (![year, month, day].every(Number.isFinite)) return null;
+  try {
+    const solarDay = SolarDay.fromYmd(year, month, day);
+    const lunar = solarDay.getLunarDay();
+    const lunarMonth = lunar.getLunarMonth();
+    const m = lunarMonth.getMonth(); // 閏月為負數
+    const isLeap = m < 0;
+    const monthAbs = Math.abs(m);
+    // LunarDay 未直接給數字日：從該月初一逐日數到目標日
+    let cursor = lunarMonth.getFirstDay();
+    let d = 1;
+    while (cursor.toString() !== lunar.toString() && d < 31) {
+      cursor = cursor.next(1);
+      d += 1;
+    }
+    const y = lunarMonth.getLunarYear().getYear();
+    return {
+      year: y,
+      month: monthAbs,
+      day: d,
+      isLeap,
+      text: `農曆 ${y} 年${isLeap ? '閏' : ''}${monthAbs} 月 ${d} 日`
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
 /** 依出生時辰取得節氣摘要（說明換年／換月邊界） */
 function buildSolarTermNote(solarTime) {
   try {
@@ -104,6 +137,10 @@ export function castBazi({ year, month, day, hour, minute = 0, gender = 'm' }) {
   }
   const eightChar = solarTime.getSixtyCycleHour().getEightChar();
   const dayStem = eightChar.getDay().getHeavenStem().toString();
+  // 真太陽時可能跨日：以實際排出的四柱回填，避免「輸入日」與「排盤日」不一致
+  const actualDay = eightChar.getDay();
+  const actualDayGanZhi = actualDay.toString();
+  const actualBranch = actualDay.getEarthBranch().toString();
 
   const pillarDefs = [
     { key: 'year', label: '年柱', cycle: eightChar.getYear() },
@@ -117,7 +154,7 @@ export function castBazi({ year, month, day, hour, minute = 0, gender = 'm' }) {
       return {
         key, label, ganZhi: '—', stem: null, branch: null,
         stemElement: null, branchElement: null, tenGod: '時辰未定',
-        hiddenStems: [], stage: null, sound: null, isDayMaster: false
+        hiddenStems: [], stage: null, sound: null, xunKong: [], isDayMaster: false
       };
     }
     const stem = cycle.getHeavenStem().toString();
@@ -127,6 +164,8 @@ export function castBazi({ year, month, day, hour, minute = 0, gender = 'm' }) {
       key,
       label,
       ganZhi: cycle.toString(),
+      // 旬空：各柱六十甲子所屬旬的空亡兩支（tyme4ts 原生）
+      xunKong: cycle.getExtraEarthBranches().map(b => b.toString()),
       stem,
       branch,
       stemElement: STEM_ELEMENT[stem],
@@ -160,16 +199,22 @@ export function castBazi({ year, month, day, hour, minute = 0, gender = 'm' }) {
       const fortunes = [];
       let f = df.getStartFortune();
       for (let j = 0; j < 10 && f; j += 1) {
+        const fCycle = f.getSixtyCycle();
         fortunes.push({
           age: f.getAge(),
-          ganZhi: f.getSixtyCycle().toString(),
+          ganZhi: fCycle.toString(),
+          // 當年十神：以流年天干對日主
+          tenGod: getTenGod(dayStem, fCycle.getHeavenStem().toString()),
           year: f.getSixtyCycleYear()?.getYear?.() ?? null
         });
         f = f.next(1);
       }
+      const dfCycle = df.getSixtyCycle();
       decades.push({
         index: i,
-        ganZhi: df.getSixtyCycle().toString(),
+        ganZhi: dfCycle.toString(),
+        // 大運十神：以本運天干對日主
+        tenGod: getTenGod(dayStem, dfCycle.getHeavenStem().toString()),
         startAge: df.getStartAge(),
         endAge: df.getEndAge(),
         startYear: df.getStartSixtyCycleYear()?.getYear?.() ?? null,
@@ -184,12 +229,23 @@ export function castBazi({ year, month, day, hour, minute = 0, gender = 'm' }) {
   for (const d of decades) {
     if (d.startYear !== null && thisYear >= d.startYear && thisYear <= d.endYear) d.isCurrent = true;
   }
+  // 流年 / 大運十神：需日主天干，放在 decades 建好後統一補（避免 loop 內互相依賴）
+  for (const d of decades) {
+    for (const f of d.fortunes) {
+      if (!f.tenGod) f.tenGod = getTenGod(dayStem, f.ganZhi[0]);
+    }
+    if (!d.tenGod) d.tenGod = getTenGod(dayStem, d.ganZhi[0]);
+  }
 
   return {
     engine: 'bazi',
     hasHour,
     gender: gender === 'f' ? '女' : '男',
     solarDate: { year, month, day, hour: hasHour ? hour : null, minute },
+    // 實際排盤日（23:00 晚子時或真太陽時跨日時可能與輸入日不同）
+    dayGanZhi: actualDayGanZhi,
+    dayBranch: actualBranch,
+    lunarDate: getLunarDate(year, month, day),
     pillars,
     dayMaster: {
       stem: dayStem,
@@ -198,8 +254,11 @@ export function castBazi({ year, month, day, hour, minute = 0, gender = 'm' }) {
     },
     fourPillarsText: pillars.filter(p => p.branch).map(p => p.ganZhi).join(' '),
     fetalOrigin: eightChar.getFetalOrigin().toString(),
-    ownSign: eightChar.getOwnSign().toString(),
-    bodySign: eightChar.getBodySign().toString(),
+    // 命宮／身宮依時辰而定：時辰未定時不得以 0 時偷算，回傳 null 由 UI 明示「不推算」
+    ownSign: hasHour ? eightChar.getOwnSign().toString() : null,
+    bodySign: hasHour ? eightChar.getBodySign().toString() : null,
+    // 以日柱為主的旬空（四柱各自的 xunKong 另見 pillars）
+    dayXunKong: eightChar.getDay().getExtraEarthBranches().map(b => b.toString()),
     startAge: childLimit ? {
       years: childLimit.getYearCount(),
       months: childLimit.getMonthCount(),

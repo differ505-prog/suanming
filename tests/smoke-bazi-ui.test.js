@@ -108,9 +108,15 @@ describe('BZ5 / BZ7 / BZ6｜結果渲染與無障礙', () => {
     const result = $('bazi-result');
     expect($('bazi-error').hidden).toBe(true);
     expect(result.querySelector('table.bazi-table')).toBeTruthy();
-    expect(result.querySelectorAll('th[scope="col"]').length).toBe(5); // 項目 + 4 柱
+    // 主表（項目 + 4 柱）＋「詳細四柱」收合表（項目 + 4 柱）
+    expect(result.querySelector('table.bazi-table')).toBeTruthy();
+    expect(result.querySelectorAll('.bazi-table:not(.bazi-table-detail) th[scope="col"]').length).toBe(5);
+    expect(result.querySelector('#bazi-detail-pillars')).toBeTruthy();
+    expect(result.querySelectorAll('#bazi-detail-pillars th[scope="col"]').length).toBe(5);
     expect(result.querySelector('.bazi-me-badge')).toBeTruthy();
-    expect(result.querySelectorAll('.bazi-element-row').length).toBe(5);
+    expect(result.querySelectorAll('.bazi-element-legend li').length).toBe(5);
+    expect(result.querySelector('.bazi-element-stack')).toBeTruthy();
+    expect(result.textContent).not.toMatch(/\d+%/);
     expect(result.querySelectorAll('.bazi-luck-card').length).toBe(9);
     expect(result.querySelector('.bazi-luck-card.is-current')).toBeTruthy();
     expect($('bazi-acc-audit')).toBeTruthy();
@@ -147,15 +153,167 @@ describe('BZ7｜AI 匯出 Prompt', () => {
   it('匯出內容為結構化鍵值行，含模型名稱與防幻覺指令', async () => {
     const { buildBaziAiPrompt, baziState } = await import('../js/bazi-ui.js');
     const text = buildBaziAiPrompt(baziState.result, baziState.strength, baziState.favorable);
-    expect(text).toContain('[四柱]');
-    expect(text).toContain('[日主]');
+    expect(text).toContain('【四柱】');
+    expect(text).toContain('【日主】');
     expect(text).toContain('strength-v1');
-    expect(text).toContain('禁止自行推算');
+    expect(text).toContain('絕不可杜撰');
+    expect(text).toContain('【刑沖合會');
+    expect(text).toContain('【時間口徑】');
+    expect(text).toContain('全文不超過 600 字');
   });
 });
 
 describe('執行期無未捕捉錯誤', () => {
   it('無 JS 執行錯誤', () => {
     expect(errors).toEqual([]);
+  });
+});
+
+describe('BZ2 / BZ5 / BZ9 退回修正｜UI 實測', () => {
+  it('[P0] 未來出生日期被擋下並顯示行內錯誤', async () => {
+    const future = new Date(); future.setFullYear(future.getFullYear() + 1);
+    setInput('bazi-birth-year', String(future.getFullYear()));
+    setInput('bazi-birth-month', '1');
+    setInput('bazi-birth-day', '1');
+    setInput('bazi-birth-hour', '12');
+    await submit('bazi-form');
+    expect($('bazi-error').hidden).toBe(false);
+    expect($('bazi-error').textContent).toContain('不可晚於今日');
+  });
+
+  it('[P1] 農曆對照即時顯示於進階設定', () => {
+    setInput('bazi-birth-year', '1990');
+    setInput('bazi-birth-month', '5');
+    setInput('bazi-birth-day', '12');
+    const el = $('bazi-lunar-preview');
+    expect(el.textContent).toContain('農曆');
+    expect(el.textContent).toContain('1990');
+    expect(el.textContent).toContain('4 月');
+  });
+
+  it('[P0] 時辰未定：命宮／身宮顯示「不推算」而非 0 時假值', async () => {
+    setInput('bazi-birth-year', '1990');
+    setInput('bazi-birth-month', '5');
+    setInput('bazi-birth-day', '12');
+    setInput('bazi-birth-hour', '');
+    await submit('bazi-form');
+    const audit = $('bazi-acc-audit')?.textContent || '';
+    expect(audit).toContain('時辰未定（不推算）');
+  });
+
+  const hourBranchCell = () => {
+    const table = $('bazi-result').querySelector('.bazi-table');
+    const row = [...table.querySelectorAll('tbody tr')].find(tr => tr.querySelector('th')?.textContent === '地支');
+    return [...row.querySelectorAll('td')][3].textContent.trim();
+  };
+
+  it('[P0] 真太陽時：有經度時以校正後時間重排四柱', async () => {
+    setInput('bazi-longitude', '');
+    setInput('bazi-birth-year', '2026');
+    setInput('bazi-birth-month', '12');
+    setInput('bazi-birth-day', '19');
+    setInput('bazi-birth-hour', '1');
+    await submit('bazi-form');
+    const hourBefore = hourBranchCell();
+    setInput('bazi-longitude', '110');
+    await submit('bazi-form');
+    const solarNote = $('bazi-result').querySelector('.bazi-solar-note')?.textContent || '';
+    expect(solarNote).toContain('真太陽時修正');
+    expect(solarNote).toContain('重排四柱');
+    const hourAfter = hourBranchCell();
+    expect(hourAfter).not.toBe(hourBefore);
+    expect(solarNote).not.toContain('23:60');
+    setInput('bazi-longitude', '');
+  });
+
+  it('[P0] 未填經度時明示「以標準時計算」', async () => {
+    setInput('bazi-longitude', '');
+    setInput('bazi-birth-year', '1990');
+    setInput('bazi-birth-month', '5');
+    setInput('bazi-birth-day', '12');
+    setInput('bazi-birth-hour', '10');
+    await submit('bazi-form');
+    expect($('bazi-result').querySelector('.bazi-solar-note')?.textContent).toContain('以標準時計算');
+  });
+
+  it('[P1] 大運展開流年顯示「當年十神」', async () => {
+    setInput('bazi-birth-year', '1990');
+    setInput('bazi-birth-month', '5');
+    setInput('bazi-birth-day', '12');
+    setInput('bazi-birth-hour', '10');
+    await submit('bazi-form');
+    $('bazi-result').querySelector('.bazi-luck-card')?.click();
+    const detail = $('bazi-luck-detail').textContent;
+    expect(detail).toContain('運（');
+    expect($('bazi-result').querySelectorAll('.bazi-fortune-god').length).toBeGreaterThan(0);
+    expect($('bazi-result').querySelector('.bazi-luck-god')?.textContent).toBeTruthy();
+  });
+
+  it('[P1] 解讀每段有「用六爻問具體決策」並帶主題與提問', async () => {
+    const ctas = [...$('bazi-result').querySelectorAll('.bazi-cta-link')];
+    expect(ctas.length).toBeGreaterThanOrEqual(4);
+    const career = ctas.find(b => b.dataset.liuyaoScenario === 'career');
+    expect(career).toBeTruthy();
+    expect(career.dataset.liuyaoQuestion).toBeTruthy();
+    career.click();
+    await new Promise(r => setTimeout(r, 20));
+    expect($('ly-scenario').value).toBe('career');
+    expect($('ly-question').value).toBe(career.dataset.liuyaoQuestion);
+  });
+
+  it('[P0] 五行以堆疊長條＋文字圖例呈現，不再有百分比', async () => {
+    expect($('bazi-result').querySelector('.bazi-element-stack')).toBeTruthy();
+    expect($('bazi-result').querySelectorAll('.bazi-element-legend li').length).toBe(5);
+    expect($('bazi-result').textContent).not.toMatch(/\d+%/);
+    const aria = $('bazi-result').querySelector('.bazi-elements')?.getAttribute('aria-label') || '';
+    expect(aria).toContain('點');
+    expect(aria).not.toContain('%');
+  });
+
+  it('[P0] 刑沖合會區塊與旬空詳細表存在', async () => {
+    expect($('bazi-result').textContent).toContain('刑沖合會');
+    const detail = $('bazi-detail-pillars');
+    expect(detail).toBeTruthy();
+    expect(detail.textContent).toContain('旬空');
+  });
+});
+
+describe('BZ4 / BZ5 / BZ7 收尾回歸｜UI 實測', () => {
+  it('[P1] 結果頁文字絕不含「偏偏弱」、「偏缺」、「逢空亡之爻」', async () => {
+    setInput('bazi-longitude', '');
+    setInput('bazi-birth-year', '1990');
+    setInput('bazi-birth-month', '5');
+    setInput('bazi-birth-day', '12');
+    setInput('bazi-birth-hour', '10');
+    await submit('bazi-form');
+    const text = $('bazi-result').textContent;
+    expect(text).not.toContain('偏偏弱');
+    expect(text).not.toContain('偏缺');
+    expect(text).not.toContain('逢空亡之爻');
+    expect(text).toContain('逢空亡之地支');
+    expect(text).toContain('屬「');
+  });
+
+  it('[P0] 複製 AI Prompt 會帶入真太陽時 solarNote 與紫微合參 cross', async () => {
+    const { buildBaziAiPrompt, baziState, setZiweiContext } = await import('../js/bazi-ui.js');
+    setZiweiContext({ mingStars: [{ name: '天機' }], palaceMap: {} });
+    setInput('bazi-longitude', '110');
+    setInput('bazi-birth-year', '1990');
+    setInput('bazi-birth-month', '5');
+    setInput('bazi-birth-day', '12');
+    setInput('bazi-birth-hour', '10');
+    await submit('bazi-form');
+    expect(baziState.solarNote?.text).toContain('真太陽時修正');
+    const text = buildBaziAiPrompt(baziState.result, baziState.strength, baziState.favorable, {
+      interactions: baziState.interactions,
+      elements: baziState.elements,
+      solarNote: baziState.solarNote,
+      cross: baziState.ziwei ? { available: true, insights: [{ title: '本質取向', body: '天機', basis: 'x' }] } : null
+    });
+    expect(text).toContain('真太陽時修正');
+    expect(text).not.toContain('以標準時計算');
+    expect(text).toContain('紫微 × 八字合參');
+    setZiweiContext(null);
+    setInput('bazi-longitude', '');
   });
 });

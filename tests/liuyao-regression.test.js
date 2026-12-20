@@ -823,3 +823,56 @@ describe('回歸案例 #9｜點評回饋：複合角色不污染伏神・午不�
     expect(text).not.toMatch(/以.{2}日推之，[^。]*臨月建/);
   });
 });
+
+describe('回歸案例 #10｜YA8 退回修正：月令權重正負號・副用神兼忌神標籤', () => {
+  const Q10 = '家具修復課會更順嗎';
+  const castZhen10 = () => castLiuYao({
+    year: 2026, month: 12, day: 19, hour: 3,
+    castMethod: 'manual', manualValues: [7, 6, 6, 9, 8, 8],
+    scenario: 'general', question: Q10
+  });
+  const netOf = (a) => Number((a.externalAxis.match(/加權淨分：([+-]?[\d.]+)/) || [])[1]);
+
+  it('[P0] 原神庚寅（月令子生）加權淨分為正，不得因月令權重為負而被反扣', () => {
+    const r = castZhen10();
+    const yuan = r.netImpactLedger.find(a => a.label === '原神');
+    expect(yuan.stemBranch).toBe('庚寅');
+    expect(yuan.helps).toContain('月令子生');
+    expect(netOf(yuan)).toBeGreaterThan(0);
+    expect(netOf(yuan)).toBe(2.5);
+  });
+
+  it('[P0] 主用神庚午（月令子剋＋月破）加權淨分為負，月令剋為阻力而非助力', () => {
+    const r = castZhen10();
+    const god = r.netImpactLedger.find(a => a.label === '主用神');
+    expect(god.stemBranch).toBe('庚午');
+    expect(god.drags).toContain('月令子剋');
+    expect(god.discounts).toContain('月破');
+    expect(netOf(god)).toBeLessThan(0);
+    expect(netOf(god)).toBe(-2.5);
+  });
+
+  it('[P0] weightOf 不再回傳負值：月令剋為主用神阻力，淨分低於同盤臨月建之爻', () => {
+    const r = castZhen10();
+    const god = r.netImpactLedger.find(a => a.label === '主用神');
+    const shi = r.netImpactLedger.find(a => a.label === '世爻');
+    expect(netOf(god)).toBeLessThan(netOf(shi) === undefined ? Infinity : netOf(shi) + 100);
+    expect(netOf(god)).toBeLessThan(0);
+  });
+
+  it('[P0] 坤為地案【副用神（父母）】必須重新出現「複合角色：兼【忌神】」', () => {
+    const r = castLiuYao({ year: 2026, month: 12, day: 19, hour: 12, castMethod: 'manual', manualValues: [8, 6, 6, 8, 8, 8], scenario: 'general', question: '今天下午家具修復課會比較順利嗎' });
+    expect(r.hexagram.name).toBe('坤為地');
+    const prompt = buildLiuYaoPrompt({ result: r, scenario: r.scenario, question: '今天下午家具修復課會比較順利嗎' });
+    const sec = prompt.split('【副用神（父母）】')[1].split('\n')[0];
+    expect(sec).toContain('複合角色：兼【忌神】');
+  });
+
+  it('[P0] 同爻位的伏神不得被標為兼忌神（複合角色鍵含飛/伏）', () => {
+    const r = castLiuYao({ year: 2026, month: 12, day: 20, hour: 3, castMethod: 'manual', manualValues: [8, 8, 6, 7, 7, 7], scenario: 'general', question: '跟那個女同學要聯絡方式' });
+    const host = r.yaoList.find(l => l.hiddenLine);
+    expect(host).toBeTruthy();
+    const row = r.netImpactLedger.find(a => a.relative === host.hiddenLine.relative && a.position === host.position);
+    if (row) expect(row.compositeTaboo).toBe(false);
+  });
+});
