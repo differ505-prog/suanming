@@ -820,6 +820,12 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
       if (CLASH[monthBranch] === tomorrowBranch) pushEvent('month-clash', '六沖', `日沖月建${monthBranch}`);
       else if (monthBranch === tomorrowBranch) pushEvent('month-val', '值日', `值月建${monthBranch}`);
     }
+    // 同步補齊三合缺支事件，確保明日事件陣列與應期時窗完全同源
+    for (const th of (Array.isArray(tripleHarmonies) ? tripleHarmonies : [])) {
+      if (th.missing === tomorrowBranch || (Array.isArray(th.missing) && th.missing.includes(tomorrowBranch))) {
+        pushEvent(`sanhe-${th.name}`, '三合', `補${th.name}缺支${tomorrowBranch}`);
+      }
+    }
     return {
       branch: tomorrowBranch,
       ganZhi: `${tomorrowStem}${tomorrowBranch}日`,

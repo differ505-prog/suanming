@@ -611,7 +611,7 @@ function buildSummary(ctx) {
   // 3. 世應關係
   paras.push({
     title: '世應關係',
-    text: getShiYingRelation(shiYao, yingYao)
+    text: getShiYingRelation(shiYao, yingYao, ctx.useGodPolarity || 'beneficial')
   });
 
   // 4. 空亡
@@ -635,7 +635,9 @@ function buildSummary(ctx) {
               if (l.role === '用神' || l.role === '原神') {
                 return `${l.position}爻為${l.role}：這一部分需要「實做」才會落實，光靠計畫容易延後。`;
               }
-              return `${l.position}爻為${l.role || '閒神'}：短期懸而未決，等填實或沖空後才有明確進展。`;
+              return ctx.useGodPolarity === 'risk'
+                ? `${l.position}爻為${l.role || '閒神'}${l.hiddenLine ? `（飛神，下伏${l.hiddenLine.relative}${l.hiddenLine.branch}）` : ''}：短期懸而未決，等填實或沖空後才見明確變化。`
+                : `${l.position}爻為${l.role || '閒神'}：短期懸而未決，等填實或沖空後才有明確進展。`;
             }).join('')
           : '本卦無爻落空亡，事情較能如實反映。')
     });
@@ -677,7 +679,7 @@ function buildSummary(ctx) {
 /**
  * 世應關係白話
  */
-function getShiYingRelation(shiYao, yingYao) {
+function getShiYingRelation(shiYao, yingYao, useGodPolarity = 'beneficial') {
   const shiEl = shiYao.element;
   const yingEl = yingYao.element;
   const isClash = Boolean(shiYao.branch && yingYao.branch && BRANCH_CLASH[shiYao.branch] === yingYao.branch);
@@ -693,7 +695,7 @@ function getShiYingRelation(shiYao, yingYao) {
     if (isCombine) {
       return `世爻（${shiYao.relative}・${shiYao.branch}）與應爻（${yingYao.relative}・${yingYao.branch}）同屬${shiEl}且地支相合，立場與節奏高度契合。`;
     }
-    return `世爻（${shiYao.relative}）與應爻（${yingYao.relative}）同屬${shiEl}，雙方立場接近、頻率相近。這通常代表對方跟你想的是同一件事，但也代表彼此沒有明顯助力，需要靠你自己推進。`;
+    return `世爻（${shiYao.relative}）與應爻（${yingYao.relative}）同屬${shiEl}，雙方立場接近、頻率相近。這通常代表對方跟你想的是同一件事，但也代表彼此沒有明顯助力，${useGodPolarity === 'risk' ? '若決定行動仍須自行承擔風險與節奏。' : '需要靠你自己推進。'}`;
   }
   if (GENERATES[shiEl] === yingEl) {
     return `世爻${shiEl}生應爻${yingEl}，你在供養對方。${clashSuffix || '這段關係需要你持續投入，對方未必等量回應，容易有「我付出比較多」的感受。要先談清楚界線。'}`;

@@ -1091,8 +1091,15 @@ export function estimateYingQi(ctx = {}) {
   // 風險型官鬼（useGodPolarity === 'risk'）：獨立避險文案，禁止套用「藥旺／防忌神掣肘／宜看忌神受制」等正向倒錯字串
   const isRiskPolarity = useGodPolarity === 'risk';
   if (isRiskPolarity && hasExplicitUseGod) {
-    const drainBranches = Object.keys(BRANCH_ELEMENT).filter(b => GENERATES[god.element] === BRANCH_ELEMENT[b]);
-    const tabooDesc = taboo ? `忌神（解厄子孫）${taboo.position}爻${taboo.branch}（旺衰：${taboo.strength?.level || '平'}${tabooStateTag(taboo)}）` : '解厄子孫不顯';
+    const tabooRel = Object.keys(OVERCOMES).find(el => OVERCOMES[el] === god.element);
+    const hiddenTaboo = !taboo
+      ? lines.find(l => l.hiddenLine && l.hiddenLine.element === tabooRel)
+      : null;
+    const tabooDesc = taboo
+      ? `忌神（解厄子孫）${taboo.position}爻${taboo.branch}（旺衰：${taboo.strength?.level || '平'}${tabooStateTag(taboo)}）`
+      : (hiddenTaboo
+        ? `忌神（伏神解厄${hiddenTaboo.hiddenLine.relative}）藏${hiddenTaboo.position}爻下${hiddenTaboo.hiddenLine.stem}${hiddenTaboo.hiddenLine.branch}（旺衰：${hiddenTaboo.hiddenLine.strength?.level || '平'}${(hiddenTaboo.hiddenLine.states || []).length ? `・${hiddenTaboo.hiddenLine.states.join('・')}` : ''}・${hiddenTaboo.hiddenLine.canEmerge ? '可出伏' : '難出伏'}）`
+        : '解厄子孫不顯');
     const godRow = (netImpactLedger || []).find(a => a.label === '主用神');
     const godNetMatch = godRow?.externalAxis?.match(/加權淨分：([+-]?[\d.]+)/);
     const godNetVal = godNetMatch ? parseFloat(godNetMatch[1]) : null;
@@ -1147,11 +1154,13 @@ export function estimateYingQi(ctx = {}) {
       for (const n of sideEffectNote(b)) addDay(b, n, 'mixed');
     }
     if (taboo) addDay(taboo.branch, '忌神子孫值日', 'relief');
-    // 2. 變爻值日：先判「變爻對本位動爻」是回頭生（增強）還是回頭剋（反制！），嚴禁把回頭剋寫成解厄增強
+    else if (hiddenTaboo) addDay(hiddenTaboo.hiddenLine.branch, `伏神解厄${hiddenTaboo.hiddenLine.relative}值日`, 'relief');
+    // 2. 變爻值日：先判「變爻對本位動爻」是回頭生還是回頭剋；若變爻化空／化退則記 mixed 而非 +1 risk
     for (const l of lines.filter(x => x.changedLine)) {
       const cl = l.changedLine;
       const clEl = BRANCH_ELEMENT[cl.branch];
       const baseEl = l.element;
+      const isWeakened = (changeRelations || []).some(r => r.position === l.position && (r.type === '化空' || r.type === '化退神'));
       if (l.role === '忌神') {
         if (OVERCOMES[clEl] === baseEl) {
           addDay(cl.branch, `值${l.position}爻變${cl.branch}（反制原忌神・緩衝減弱）`, 'risk');
@@ -1161,13 +1170,18 @@ export function estimateYingQi(ctx = {}) {
           addDay(cl.branch, `值${l.position}爻變${cl.branch}`, 'mixed');
         }
       } else if (l.role === '用神' || l.role === '原神') {
-        addDay(cl.branch, `值${l.position}爻變${cl.branch}`, 'risk');
+        addDay(cl.branch, `值${l.position}爻變${cl.branch}${isWeakened ? '（化空／退）' : ''}`, isWeakened ? 'mixed' : 'risk');
       }
     }
 
+    // 嚴格三分桶：riskHigh（純升溫）／mixedWin（雙向拉扯）／reliefWin（洩耗緩衝），禁止把洩耗日丟進升溫窗
     const sortedDays = [...dayBucket.values()].sort((a, b) => a.days - b.days);
     const riskHigh = sortedDays
-      .filter(e => e.riskScore > 0 && e.riskScore >= e.reliefScore)
+      .filter(e => e.riskScore > e.reliefScore)
+      .slice(0, 4)
+      .map(e => `約${e.days}日後${e.br}日（${[...e.tags].join('・')}）`);
+    const mixedWin = sortedDays
+      .filter(e => e.riskScore > 0 && e.riskScore === e.reliefScore)
       .slice(0, 4)
       .map(e => `約${e.days}日後${e.br}日（${[...e.tags].join('・')}）`);
     const reliefWin = sortedDays
@@ -1177,6 +1191,7 @@ export function estimateYingQi(ctx = {}) {
 
     const riskHeader = '【避險用神極性】官鬼強＝風險升溫，子孫（忌神）強＝解厄力佳；切勿將風險逢生或值日誤作求成轉機。';
     const highText = riskHigh.length ? ` 風險升溫窗：${riskHigh.join('／')}。` : '';
+    const mixedText = mixedWin.length ? ` 雙向拉扯窗：${mixedWin.join('／')}。` : '';
     const reliefText = reliefWin.length ? ` 洩耗緩衝窗：${reliefWin.join('／')}。` : '';
     const riskEffect = (godNetVal !== null ? godNetVal >= 1 : godStrong) ? 'negative' : 'neutral';
     return {
@@ -1192,7 +1207,7 @@ export function estimateYingQi(ctx = {}) {
       volatileReasons,
       hasExplicitUseGod,
       useGodPolarity,
-      plainText: `${riskHeader}${plainText}${highText}${reliefText}`,
+      plainText: `${riskHeader}${plainText}${highText}${mixedText}${reliefText}`,
       effect: riskEffect,
       windows
     };

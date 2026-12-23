@@ -308,14 +308,17 @@ export function applyHiddenLines(ctx) {
     const flyMovingOvercome = yaoList.some(m =>
       m.moving && m.position !== line.position && OVERCOMES[m.element] === line.element
     );
-    const flyIntrinsicWeak =
+    const isHighStrength = line.strength?.level === '旺' || line.strength?.level === '相';
+    const flyIntrinsicWeak = !isHighStrength && (
       (line.states || []).some(s => s === '空' || s === '月破' || s === '日破') ||
       line.strength?.level === '衰' ||
-      (flyMonthSuppressed && line.strength?.level !== '旺' && line.strength?.level !== '相');
-    const flySuppressed = flyMonthSuppressed || flyMovingOvercome;
+      flyMonthSuppressed
+    );
+    const flySuppressed = flyMonthSuppressed || flyMovingOvercome || (line.states || []).some(s => s === '空' || s === '月破' || s === '日破');
     const flyWeak = flyIntrinsicWeak || flySuppressed;
 
     const flySuppressNote = [
+      (line.states || []).includes('空') && '飛神落旬空',
       flyMonthClash && `月令${monthBranch}沖飛神`,
       flyMonthOvercome && `月令${monthBranch}剋飛神`,
       flyOverMonth && `飛神${line.element}剋月令${monthEl}（爻剋月為囚）`,
@@ -324,10 +327,19 @@ export function applyHiddenLines(ctx) {
       flyMovingOvercome && '飛神受動爻剋'
     ].filter(Boolean).join('、');
 
-    // 飛神狀態措辭嚴格區分「自身休囚」與「當令旺相但受動爻／月令牽制」，不得同句矛盾
-    const flyStrengthTag = flyIntrinsicWeak
-      ? `飛神${line.branch}（${line.element}）休囚受制`
-      : `飛神${line.branch}（${line.element}）雖${line.strength?.level || '平'}但受牽制`;
+    // 飛神狀態措辭嚴格區分「自身休囚」與「當令旺相但受動爻／旬空牽制」，絕不可在「相／旺」爻上印「休囚」
+    const flyStrengthTag = isHighStrength
+      ? `飛神${line.branch}（${line.element}）雖${line.strength.level}但受牽制`
+      : (flyIntrinsicWeak
+        ? `飛神${line.branch}（${line.element}）休囚受制`
+        : `飛神${line.branch}（${line.element}）雖${line.strength?.level || '平'}但受牽制`);
+    // 伏神自身狀態（月破／日合／旬空），同步輸出供仲裁表／五層因果流／應期表引用
+    const hiddenStates = [];
+    if (hiddenKong) hiddenStates.push('空');
+    if (monthBranch && BRANCH_CLASH[hiddenBase.branch] === monthBranch) hiddenStates.push('月破');
+    if (dayBranch && BRANCH_COMBINE[hiddenBase.branch] === dayBranch) hiddenStates.push('日合');
+    if (dayBranch && BRANCH_CLASH[hiddenBase.branch] === dayBranch) hiddenStates.push('日沖');
+    const hiddenStateNote = hiddenStates.length ? `（伏神自身：${hiddenStates.join('・')}）` : '';
     const flyCombinesHidden = Boolean(line.branch && hiddenBase.branch && BRANCH_COMBINE[line.branch] === hiddenBase.branch);
 
     let canEmerge = false;
@@ -359,12 +371,13 @@ export function applyHiddenLines(ctx) {
       relative: hiddenRelative,
       position: line.position,
       strength: hiddenStrength,
+      states: hiddenStates,
       // 飛伏生剋關係
       flyRelation: flyRel,
       hiddenRelation: hiddenRel,
       // 出伏狀態
       canEmerge,
-      emergeReason
+      emergeReason: `${emergeReason}${hiddenStateNote}`
     };
 
     return { ...line, hiddenLine };
@@ -1116,8 +1129,9 @@ export function buildInteractions(ctx) {
                   : `反受${t.label}五行相剋（耗損${t.label}之力）`)
                 : `牽動${t.label}`))));
 
+      const tPosTag = `（目標第${t.line.position}爻${t.line.branch}）`;
       push('變爻', `變爻 ${cl.stem}${cl.branch}`, `${t.label} ${t.line.stem}${t.line.branch}`, isClash ? `${rel}沖` : rel, effect,
-        `第${mv.position}爻變為${cl.stem}${cl.branch}${changeTag}之後，${desc}${extraNote ? `，${extraNote}` : ''}${clMod}。`);
+        `第${mv.position}爻變為${cl.stem}${cl.branch}${changeTag}之後，${desc}${tPosTag}${extraNote ? `，${extraNote}` : ''}${clMod}。`);
     }
   }
 

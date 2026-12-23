@@ -1103,6 +1103,44 @@ describe('回歸案例 #15｜乾為天 → 澤風大過（丑日去重不誤標�
   });
 });
 
+describe('回歸案例 #16｜澤雷隨 → 雷火豐（三分桶風險窗・飛神相不寫休囚・伏神月破日合・明日陣列含三合）', () => {
+  const castSui = () => castLiuYao({
+    year: 2026,
+    month: 12,
+    day: 23,
+    hour: 21,
+    castMethod: 'manual',
+    manualValues: [7, 8, 6, 7, 9, 8],
+    scenario: 'general',
+    question: '明天去灰色消費場所會不會被查緝'
+  });
+
+  it('[P0] 4爻丁亥（相）不得再標「休囚受制」，伏神庚午須帶月破與日合且應期不得寫「解厄子孫不顯」', () => {
+    const r = castSui();
+    expect(r.hexagram.name).toBe('澤雷隨');
+    expect(r.changedHexagram.name).toBe('雷火豐');
+    const l4 = r.yaoList.find(l => l.position === 4);
+    expect(l4.strength.level).toBe('相');
+    expect(l4.hiddenLine.emergeReason).not.toContain('休囚受制');
+    expect(l4.hiddenLine.states).toContain('月破');
+    expect(l4.hiddenLine.states).toContain('日合');
+    expect(r.advanced.yingQi.plainText).not.toContain('解厄子孫不顯');
+  });
+
+  it('[P0] 洩耗官鬼之亥日不得放入「風險升溫窗」', () => {
+    const r = castSui();
+    const yq = r.advanced.yingQi.plainText;
+    const highSeg = yq.split('風險升溫窗：')[1]?.split('。')[0] || '';
+    expect(highSeg).not.toContain('亥日（洩耗官鬼');
+  });
+
+  it('[P1] 明日事件陣列必須同步包含「補申子辰合水局」', () => {
+    const r = castSui();
+    const info = detectIntradayHour('明天會不會被查緝', r.dayStem, r.dayBranch, r.yaoList, r.monthBranch, r.dayGanZhi, r.hourBranch, r.advanced.tripleHarmonies);
+    expect(info.events.some(e => e.type === '三合' && e.text.includes('申子辰合水局'))).toBe(true);
+  });
+});
+
 describe('回歸案例 #10｜YA8 退回修正：月令權重正負號・副用神兼忌神標籤', () => {
   const Q10 = '家具修復課會更順嗎';
   const castZhen10 = () => castLiuYao({
