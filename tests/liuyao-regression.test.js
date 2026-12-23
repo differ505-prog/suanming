@@ -1141,6 +1141,50 @@ describe('回歸案例 #16｜澤雷隨 → 雷火豐（三分桶風險窗・飛�
   });
 });
 
+describe('回歸案例 #17｜澤雷隨 → 澤火革（明日五鼠遁庚戌時・時日陣列解耦・無假化空/退・伏神月破折減）', () => {
+  const castSuiGe = () => castLiuYao({
+    year: 2026,
+    month: 12,
+    day: 23,
+    hour: 21,
+    castMethod: 'manual',
+    manualValues: [7, 8, 6, 7, 7, 8],
+    scenario: 'general',
+    question: '今天或明天的幾點去灰色消費場所比較安全'
+  });
+
+  it('[P0] 明日壬申日 20:00 五鼠遁必須為庚戌時（非戊戌時），且事件陣列標題為壬申日', () => {
+    const r = castSuiGe();
+    expect(r.hexagram.name).toBe('澤雷隨');
+    expect(r.changedHexagram.name).toBe('澤火革');
+    const info = detectIntradayHour('今天或明天晚上幾點去', r.dayStem, r.dayBranch, r.yaoList, r.monthBranch, r.dayGanZhi, r.hourBranch, r.advanced.tripleHarmonies);
+    expect(info.ganZhi).toBe('庚戌時');
+    expect(info.eventsDayGanZhi).toBe('壬申日');
+    expect(info.upcomingHours.length).toBe(5);
+    const prompt = buildLiuYaoPrompt({ result: r, scenario: r.scenario, question: '今天或明天晚上幾點去灰色消費場所比較安全' });
+    expect(prompt).toContain('【壬申日全維度事件陣列】');
+    expect(prompt).not.toContain('【戊戌時全維度事件陣列】');
+    expect(prompt).not.toContain('【庚戌時全維度事件陣列】');
+  });
+
+  it('[P0] 3爻辰變亥不得出現寫死的「化空／退」，且原神世爻淨分>=0不標「偏弱」', () => {
+    const r = castSuiGe();
+    expect(r.advanced.yingQi.plainText).not.toContain('化空／退');
+    expect(r.advanced.yingQi.plainText).not.toContain('原神3爻辰（妻財）偏弱');
+  });
+
+  it('[P1] 伏神庚午月破時因果流須附折減修飾語，歸魂 risk 摘要不使用收拾舊事模板', () => {
+    const r = castSuiGe();
+    const hiddenEffects = r.interactions.filter(i => i.layer === '伏神' && i.fromLabel.startsWith('伏神'));
+    for (const e of hiddenEffects) {
+      expect(e.plainText).toContain('伏神月破');
+    }
+    const advice = r.summary.find(s => s.title === '行動建議')?.text || '';
+    expect(advice).not.toContain('把手上沒收尾的事收拾好');
+    expect(advice).toContain('收束止損');
+  });
+});
+
 describe('回歸案例 #10｜YA8 退回修正：月令權重正負號・副用神兼忌神標籤', () => {
   const Q10 = '家具修復課會更順嗎';
   const castZhen10 = () => castLiuYao({

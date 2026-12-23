@@ -241,10 +241,10 @@ function buildLiuYaoPrompt(ctx) {
     ? `  ・${result.advanced.yingQi.plainText}`
     : '  （卦象未直接給出應期線索）';
 
-  // 指定日期／明日全維度事件陣列：明爻 6 爻 + 伏神 + 月建 + 動變爻 共用同一份事實來源，
-  // 讓「轉機觀察時窗」與「明日單日檢核」不得各自表述、互相矛盾。
+  // 指定日期／明日全維度事件陣列：與流時徹底解耦，標題必須標明「流日干支」（例：壬申日）而非時辰干支
+  const eventArrayTitle = intradayHour?.eventsDayGanZhi || intradayHour?.ganZhi || '';
   const eventArrayText = (Array.isArray(intradayHour?.events) && intradayHour.events.length)
-    ? `\n  ・【${intradayHour.ganZhi}全維度事件陣列】（明爻 6 爻＋伏神＋月建＋動變爻，單一事實來源）\n` +
+    ? `\n  ・【${eventArrayTitle}全維度事件陣列】（明爻 6 爻＋伏神＋月建＋動變爻＋三合缺支，單一事實來源）\n` +
       intradayHour.events.map(e => `    - [${e.type}] ${e.text}`).join('\n') +
       (intradayHour.events.some(e => e.type === '六沖') ? '' : '\n    - （本日無六沖命中）')
     : '';

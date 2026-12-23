@@ -778,7 +778,9 @@ function buildAdvice({ scenario, hexagram, useGod, strength, movingLines, change
   if (hexagram.type === '本宮') {
     parts.push(`本卦為${hexagram.name}（${hexagram.palace}宮本宮六沖卦），內外六爻皆相沖，節奏起伏較明顯。`);
   } else if (hexagram.type === '歸魂') {
-    parts.push('歸魂卦主「回頭、收束」，與其開新局不如把手上沒收尾的事收拾好。');
+    parts.push(useGodPolarity === 'risk'
+      ? '歸魂卦主「回頭、收束」，宜收束止損、勿外出開新局。'
+      : '歸魂卦主「回頭、收束」，與其開新局不如把手上沒收尾的事收拾好。');
   } else if (hexagram.type === '游魂') {
     const hints = [
       shiYao?.kong ? `世爻${shiYao.position}爻落空` : '',

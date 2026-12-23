@@ -1183,8 +1183,13 @@ export function buildInteractions(ctx) {
       const rel = relationOf(h.element, t.line.element);
       if (rel === 'null') continue;
       const effect = rel === '生' ? 'positive' : (rel === '剋' ? 'negative' : 'neutral');
+      const hMod = [
+        (h.states || []).includes('月破') ? '伏神月破・力道打折' : '',
+        (h.states || []).includes('空') ? '伏神落空' : '',
+        (h.states || []).includes('日合') ? '伏神日合絆住' : ''
+      ].filter(Boolean).join('・');
       push('伏神', `伏神 ${h.stem}${h.branch}`, `${t.label} ${t.line.stem}${t.line.branch}`, rel, effect,
-        `第${hh.position}爻下的伏神${h.stem}${h.branch}（${h.relative}）${rel === '生' ? '暗中生助' : (rel === '剋' ? '暗中消耗' : '暗中牽制')}${t.label}。`);
+        `第${hh.position}爻下的伏神${h.stem}${h.branch}（${h.relative}）${rel === '生' ? '暗中生助' : (rel === '剋' ? '暗中消耗' : '暗中牽制')}${t.label}${hMod ? `（${hMod}）` : ''}。`);
     }
   }
 

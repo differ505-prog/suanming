@@ -878,16 +878,18 @@ export function estimateYingQi(ctx = {}) {
   const tabooMoving = Boolean(taboo && taboo.moving);
   const tabooStrong = Boolean(taboo && (taboo.strength?.level === '旺' || taboo.strength?.level === '相'));
   const tabooThreat = Boolean(taboo && (tabooMoving || tabooStrong));
-  const originRow = origin ? (netImpactLedger || []).find(a => a.position === origin.position && a.label === '原神') : null;
+  // 原神可能同時為世爻／應爻，不可寫死 a.label === '原神'，一律以爻位比對結算表
+  const originRow = origin ? (netImpactLedger || []).find(a => a.position === origin.position) : null;
   const originNetMatch = originRow?.externalAxis?.match(/加權淨分：([+-]?[\d.]+)/);
   const originNet = originNetMatch ? parseFloat(originNetMatch[1]) : null;
   const originStrong = Boolean(origin && (
     (originNet !== null && originNet >= 1) ||
     (originNet === null && (origin.strength?.level === '旺' || origin.strength?.level === '相'))
   ));
-  const originWeak = Boolean(origin && !originStrong);
+  const originNeutral = Boolean(origin && originNet !== null && originNet >= 0 && originNet < 1);
+  const originWeak = Boolean(origin && !originStrong && !originNeutral);
   const originNote = origin
-    ? `；原神${origin.position}爻${origin.branch}（${origin.relative}）${originStrong ? (originNet !== null ? `有氣生扶（動態淨分 ${originNet >= 0 ? '+' : ''}${originNet}）` : '有氣生扶') : '偏弱（生源不足）'}`
+    ? `；原神${origin.position}爻${origin.branch}（${origin.relative}）${originStrong ? (originNet !== null ? `有氣生扶（動態淨分 ${originNet >= 0 ? '+' : ''}${originNet}）` : '有氣生扶') : (originNeutral ? `持平偏緊（動態淨分 ${originNet >= 0 ? '+' : ''}${originNet}）` : '偏弱（生源不足）')}`
     : '';
   const guiStrong = false;
 
@@ -1133,6 +1135,8 @@ export function estimateYingQi(ctx = {}) {
         }
       }
       if (shiYao?.kong && shiYao.branch === br) notes.push('世爻出空填實');
+      else if (shiYao && shiYao.branch === br) notes.push(`值世${shiYao.branch}`);
+      if (shiYao && BRANCH_CLASH[shiYao.branch] === br) notes.push(`沖世${shiYao.branch}`);
       const ying = lines.find(l => l.isYing);
       if (ying && BRANCH_CLASH[ying.branch] === br) notes.push(`沖應${ying.branch}`);
       if (BRANCH_CLASH[god.branch] === br) notes.push(`沖用神${god.branch}`);
@@ -1160,17 +1164,18 @@ export function estimateYingQi(ctx = {}) {
       const cl = l.changedLine;
       const clEl = BRANCH_ELEMENT[cl.branch];
       const baseEl = l.element;
-      const isWeakened = (changeRelations || []).some(r => r.position === l.position && (r.type === '化空' || r.type === '化退神'));
+      const weakTags = [...new Set((changeRelations || []).filter(r => r.position === l.position && (r.type === '化空' || r.type === '化退神')).map(r => r.type))];
+      const weakSuffix = weakTags.length ? `（${weakTags.join('・')}）` : '';
       if (l.role === '忌神') {
         if (OVERCOMES[clEl] === baseEl) {
           addDay(cl.branch, `值${l.position}爻變${cl.branch}（反制原忌神・緩衝減弱）`, 'risk');
         } else if (GENERATES[clEl] === baseEl) {
           addDay(cl.branch, `值${l.position}爻變${cl.branch}（回頭生忌神・解厄增強）`, 'relief');
         } else {
-          addDay(cl.branch, `值${l.position}爻變${cl.branch}`, 'mixed');
+          addDay(cl.branch, `值${l.position}爻變${cl.branch}${weakSuffix}`, 'mixed');
         }
       } else if (l.role === '用神' || l.role === '原神') {
-        addDay(cl.branch, `值${l.position}爻變${cl.branch}${isWeakened ? '（化空／退）' : ''}`, isWeakened ? 'mixed' : 'risk');
+        addDay(cl.branch, `值${l.position}爻變${cl.branch}${weakSuffix}`, weakTags.length ? 'mixed' : 'risk');
       }
     }
 

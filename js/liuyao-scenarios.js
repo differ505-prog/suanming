@@ -772,16 +772,18 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
     periodNote = '當下起算';
   }
 
-  const buildHour = (h, label) => {
-    const start = ZI_START[dayStem];
+  const buildHour = (h, label, overrideStem = dayStem, overrideBranch = dayBranch) => {
+    const start = ZI_START[overrideStem];
     if (start === undefined) return null;
     const bIdx = Math.floor(((h + 1) % 24) / 2);
     const hBranch = BRANCHES[bIdx];
     const hStem = STEMS[(start + bIdx) % 10];
     const notes = [];
-    if (dayBranch && CLASH[hBranch] === dayBranch) notes.push(`沖日辰${dayBranch}`);
+    if (overrideBranch && CLASH[hBranch] === overrideBranch) {
+      notes.push(overrideBranch === dayBranch ? `沖日辰${overrideBranch}` : `沖流日${overrideBranch}`);
+    }
     const hitChanged = (yaoList || []).filter(l => l.changedLine?.branch === hBranch);
-    if (hitChanged.length) notes.push(`值變爻${hitChanged.map(l => `${l.position}爻變${hBranch}`).join('、')}`);
+    if (hitChanged.length) notes.push(`值變爻${hitChanged.map(l => `${l.position}爻變${hBranch}${l.changedLine.relative ? `・${l.changedLine.relative}` : ''}`).join('、')}`);
     const hitUseGod = (yaoList || []).filter(l => l.branch === hBranch);
     if (hitUseGod.length) notes.push(`值${hitUseGod.map(l => `${l.position}爻${l.isShi ? '世' : (l.isYing ? '應' : l.relative || '')}${l.branch}`).join('、')}`);
     return { hour: h, ganZhi: `${hStem}${hBranch}時`, branch: hBranch, label, note: notes.join('、') || '無明顯日變沖合' };
@@ -827,6 +829,7 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
       }
     }
     return {
+      stem: tomorrowStem,
       branch: tomorrowBranch,
       ganZhi: `${tomorrowStem}${tomorrowBranch}日`,
       events
@@ -851,13 +854,18 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
   }
 
   if (hour === null) return null;
-  const built = buildHour(hour, `${periodNote}${hour}:00`);
+  const tomorrow = isTomorrow ? buildTomorrowEvents() : null;
+  // 明日流時必須改用「明日天干」（例：壬申日 20:00 = 庚戌時，而非辛未日之戊戌時）
+  const built = tomorrow
+    ? buildHour(hour, `${periodNote}${hour}:00`, tomorrow.stem, tomorrow.branch)
+    : buildHour(hour, `${periodNote}${hour}:00`);
   if (!built) return null;
-  if (isTomorrow) {
-    const tomorrow = buildTomorrowEvents();
+  if (tomorrow) {
     built.events = tomorrow.events;
-    built.note = [built.note, `明日${tomorrow.branch}日：${tomorrow.events.length ? tomorrow.events.map(e => e.text).join('、') : '無爻位／伏神／月建值日或逢沖'}`].filter(Boolean).join('；');
-  } else if (castHourBranch) {
+    built.eventsDayGanZhi = tomorrow.ganZhi;
+    built.note = [built.note, `明日${tomorrow.ganZhi}：${tomorrow.events.length ? tomorrow.events.map(e => e.text).join('、') : '無爻位／伏神／月建值日或逢沖'}`].filter(Boolean).join('；');
+  }
+  if (castHourBranch) {
     built.upcomingHours = buildUpcomingHours(dayStem, dayBranch, castHourBranch);
   }
   return built;
