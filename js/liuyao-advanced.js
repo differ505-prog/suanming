@@ -451,7 +451,7 @@ export const BRANCH_PUNISHMENTS = {
  * @returns {object|null}
  */
 export function analyzeAllPunishments(branches = [], ctx = {}) {
-  const { pillarBranches = [], changedBranches = [], yaoList = [] } = ctx;
+  const { pillarBranches = [], pillarLabels = [], changedBranches = [], yaoList = [] } = ctx;
   const hexList = (Array.isArray(branches) ? branches : []).map(normBranch).filter(Boolean);
   const changedList = (Array.isArray(changedBranches) ? changedBranches : []).map(normBranch).filter(Boolean);
   const pillarList = (Array.isArray(pillarBranches) ? pillarBranches : []).map(normBranch).filter(Boolean);
@@ -460,11 +460,17 @@ export function analyzeAllPunishments(branches = [], ctx = {}) {
 
   const results = [];
   const lines = Array.isArray(yaoList) ? yaoList : [];
+  // 四柱參與口徑：年、月、日、時全計；每支皆標明來源柱位，避免只寫「四柱」卻無法交代哪一柱參與
+  const PILLAR_NAMES = ['年柱', '月柱', '日柱', '時柱'];
+  const pillarNameOf = (b) => {
+    const i = pillarList.indexOf(b);
+    return i >= 0 ? (pillarLabels[i] || PILLAR_NAMES[i] || '四柱') : '';
+  };
   const describeBranchHits = (hitBranches) => hitBranches.map(b => {
     const lineHits = lines.filter(l => normBranch(l.branch) === b).map(l => `${l.position}爻${l.stem || ''}${b}`);
     const inChanged = changedList.includes(b);
-    const inPillar = pillarList.includes(b);
-    const locs = [...lineHits, inChanged ? '變爻' : '', inPillar ? '四柱' : ''].filter(Boolean);
+    const pn = pillarNameOf(b);
+    const locs = [...lineHits, inChanged ? '變爻' : '', pn ? `${pn}${b}` : ''].filter(Boolean);
     return locs.length ? `${b}（${locs.join('、')}）` : b;
   }).join('、');
 
@@ -1178,6 +1184,7 @@ export function estimateYingQi(ctx = {}) {
 
     // 1. 用神值日／生扶用神之日（涵蓋全 12 日支，不遺漏 寅／卯 等 >6 日之生扶支）
     addDay(god.branch, '用神值日', 'risk');
+    const godIsVoid = (god.states || []).includes('空');
     for (const b of Object.keys(BRANCH_ELEMENT)) {
       const bEl = BRANCH_ELEMENT[b];
       if (GENERATES[bEl] === god.element) {
@@ -1186,7 +1193,17 @@ export function estimateYingQi(ctx = {}) {
         addDay(b, '洩耗官鬼', 'relief');
       }
       if (BRANCH_CLASH[god.branch] === b) {
-        addDay(b, `沖用神${god.branch}`, 'relief');
+        // 假空逢沖＝沖實：沖空不得再當純緩衝，須標為觸發風險
+        if (godIsVoid) addDay(b, `沖用神${god.branch}（假空逢沖＝沖實觸發）`, 'risk');
+        else addDay(b, `沖用神${god.branch}`, 'relief');
+      }
+      // 臨月建：月建五行與用神同氣時，該支助長用神
+      if (b === monthBranch && bEl === god.element && b !== god.branch) {
+        addDay(b, `臨月建${monthBranch}助官鬼`, 'risk');
+      }
+      // 合絆忌神：日支與解厄子孫相合，解厄力被牽制
+      if (taboo && BRANCH_COMBINE[taboo.branch] === b) {
+        addDay(b, `合絆忌神${taboo.branch}`, 'risk');
       }
       for (const n of sideEffectNote(b)) addDay(b, n, 'mixed');
     }
@@ -1208,7 +1225,18 @@ export function estimateYingQi(ctx = {}) {
           addDay(cl.branch, `值${l.position}爻變${cl.branch}${weakSuffix}`, 'mixed');
         }
       } else if (l.role === '用神' || l.role === '原神') {
-        addDay(cl.branch, `值${l.position}爻變${cl.branch}${weakSuffix}`, weakTags.length ? 'mixed' : 'risk');
+        // 變爻對風險鏈的真實作用：回頭生→助長、回頭剋→削弱；變爻生用神→升溫、剋用神→緩解
+        const toGod = BRANCH_ELEMENT[cl.branch] && BRANCH_ELEMENT[god.branch]
+          ? (GENERATES[BRANCH_ELEMENT[cl.branch]] === BRANCH_ELEMENT[god.branch] ? '生'
+            : (OVERCOMES[BRANCH_ELEMENT[cl.branch]] === BRANCH_ELEMENT[god.branch] ? '剋'
+              : (GENERATES[BRANCH_ELEMENT[god.branch]] === BRANCH_ELEMENT[cl.branch] ? '洩' : '平')))
+          : '平';
+        const backOvercome = OVERCOMES[clEl] === baseEl;
+        const backGenerate = GENERATES[clEl] === baseEl;
+        if (weakTags.length) addDay(cl.branch, `值${l.position}爻變${cl.branch}${weakSuffix}`, 'mixed');
+        if (toGod === '生' || backGenerate) addDay(cl.branch, `值${l.position}爻變${cl.branch}（生扶風險鏈）`, 'risk');
+        if (toGod === '剋' || backOvercome) addDay(cl.branch, `值${l.position}爻變${cl.branch}（回頭剋／剋用神，風險鏈受制）`, 'relief');
+        if (toGod === '洩') addDay(cl.branch, `值${l.position}爻變${cl.branch}（洩用神）`, 'relief');
       }
     }
 
@@ -1847,7 +1875,7 @@ export function buildAdvancedAnalysis(ctx = {}) {
   const tripleHarmonies = analyzeAllTripleHarmonies(branches, { monthBranch, dayBranch, yaoList, kongBranches });
   const tripleHarmony = tripleHarmonies[0] || null;
   const triadEffects = buildTriadEffectLayer({ tripleHarmonies, yaoList, useGod, shiPosition });
-  const punishments = analyzeAllPunishments(branches, { pillarBranches, changedBranches, yaoList });
+  const punishments = analyzeAllPunishments(branches, { pillarBranches, pillarLabels: ['年柱', '月柱', '日柱', '時柱'], changedBranches, yaoList });
   const punishment = punishments[0] || null;
   const fanyin = analyzeFanyin({ hexagram, changedHexagram, lines, changedLines });
   const voidInfo = analyzeVoid({ kongBranches, dayBranch, monthBranch, useGod, yaoList });

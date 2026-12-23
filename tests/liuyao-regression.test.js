@@ -1412,3 +1412,63 @@ describe('回歸案例 #18｜火風鼎 → 天澤履（流時不截斷・五行�
     expect(all).toMatch(/剋(世|用神|原神|忌神|仇神)/);
   });
 });
+
+describe('回歸案例 #20｜火風鼎 → 火水未濟（中午時段不漏流時・午日不誤入升溫・子日合絆忌神・巳日沖實假空・化破不雙罰）', () => {
+  const Q20 = '今天中午如果去灰色產業的店玩，適合嗎';
+  const castDing20 = () => castLiuYao({
+    year: 2026, month: 12, day: 24, hour: 2,
+    castMethod: 'manual', manualValues: [8, 7, 9, 7, 8, 7],
+    scenario: 'general', question: Q20
+  });
+
+  it('[P0] 提問含「中午」即須展開流時矩陣並重點剖析丙午時（11:00–13:00）', () => {
+    const r = castDing20();
+    expect(r.hexagram.name).toBe('火風鼎');
+    expect(r.changedHexagram.name).toBe('火水未濟');
+    const prompt = buildLiuYaoPrompt({ result: r, scenario: r.scenario, question: Q20 });
+    expect(prompt).toContain('【當日後續流時風險表】');
+    expect(prompt).toContain('丙午時');
+    const info = detectIntradayHour(Q20, r.dayStem, r.dayBranch, r.yaoList, r.monthBranch, r.dayGanZhi, r.hourBranch, r.advanced.tripleHarmonies, r.kong, { polarity: r.useGodPolarity, useGod: r.useGod, changeRelations: r.changeRelations });
+    expect(info.upcomingHours.some(h => h.branch === '午')).toBe(true);
+    expect(info.upcomingHours.length).toBeGreaterThan(5);
+  });
+
+  it('[P0] 應期分桶：午日（變爻回頭剋用神）不得入升溫窗；子日（合絆忌神）與巳日（沖實假空）不得漏列或單邊歸緩衝', () => {
+    const r = castDing20();
+    const yq = r.advanced.yingQi.plainText;
+    const highSeg = yq.split('風險升溫窗：')[1]?.split('。')[0] || '';
+    expect(highSeg).not.toContain('午日（值3爻變午');
+    expect(highSeg).toContain('子日');
+    expect(highSeg).not.toContain('巳日（沖用神亥・沖世亥）');
+    expect(yq).toContain('假空逢沖＝沖實觸發');
+  });
+
+  it('[P1] 世應 risk 文案：子孫剋官鬼須譯為緩衝／解厄（非監管查緝），並附應爻衰弱', () => {
+    const r = castDing20();
+    const sy = r.summary.find(s => s.title === '世應關係')?.text || '';
+    expect(sy).toContain('緩衝／解厄');
+    expect(sy).not.toContain('外部監管、環境或查緝力量');
+    expect(sy).toMatch(/偏弱|剎車力道偏弱/);
+  });
+
+  it('[P1] 化破只削弱回頭剋，不得雙重折損；伏神出伏須檢核日辰與動爻剋制', () => {
+    const r = castDing20();
+    const origin = r.netImpactLedger.find(a => a.position === 3);
+    expect(origin.discounts).toContain('變爻回頭剋');
+    expect(origin.discounts).not.toContain('變爻化破');
+    expect(origin.helps).toContain('變爻化破（削弱回頭剋）');
+    expect(r.changeRelations.find(c => c.type === '化破' && c.position === 3)?.effect).toBe('neutral');
+    const hidden = r.netImpactLedger.find(a => a.position === 1);
+    expect((hidden.hiddenGateNotes || []).join('|')).toMatch(/日辰申剋伏神|我方?3爻動酉剋伏神/);
+  });
+
+  it('[P1] 日辰層須標申亥相害與伏神目標爻號；恃勢之刑須標明時柱來源', () => {
+    const r = castDing20();
+    const dayLayer = r.interactions.filter(i => i.layer === '日辰').map(i => i.plainText).join('\n');
+    expect(dayLayer).toContain('申亥相害');
+    const hiddenLayer = r.interactions.filter(i => i.layer === '伏神').map(i => i.plainText).join('\n');
+    expect(hiddenLayer).toMatch(/暗中消耗.*第\d爻/);
+    const pun = r.advanced.patternDetails.map(p => p.detail).join('\n');
+    expect(pun).toMatch(/時柱丑|月柱子|日柱申/);
+  });
+});

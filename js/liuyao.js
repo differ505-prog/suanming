@@ -723,10 +723,11 @@ function getShiYingRelation(shiYao, yingYao, useGodPolarity = 'beneficial') {
     if (useGodPolarity === 'risk') {
       const shiIsUseGod = shiYao.relative === '官鬼';
       const yingIsRisk = yingYao.relative === '子孫' || yingYao.relative === '妻財';
+      const yingState = `應爻${yingYao.position}爻${yingYao.branch}${yingYao.relative}目前${yingYao.strength?.level || '平'}${yingYao.strength?.level === '衰' ? '（剎車力道偏弱，踩不太住）' : ''}`;
       if (shiIsUseGod && yingIsRisk) {
-        return `應爻${yingEl}（${yingYao.relative}）剋世爻${shiEl}（${shiYao.relative}），在問風險的題目裡代表外部監管、環境或查緝力量正在壓制你身上的風險因子，屬於「環境替你踩剎車」的結構，並非對方壓力大於你。${clashSuffix || '但被剋的一方仍會感到緊繃，請順勢收斂，不要誤以為有保護就放膽衝。'}`;
+        return `應爻${yingEl}（${yingYao.relative}）剋世爻${shiEl}（${shiYao.relative}），在問風險的題目裡代表緩衝／解厄力量正在制壓你身上的風險因子（子孫主避險放鬆，非監管查緝；監管查緝屬官鬼），屬於「環境替你踩剎車」的結構，並非對方壓力大於你。${yingState}。${clashSuffix || '但被剋的一方仍會感到緊繃，請順勢收斂，不要誤以為有保護就放膽衝。'}`;
       }
-      return `應爻${yingEl}剋世爻${shiEl}，在風險題中代表外部環境正在壓制你的行動空間，該時段被盯上的機率偏高。${clashSuffix || '此時硬闖代價很高，比較務實的做法是降低曝光、調整時段或目標。'}`;
+      return `應爻${yingEl}剋世爻${shiEl}，在風險題中代表外部環境正在壓制你的行動空間，該時段被盯上的機率偏高。${yingState}。${clashSuffix || '此時硬闖代價很高，比較務實的做法是降低曝光、調整時段或目標。'}`;
     }
     return `應爻${yingEl}剋世爻${shiEl}，對方或環境的壓力大於你的支撐。${clashSuffix || '此時硬推代價很高，比較務實的做法是調整目標或尋求外部資源，而不是正面硬碰。'}`;
   }

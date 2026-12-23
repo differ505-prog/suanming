@@ -632,10 +632,15 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
   const useGod = context.useGod || null;
   const changeRelations = context.changeRelations || [];
   const causalEdges = buildCausalEdges({ yaoList, monthBranch, tripleHarmonies, changeRelations });
-  // 目標時段：晚上／傍晚／下午 → 涵蓋當日直至 23:00（不再固定 5 格截斷上午 10:00）
-  const targetPeriod = context.targetPeriod || (/(晚上|今晚|夜裡|夜間)/.test(question) ? 'evening'
+  // 目標時段：晚上／傍晚／下午／中午等相對時段詞 → 強制展開涵蓋該時段的流時矩陣（不再固定截斷）
+  const relativePeriodMatch = question.match(/(凌晨|半夜|早上|上午|中午|下午|傍晚|黃昏|晚上|今晚|夜裡|夜間)/);
+  const targetPeriod = context.targetPeriod || (/中午/.test(question) ? 'noon'
+    : /(晚上|今晚|夜裡|夜間)/.test(question) ? 'evening'
     : /(傍晚|黃昏)/.test(question) ? 'dusk'
-    : /(下午)/.test(question) ? 'afternoon' : 'day');
+    : /(下午)/.test(question) ? 'afternoon'
+    : /(早上|上午)/.test(question) ? 'morning'
+    : /(凌晨|半夜)/.test(question) ? 'midnight' : 'day');
+  const hasRelativePeriod = Boolean(relativePeriodMatch);
 
   const buildUpcomingHours = (baseStem, baseBranch, startBranch, targetDayOffset = 0, maxSteps = null) => {
     const startIdx = BRANCHES.indexOf(startBranch);
@@ -700,15 +705,22 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
   const isDay3 = isThreeDays || /(大後天)/.test(question);
   const asksAllSlots = isThreeDays || /(哪個時段|什麼時段|哪一時段|哪段時間|幾點去|幾點|時段)/.test(question);
   const asksWhichHour = isThreeDays || /(幾點去|幾點|什麼時候去|何時去|晚點去|哪個時段|什麼時段|時段)/.test(question);
-  const m = question.match(/(?:今天|今日|今晚|晚上|下午|傍晚|明天|明日|後天|後日)?\s*(\d{1,2})\s*點(?:後|以後|多|鐘)?/);
+  const PERIOD_HOUR = { midnight: 1, morning: 9, noon: 12, afternoon: 15, dusk: 17, evening: 20 };
+  const PERIOD_LABEL = { midnight: '凌晨約', morning: '上午約', noon: '中午約', afternoon: '下午約', dusk: '傍晚約', evening: '晚上約' };
+  const m = question.match(/(?:今天|今日|今晚|晚上|下午|傍晚|中午|早上|上午|凌晨|明天|明日|後天|後日)?\s*(\d{1,2})\s*點(?:後|以後|多|鐘)?/);
   if (m) {
     hour = Number(m[1]);
     if (!Number.isFinite(hour) || hour < 0 || hour > 24) return null;
     if (hour >= 1 && hour <= 11 && /(今晚|晚上|下午|傍晚|點後|下課|下班|加班|拼)/.test(question)) hour += 12;
-  } else if (/(今天|今日|今晚)/.test(question) || asksWhichHour) {
+  } else if (hasRelativePeriod || /(今天|今日|今晚)/.test(question) || asksWhichHour) {
+    // 相對時段詞優先錨定目標時辰（例：「今天中午」→ 午時 11:00–13:00），不限於「幾點」字眼
+    if (targetPeriod !== 'day' && PERIOD_HOUR[targetPeriod] !== undefined) {
+      hour = PERIOD_HOUR[targetPeriod];
+      periodNote = PERIOD_LABEL[targetPeriod];
+    }
     if (/下午/.test(question)) { hour = 15; periodNote = '下午約'; }
     else if (/傍晚/.test(question)) { hour = 17; periodNote = '傍晚約'; }
-    else if (/(晚上|今晚)/.test(question) || asksWhichHour) { hour = 20; periodNote = '晚上約'; }
+    else if (/(晚上|今晚)/.test(question) || asksWhichHour) { hour = hour ?? 20; periodNote = periodNote || '晚上約'; }
   }
 
   // 防呆：若未指定明確鐘點且預設時辰早於起卦時辰（例：己亥時問「今晚幾點去」），禁止回推已過去的戊戌時

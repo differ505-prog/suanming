@@ -364,6 +364,18 @@ export function applyHiddenLines(ctx) {
       emergeReason = '伏神平和伏藏，待日月生扶或沖飛神之時出伏';
     }
 
+    // 出伏閘門：日辰與動爻剋制伏神時，出伏判定必須同步檢核（不可只看飛神關係）
+    const hiddenDayOvercome = Boolean(dayBranch && OVERCOMES[BRANCH_ELEMENT[dayBranch]] === hiddenBase.element);
+    const hiddenMovingOvercome = yaoList
+      .filter(m => m.moving && m.position !== line.position && OVERCOMES[m.element] === hiddenBase.element)
+      .map(m => `${m.position}爻動${m.branch}`);
+    if (canEmerge && (hiddenDayOvercome || hiddenMovingOvercome.length) && hiddenStrength.level === '衰') {
+      canEmerge = false;
+      emergeReason = `雖${emergeReason.replace(/，?可(得)?出伏$/, '')}，但${[hiddenDayOvercome ? `日辰${dayBranch}${BRANCH_ELEMENT[dayBranch]}剋伏神${hiddenBase.element}` : '', hiddenMovingOvercome.length ? `${hiddenMovingOvercome.join('、')}剋伏神${hiddenBase.element}` : ''].filter(Boolean).join('、')}且伏神衰弱，暫難出伏`;
+    } else if (canEmerge && (hiddenDayOvercome || hiddenMovingOvercome.length)) {
+      emergeReason = `${emergeReason}（惟${[hiddenDayOvercome ? `日辰${dayBranch}剋伏神` : '', hiddenMovingOvercome.length ? `${hiddenMovingOvercome.join('、')}剋伏神` : ''].filter(Boolean).join('、')}，出伏力道打折）`;
+    }
+
     const hiddenLine = {
       stem: hiddenBase.stem,
       branch: hiddenBase.branch,
@@ -595,8 +607,8 @@ export function computeChangeRelations(ctx) {
   if (monthBranch && BRANCH_CLASH[changed.branch] === monthBranch) {
     relations.push({
       type: '化破',
-      effect: 'negative',
-      plainText: `變出的${changed.branch}爻逢月建沖而破，變化被環境阻力壓碎。`
+      effect: relations.some(r => r.type === '回頭剋') ? 'neutral' : 'negative',
+      plainText: `變出的${changed.branch}爻逢月建沖而破，變化被環境阻力壓碎${relations.some(r => r.type === '回頭剋') ? '；變爻自身受傷，回頭剋之力隨之減弱，不另計為原動爻的第二層折損' : ''}。`
     });
   }
 
@@ -927,13 +939,14 @@ export function buildInteractions(ctx) {
       const mbNote = (t.line.states || []).includes('月破') ? '；本爻同時逢月破，屬月破得日辰介入' : '';
       const hiddenTag = t.line.isHidden ? '（伏神）' : '';
       const tombNote = (dayBranch && ELEMENT_TOMB[t.line.element] === dayBranch) ? `；兼入日墓（${dayBranch}墓）` : '';
+      const harmNote = (dayBranch && BRANCH_HARM[t.line.branch] === dayBranch) ? `；兼${dayBranch}${t.line.branch}相害（暗中折損）` : '';
       push(
         '日辰',
         `日辰 ${dayGanZhi || dayBranch}`,
         `${t.label} ${t.line.stem}${t.line.branch}`,
         dayJudge.relation,
-        dayJudge.effect,
-        `日辰${dayGanZhi || dayBranch}對第${t.line.position}爻${t.label}${hiddenTag}${t.line.stem}${t.line.branch}${dayJudge.detail}${tombNote}${mbNote}${kongNote}。`
+        harmNote ? 'negative' : dayJudge.effect,
+        `日辰${dayGanZhi || dayBranch}對第${t.line.position}爻${t.label}${hiddenTag}${t.line.stem}${t.line.branch}${dayJudge.detail}${tombNote}${harmNote}${mbNote}${kongNote}。`
       );
     }
 
@@ -1226,7 +1239,7 @@ export function buildInteractions(ctx) {
         (h.states || []).includes('日合') ? '伏神日合絆住' : ''
       ].filter(Boolean).join('・');
       push('伏神', `伏神 ${h.stem}${h.branch}`, `${t.label} ${t.line.stem}${t.line.branch}`, rel, effect,
-        `第${hh.position}爻下的伏神${h.stem}${h.branch}（${h.relative}）${rel === '生' ? '暗中生助' : (rel === '剋' ? '暗中消耗' : '暗中牽制')}${t.label}${hMod ? `（${hMod}）` : ''}。`);
+        `第${hh.position}爻下的伏神${h.stem}${h.branch}（${h.relative}）${rel === '生' ? '暗中生助' : (rel === '剋' ? '暗中消耗' : '暗中牽制')}${t.label}第${t.line.position}爻${t.line.stem}${t.line.branch}${hMod ? `（${hMod}）` : ''}。`);
     }
   }
 
@@ -1377,6 +1390,9 @@ export function buildNetImpactLedger(ctx = {}) {
       // 若變爻同時遇日沖且該變爻正在「回頭剋」本爻，日沖實為削弱回頭剋（微減壓），不得反當本爻額外折損
       if (cr.type === '變爻日沖' && hasOwnBackOvercome) {
         helps.push('變爻日沖（削弱回頭剋）');
+      } else if (cr.type === '化破' && hasOwnBackOvercome) {
+        // 變爻月破＝攻擊動爻的變爻自身受傷，只能減弱回頭剋，不得再記為原動爻第二層折損
+        helps.push('變爻化破（削弱回頭剋）');
       } else if (cr.type === '回頭生' || cr.type === '化進神') {
         // 物理旺衰與風險極性解耦：回頭生／化進神永遠增強本爻氣力（歸入助欄），對求卦者的吉凶方向僅由 risk 極性映射文案
         helps.push(tag);
@@ -1414,6 +1430,16 @@ export function buildNetImpactLedger(ctx = {}) {
         const flag = th.centerDamaged ? '・中神受損' : '';
         return `${th.displayKind || th.kind}（${th.name}${role ? `→${role}本爻` : ''}${flag}）`;
       });
+
+    // 日辰、動爻對伏神的剋制閘門：與出伏判定同源，避免「可出伏」卻未交代被剋
+    const hiddenGateNotes = [];
+    if (line.hiddenLine) {
+      const hEl = line.hiddenLine.element;
+      if (dayBranch && OVERCOMES[BRANCH_ELEMENT[dayBranch]] === hEl) hiddenGateNotes.push(`日辰${dayBranch}剋伏神`);
+      for (const m of moving) {
+        if (m.position !== line.position && OVERCOMES[m.element] === hEl) hiddenGateNotes.push(`${m.position}爻動${m.branch}剋伏神`);
+      }
+    }
 
     // 淨偏向評定（嚴格區分「動沖」與「動剋」，禁止無沖時誤標「受沖」）
     let verdict;
@@ -1484,6 +1510,7 @@ export function buildNetImpactLedger(ctx = {}) {
       discounts,
       crossChanged,
       trioNotes,
+      hiddenGateNotes,
       verdict,
       compositeTaboo: compositeTabooKeys.has(actorKey(line))
     };
