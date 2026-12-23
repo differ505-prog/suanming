@@ -720,6 +720,14 @@ function getShiYingRelation(shiYao, yingYao, useGodPolarity = 'beneficial') {
     return `世爻${shiEl}剋應爻${yingEl}，你佔上風、有主導權。${clashSuffix || '宜留意互動分寸，強推反易讓對方感到壓力而退縮。'}`;
   }
   if (OVERCOMES[yingEl] === shiEl) {
+    if (useGodPolarity === 'risk') {
+      const shiIsUseGod = shiYao.relative === '官鬼';
+      const yingIsRisk = yingYao.relative === '子孫' || yingYao.relative === '妻財';
+      if (shiIsUseGod && yingIsRisk) {
+        return `應爻${yingEl}（${yingYao.relative}）剋世爻${shiEl}（${shiYao.relative}），在問風險的題目裡代表外部監管、環境或查緝力量正在壓制你身上的風險因子，屬於「環境替你踩剎車」的結構，並非對方壓力大於你。${clashSuffix || '但被剋的一方仍會感到緊繃，請順勢收斂，不要誤以為有保護就放膽衝。'}`;
+      }
+      return `應爻${yingEl}剋世爻${shiEl}，在風險題中代表外部環境正在壓制你的行動空間，該時段被盯上的機率偏高。${clashSuffix || '此時硬闖代價很高，比較務實的做法是降低曝光、調整時段或目標。'}`;
+    }
     return `應爻${yingEl}剋世爻${shiEl}，對方或環境的壓力大於你的支撐。${clashSuffix || '此時硬推代價很高，比較務實的做法是調整目標或尋求外部資源，而不是正面硬碰。'}`;
   }
   return `世爻（${shiYao.relative}）與應爻（${yingYao.relative}）互不相干。${clashSuffix || '雙方在意的事不同，溝通成本偏高，需要先找到共同訴求。'}`;

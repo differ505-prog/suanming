@@ -227,7 +227,7 @@ function buildLiuYaoPrompt(ctx) {
     : '（無）';
 
   // 當日流時換算（五鼠遁：傳入起卦時辰下界與三合局，嚴禁回推已過去時段或混標跨日日辰）
-  const intradayHour = detectIntradayHour(question, result.dayStem, result.dayBranch, result.yaoList, result.monthBranch, result.dayGanZhi, result.hourBranch, result.advanced?.tripleHarmonies || [], result.kong || []);
+  const intradayHour = detectIntradayHour(question, result.dayStem, result.dayBranch, result.yaoList, result.monthBranch, result.dayGanZhi, result.hourBranch, result.advanced?.tripleHarmonies || [], result.kong || [], { polarity: result.useGodPolarity, useGod: result.useGod, changeRelations: result.changeRelations });
   const multiDayHoursText = (Array.isArray(intradayHour?.multiDayHours) && intradayHour.multiDayHours.length)
     ? `\n  ・【多日逐時風險矩陣】（已排除起卦前過去時段，逐日依該日干支起五鼠遁）` +
       intradayHour.multiDayHours.map(g =>
@@ -307,15 +307,22 @@ function buildLiuYaoPrompt(ctx) {
   if (shiLedger?.drags?.some(d => d.includes('動剋'))) shiTagParts.push('受動剋');
   const shiTagText = shiTagParts.length ? `（${shiTagParts.join('・')}）` : '';
 
+  // 把結算表的加權淨分／旺衰掛回錨點，避免方案比較只列爻位卻無強弱依據
+  const ledgerNote = (position) => {
+    const entry = (result.netImpactLedger || []).find(a => a.position === position);
+    if (!entry) return '';
+    const net = (entry.externalAxis || '').match(/加權淨分：([+-]?[\d.]+)/)?.[1];
+    return `〔${entry.strengthLevel}${net ? `・淨分${net}` : ''}${entry.verdict ? `・${entry.verdict}` : ''}〕`;
+  };
   const optAAnchors = [
-    ...brokenOrHarm.map(l => `${l.position}爻${l.branch}${l.relative}${l.states?.includes('月破') ? '（月破）' : ''}`),
+    ...brokenOrHarm.map(l => `${l.position}爻${l.branch}${l.relative}${l.states?.includes('月破') ? '（月破）' : ''}${ledgerNote(l.position)}`),
     result.useGod?.isHidden ? `伏神${result.useGod.branch}${result.useGod.relative}${result.useGod.states?.length ? `（${result.useGod.states.join('、')}・藏於${result.useGod.hiddenHost}爻下）` : `（藏於${result.useGod.hiddenHost}爻下）`}` : '',
     result.shiYao ? `世爻${result.shiYao.position}爻${result.shiYao.branch}${shiTagText}` : ''
   ].filter(Boolean).join('、') || '動爻與世爻承壓狀態';
   const optBAnchors = [
     result.advanced?.sixClashCombine?.hasPattern ? `${result.advanced.sixClashCombine.pattern}` : '',
-    result.useGod ? `主用神${result.useGod.isHidden ? `伏神${result.useGod.branch}（${result.useGod.relative}）` : `${result.useGod.position}爻${result.useGod.branch}`}（${result.useGod.strength?.level || '平'}）` : '',
-    result.yingYao ? `應爻${result.yingYao.position}爻${result.yingYao.branch}${result.yingYao.relative}${result.yingYao.states?.length ? `（${result.yingYao.states.join('・')}${result.yingYao.strength?.level ? `・${result.yingYao.strength.level}` : ''}）` : ''}` : '',
+    result.useGod ? `主用神${result.useGod.isHidden ? `伏神${result.useGod.branch}（${result.useGod.relative}）` : `${result.useGod.position}爻${result.useGod.branch}`}（${result.useGod.strength?.level || '平'}${ledgerNote(result.useGod.position) ? ledgerNote(result.useGod.position) : ''}）` : '',
+    result.yingYao ? `應爻${result.yingYao.position}爻${result.yingYao.branch}${result.yingYao.relative}${result.yingYao.states?.length ? `（${result.yingYao.states.join('・')}${result.yingYao.strength?.level ? `・${result.yingYao.strength.level}` : ''}）` : ''}${ledgerNote(result.yingYao.position)}` : '',
     result.shiYao?.kong ? `世爻${result.shiYao.position}爻${result.shiYao.branch}假空等待成本` : ''
   ].filter(Boolean).join('、') || '本卦格局與主用神根基';
 

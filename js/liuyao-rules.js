@@ -683,6 +683,18 @@ export function computeChangeRelations(ctx) {
     priorityNotes.push('主從裁決：「回頭合」主收斂、「回頭沖」主突發變局，時序上以先合後沖視之');
   }
   if (priorityNotes.length) {
+    // 主從裁決落地：若終局取化墓／化絕／回頭剋，回頭生的「轉機與後援」文案必須降級，避免前後矛盾
+    if (has('回頭生') && (has('化墓') || has('化絕'))) {
+      const ruling = has('化絕') ? '化絕' : '化墓';
+      const rIdx = relations.findIndex(r => r.type === '回頭生');
+      if (rIdx >= 0) {
+        relations[rIdx] = {
+          ...relations[rIdx],
+          effect: relations[rIdx].effect === 'positive' ? 'neutral' : relations[rIdx].effect,
+          plainText: `${relations[rIdx].plainText.replace('，力量回補，事情有轉機與後援。', '，僅屬起頭短暫回補。')}（主從裁決：終局取「${ruling}」，此回頭生不得解讀為轉機與後援）`
+        };
+      }
+    }
     relations.push({
       type: '主從裁決',
       effect: has('化墓') || has('化絕') || has('回頭剋') ? 'negative' : 'neutral',

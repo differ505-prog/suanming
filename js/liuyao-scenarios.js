@@ -14,6 +14,7 @@
 
 import { toTraditionalList } from './zh-hant.js';
 import { shiftGanZhi } from './liuyao-core.js';
+import { buildCausalEdges, evaluateTransitBranch, BRANCH_ELEMENT, BRANCH_CLASH, BRANCH_COMBINE, BRANCH_HARM, TRIAD_GROUPS, PUN_TRIOS, SELF_PUNISH, TOMB_OF } from './liuyao-transit.js';
 
 // ==========================================================================
 // 1. 10 大主題 × 36 細項
@@ -616,7 +617,7 @@ export function inferUseGodPolarity(question, useGod) {
   return 'beneficial';
 }
 
-export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], monthBranch = null, dayGanZhi = null, castHourBranch = null, tripleHarmonies = [], kongBranches = []) {
+export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], monthBranch = null, dayGanZhi = null, castHourBranch = null, tripleHarmonies = [], kongBranches = [], context = {}) {
   if (typeof question !== 'string' || !dayStem) return null;
   // 所有 +N 日一律由起柱干支統一換算（60 甲子循環），避免干、支各自 +N 造成錯日。
   const shiftDay = (n) => (dayGanZhi
@@ -625,15 +626,25 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
   const BRANCHES = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
   const STEMS = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'];
   const ZI_START = { 甲: 0, 己: 0, 乙: 2, 庚: 2, 丙: 4, 辛: 4, 丁: 6, 壬: 6, 戊: 8, 癸: 8 };
-  const CLASH = { 子: '午', 午: '子', 丑: '未', 未: '丑', 寅: '申', 申: '寅', 卯: '酉', 酉: '卯', 辰: '戌', 戌: '辰', 巳: '亥', 亥: '巳' };
-  const COMBINE = { 子: '丑', 丑: '子', 寅: '亥', 亥: '寅', 卯: '戌', 戌: '卯', 辰: '酉', 酉: '辰', 巳: '申', 申: '巳', 午: '未', 未: '午' };
   const HOUR_MID = { 子: 0, 丑: 2, 寅: 4, 卯: 6, 辰: 8, 巳: 10, 午: 12, 未: 14, 申: 16, 酉: 18, 戌: 20, 亥: 22 };
+  // 單一因果邊來源：流日、流時與應期時窗共用
+  const polarity = context.polarity || 'beneficial';
+  const useGod = context.useGod || null;
+  const changeRelations = context.changeRelations || [];
+  const causalEdges = buildCausalEdges({ yaoList, monthBranch, tripleHarmonies, changeRelations });
+  // 目標時段：晚上／傍晚／下午 → 涵蓋當日直至 23:00（不再固定 5 格截斷上午 10:00）
+  const targetPeriod = context.targetPeriod || (/(晚上|今晚|夜裡|夜間)/.test(question) ? 'evening'
+    : /(傍晚|黃昏)/.test(question) ? 'dusk'
+    : /(下午)/.test(question) ? 'afternoon' : 'day');
 
-  const buildUpcomingHours = (baseStem, baseBranch, startBranch, targetDayOffset = 0, maxSteps = 5) => {
+  const buildUpcomingHours = (baseStem, baseBranch, startBranch, targetDayOffset = 0, maxSteps = null) => {
     const startIdx = BRANCHES.indexOf(startBranch);
     if (startIdx < 0) return [];
     const list = [];
-    for (let step = 0; step < maxSteps; step += 1) {
+    const sameDayStepCount = targetPeriod === 'day' ? Math.min(5, 12 - startIdx) : Math.max(5, 12 - startIdx);
+    const total = maxSteps === null ? (targetDayOffset === 0 ? sameDayStepCount : 12) : maxSteps;
+    const stepEnd = total;
+    for (let step = 0; step < stepEnd; step += 1) {
       const rawIdx = startIdx + step;
       const dayOffset = targetDayOffset + Math.floor(rawIdx / 12);
       const bIdx = rawIdx % 12;
@@ -644,118 +655,38 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
       const ziStart = ZI_START[dayInfo.stem];
       if (ziStart === undefined) continue;
       const hStem = STEMS[(ziStart + bIdx) % 10];
-      const notes = [];
-      const riskTags = [];
       const isCrossDay = dayOffset > 0;
       const dayLabel = isCrossDay ? `${dayInfo.stem}${dayInfo.branch}日` : `${baseBranch}日`;
-      if (dayInfo.branch && CLASH[hBranch] === dayInfo.branch) {
-        notes.push(isCrossDay ? `沖跨日流日${dayInfo.branch}` : `沖起卦日辰${dayInfo.branch}`);
+      const ev = evaluateTransitBranch({
+        branch: hBranch,
+        polarity,
+        useGod,
+        yaoList,
+        monthBranch,
+        kongBranches,
+        causalEdges,
+        tripleHarmonies,
+        changeRelations,
+        isHour: true
+      });
+      const notes = [...ev.notes];
+      if (dayInfo.branch && BRANCH_CLASH[hBranch] === dayInfo.branch) {
+        notes.unshift(isCrossDay ? `沖跨日流日${dayInfo.branch}` : `沖起卦日辰${dayInfo.branch}`);
       }
-      if (isCrossDay && baseBranch && CLASH[hBranch] === baseBranch) {
+      if (isCrossDay && baseBranch && BRANCH_CLASH[hBranch] === baseBranch) {
         notes.push(`沖起卦日辰${baseBranch}`);
-        riskTags.push('沖起卦日');
       }
-      for (const l of (yaoList || [])) {
-        if (l.branch === hBranch) {
-          const role = l.isShi ? '世' : (l.isYing ? '應' : (l.relative || ''));
-          notes.push(`值${l.position}爻${role}${l.branch}${(l.states || []).includes('空') ? '（填實）' : ''}`);
-          if (l.isShi) riskTags.push((l.states || []).includes('空') ? '世填實' : '值世');
-          if (l.relative === '妻財') riskTags.push((l.states || []).includes('空') ? '財填實' : '值財');
-          if (l.relative === '官鬼') riskTags.push('值官');
-          if (l.role === '忌神') riskTags.push('值忌神');
-          if (l.role === '仇神') riskTags.push('值仇神');
-          if (l.isYing && l.moving) riskTags.push('值動應');
-        }
-        if (CLASH[l.branch] === hBranch) {
-          const role = l.isShi ? '世' : (l.isYing ? '應' : (l.relative || ''));
-          notes.push(`沖${l.position}爻${role}${l.branch}`);
-          if (l.isShi) riskTags.push('沖世');
-          if (l.role === '用神') riskTags.push('沖用神');
-          if (l.role === '原神') riskTags.push('沖原神');
-        }
-        if (COMBINE[l.branch] === hBranch && l.isShi) {
-          notes.push(`合${l.position}爻世${l.branch}`);
-          riskTags.push('合世牽絆');
-        }
-        // 嚴格拆分「相生／六合／半合／相破」，禁止把 卯午（相生兼相破）或 寅午（相生兼半合）混標「生合」
-        const EL = { 子: '水', 丑: '土', 寅: '木', 卯: '木', 辰: '土', 巳: '火', 午: '火', 未: '土', 申: '金', 酉: '金', 戌: '土', 亥: '水' };
-        const GEN = { 木: '火', 火: '土', 土: '金', 金: '水', 水: '木' };
-        const OVER = { 木: '土', 土: '水', 水: '火', 火: '金', 金: '木' };
-        const BREAK = { 子: '酉', 酉: '子', 卯: '午', 午: '卯', 寅: '亥', 亥: '寅', 辰: '丑', 丑: '辰', 巳: '申', 申: '巳', 未: '戌', 戌: '未' };
-        const TRIADS = [['申', '子', '辰'], ['亥', '卯', '未'], ['寅', '午', '戌'], ['巳', '酉', '丑']];
-        const isHalfSanhe = (b1, b2) => b1 !== b2 && TRIADS.some(t => t.includes(b1) && t.includes(b2) && (b1 === t[1] || b2 === t[1]));
-        const isGen = GEN[EL[hBranch]] === EL[l.branch];
-        const isSixComb = COMBINE[l.branch] === hBranch && l.branch !== hBranch;
-        const isHalf = isHalfSanhe(hBranch, l.branch);
-        const isBreak = BREAK[hBranch] === l.branch;
-        if (l.role === '用神' && (isGen || isSixComb || isHalf)) {
-          const relParts = [isGen ? '相生' : '', isSixComb ? '六合' : '', isHalf ? '半合' : '', isBreak ? '相破' : ''].filter(Boolean).join('兼');
-          notes.push(`${hBranch}${l.branch}${relParts}扶助${l.position}爻用神${l.relative}${l.branch}`);
-          riskTags.push(l.relative === '官鬼' ? `扶助官鬼(${relParts})` : `扶助用神(${relParts})`);
-        }
-        // 同五行官鬼比和（例：壬寅時助長3爻官鬼卯）
-        if (l.role === '用神' && l.relative === '官鬼' && EL[hBranch] === EL[l.branch] && hBranch !== l.branch) {
-          notes.push(`${hBranch}${l.branch}比和助長${l.position}爻官鬼${l.branch}`);
-          riskTags.push('助長官鬼(比和)');
-        }
-        // 子卯無禮之刑
-        if ((hBranch === '子' && l.branch === '卯') || (hBranch === '卯' && l.branch === '子')) {
-          notes.push(`與${l.position}爻${l.branch}犯無禮之刑（子卯刑）`);
-          riskTags.push('子卯刑');
-        }
-        // 生合原神（例：己亥時生合2爻妻財寅）
-        if (l.role === '原神' && (isGen || isSixComb)) {
-          const relParts = [isGen ? '相生' : '', isSixComb ? '六合' : ''].filter(Boolean).join('兼');
-          notes.push(`${hBranch}${l.branch}${relParts}扶助${l.position}爻原神${l.relative}${l.branch}`);
-          riskTags.push(`扶助原神(${relParts})`);
-        }
-        // 合絆剋制忌神（例：辛丑時合剋1爻子孫子）
-        if (l.role === '忌神' && isSixComb && OVER[EL[hBranch]] === EL[l.branch]) {
-          notes.push(`${hBranch}${l.branch}合絆剋制${l.position}爻忌神${l.relative}${l.branch}`);
-          riskTags.push('合剋解厄忌神・緩衝減弱');
-        }
-        if (l.changedLine?.branch === hBranch) {
-          const clRel = l.changedLine.relative ? `・${l.changedLine.relative}` : '';
-          const clVoid = Boolean(l.changedLine.kong || (l.states || []).includes('化空') || (Array.isArray(kongBranches) && kongBranches.includes(l.changedLine.branch)));
-          notes.push(`值${l.position}爻變${hBranch}${clRel}${clVoid ? '（化空・填實）' : ''}`);
-          if (l.changedLine.relative === '官鬼') riskTags.push('值變官・風險升溫');
-          else if (clVoid) riskTags.push('變爻填實');
-        }
-        if (l.changedLine?.branch && CLASH[l.changedLine.branch] === hBranch) {
-          const clRel = l.changedLine.relative ? `・${l.changedLine.relative}` : '';
-          notes.push(`沖${l.position}爻變${l.changedLine.branch}${clRel}`);
-          riskTags.push(l.role === '忌神' ? '沖變爻忌神・緩衝減弱' : '沖變爻');
-        }
-        if (l.hiddenLine?.branch === hBranch) {
-          notes.push(`值${l.position}爻伏神${l.hiddenLine.relative}${hBranch}（出伏）`);
-          if (l.hiddenLine.relative === '官鬼') riskTags.push('官伏出');
-          else riskTags.push(`值伏神${l.hiddenLine.relative}`);
-        }
-      }
-      // 補三合缺支檢核
-      for (const th of (Array.isArray(tripleHarmonies) ? tripleHarmonies : [])) {
-        if (th.missing === hBranch || (Array.isArray(th.missing) && th.missing.includes(hBranch))) {
-          notes.push(`補${th.name}缺支${hBranch}`);
-          riskTags.push('補三合缺支');
-        }
-      }
-      const uniqueRisks = [...new Set(riskTags)];
-      const direction = uniqueRisks.some(t => /風險升溫|官伏出|值官|沖世|值變官|扶助官鬼/.test(t))
-        ? '風險升溫'
-        : (uniqueRisks.some(t => /緩衝減弱/.test(t))
-          ? '緩衝偏弱'
-          : (uniqueRisks.some(t => /沖原神|合世|補三合缺支|沖起卦日|扶助原神/.test(t)) ? '雙向波動' : (uniqueRisks.length ? '留意引動' : '平緩')));
-      const cleanTags = uniqueRisks.map(t => t.replace(/・風險升溫/g, '').trim()).filter(Boolean);
       list.push({
-        step,
+        step: list.length,
         dayOffset,
         dayGanZhi: dayLabel,
-        tag: step === 0 ? '當下' : (isCrossDay ? `跨日・${dayLabel}` : '後續'),
+        tag: list.length === 0 ? '當下' : (isCrossDay ? `跨日・${dayLabel}` : '後續'),
         ganZhi: `${hStem}${hBranch}時`,
         branch: hBranch,
         approxHour: HOUR_MID[hBranch],
-        note: notes.join('、') || '無明顯值沖引動',
-        riskTag: cleanTags.length ? `${direction}（${cleanTags.join('・')}）` : '平緩'
+        note: [...new Set(notes)].join('、') || '無明顯日變沖合',
+        riskTag: ev.riskTag,
+        direction: ev.direction
       });
     }
     return list;
@@ -795,7 +726,7 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
     const hBranch = BRANCHES[bIdx];
     const hStem = STEMS[(start + bIdx) % 10];
     const notes = [];
-    if (overrideBranch && CLASH[hBranch] === overrideBranch) {
+    if (overrideBranch && BRANCH_CLASH[hBranch] === overrideBranch) {
       notes.push(overrideBranch === dayBranch ? `沖日辰${overrideBranch}` : `沖流日${overrideBranch}`);
     }
     const hitChanged = (yaoList || []).filter(l => l.changedLine?.branch === hBranch);
@@ -816,54 +747,37 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
     const shifted = shiftDay(offset) || { stem: STEMS[(STEMS.indexOf(dayStem) + offset) % 10], branch: BRANCHES[(BRANCHES.indexOf(dayBranch) + offset + 12) % 12] };
     const targetBranch = shifted.branch;
     const targetStem = shifted.stem;
-    const events = [];
-    const seen = new Set();
-    const pushEvent = (key, type, text) => {
-      if (seen.has(key)) return;
-      seen.add(key);
-      events.push({ type, text });
+    // 與流時共用單一 causalEdges / evaluateTransitBranch，杜絕刑沖害局與變爻效果漏列
+    const ev = evaluateTransitBranch({
+      branch: targetBranch,
+      polarity,
+      useGod,
+      yaoList,
+      monthBranch,
+      kongBranches,
+      causalEdges,
+      tripleHarmonies,
+      changeRelations,
+      isHour: false
+    });
+    // 保留舊版事件物件格式（type／text），供 prompt.js 與回歸測試讀取
+    const typeOf = (note) => {
+      if (note.includes('三刑') || note.includes('自刑') || note.includes('半刑')) return '三刑';
+      if (note.includes('六沖') || note.includes('逢沖')) return '六沖';
+      if (note.includes('相害')) return '相害';
+      if (note.includes('相破')) return '相破';
+      if (note.includes('合水局') || note.includes('合木局') || note.includes('合火局') || note.includes('合金局') || note.includes('缺支')) return '三合';
+      if (note.includes('入土墓') || note.includes('入木墓') || note.includes('入火墓') || note.includes('入金墓') || note.includes('入水墓') || note.includes('墓（')) return '日墓';
+      if (note.includes('值') || note.includes('出伏')) return '值日';
+      return '因果';
     };
-    const scan = (l, tag) => {
-      const name = `${l.position}爻${tag}${l.stem || ''}${l.branch}`;
-      if (l.branch === targetBranch) pushEvent(`val-${name}`, '值日', `${name}值日`);
-      if (CLASH[l.branch] === targetBranch) {
-        pushEvent(`clash-${name}`, '六沖',
-          `${name}逢沖${tag ? '' : (l.moving ? '（動）' : ((l.states || []).includes('暗動') ? '（暗動）' : ''))}`);
-      }
-      if (l.changedLine?.branch === targetBranch) pushEvent(`chg-${l.position}`, '值日', `${l.position}爻變${targetBranch}值日`);
-      if (l.element && TOMB_OF[l.element] === targetBranch && (l.isShi || l.role === '用神' || l.role === '忌神')) {
-        pushEvent(`tomb-${l.position}`, '日墓', `${name}入${l.element}墓（${targetBranch}）`);
-      }
-    };
-    for (const l of (yaoList || [])) {
-      scan(l, l.isShi ? '世' : (l.isYing ? '應' : (l.relative || '')));
-      if (l.hiddenLine?.branch) {
-        scan({ ...l.hiddenLine, position: l.position, states: [] }, `伏神${l.hiddenLine.relative || ''}`);
-      }
-    }
-    if (monthBranch) {
-      if (CLASH[monthBranch] === targetBranch) pushEvent('month-clash', '六沖', `日沖月建${monthBranch}`);
-      else if (monthBranch === targetBranch) pushEvent('month-val', '值日', `值月建${monthBranch}`);
-    }
-    // 同步補齊三合缺支／成形局引動事件，確保事件陣列與應期時窗完全同源
+    const events = ev.notes.map(text => ({ type: typeOf(text), text }));
+    // 三合引動／缺支補齊：沿用 tripleHarmonies 的完整狀態，確保事件陣列與應期時窗同源
     for (const th of (Array.isArray(tripleHarmonies) ? tripleHarmonies : [])) {
       if (th.missing === targetBranch || (Array.isArray(th.missing) && th.missing.includes(targetBranch))) {
-        pushEvent(`sanhe-${th.name}`, '三合', `補${th.name}缺支${targetBranch}`);
+        events.push({ type: '三合', text: `補${th.name}缺支${targetBranch}` });
       } else if (th.complete && Array.isArray(th.present) && th.present.includes(targetBranch)) {
-        pushEvent(`sanhe-act-${th.name}`, '三合', `引動${th.name}（${th.displayKind || '待合局'}・${targetBranch}支值日）`);
-      }
-    }
-    // 半刑檢核（流日與卦爻構成寅申／丑戌未半刑）
-    for (const pt of PUN_TRIOS) {
-      if (!pt.branches.includes(targetBranch)) continue;
-      const partnerLines = (yaoList || []).filter(l => l.branch !== targetBranch && pt.branches.includes(l.branch));
-      if (partnerLines.length) {
-        const present = [...new Set([targetBranch, ...partnerLines.map(l => l.branch)])];
-        const missing = pt.branches.filter(b => !present.includes(b));
-        if (missing.length <= 1) {
-          const pDesc = partnerLines.map(l => `${l.position}爻${l.stem || ''}${l.branch}`).join('、');
-          pushEvent(`pun-${pt.name}`, '三刑', `與${pDesc}構成${pt.name}${missing.length ? `（半刑・缺${missing.join('、')}）` : ''}`);
-        }
+        events.push({ type: '三合', text: `引動${th.name}（${th.displayKind || '待合局'}・${targetBranch}支值日）` });
       }
     }
     return {
@@ -873,7 +787,8 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
       branch: targetBranch,
       ganZhi: `${targetStem}${targetBranch}日`,
       events,
-      note: events.length ? events.map(e => e.text).join('、') : '無爻位／伏神／月建值日或逢沖，屬平順過渡日'
+      direction: ev.direction,
+      note: ev.note
     };
   };
   const buildTomorrowEvents = () => buildDayEvents(1, '明日（+1日）');
@@ -930,7 +845,8 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
   if (multiDayEvents.length) built.multiDayEvents = multiDayEvents;
   if (multiDayHours.length) built.multiDayHours = multiDayHours;
   if (castHourBranch) {
-    built.upcomingHours = buildUpcomingHours(dayStem, dayBranch, castHourBranch);
+    built.upcomingHours = buildUpcomingHours(dayStem, dayBranch, castHourBranch, 0, null);
+    built.targetPeriod = targetPeriod;
   }
   return built;
 }

@@ -1349,3 +1349,66 @@ describe('回歸案例 #10｜YA8 退回修正：月令權重正負號・副用�
     if (row) expect(row.compositeTaboo).toBe(false);
   });
 });
+
+describe('回歸案例 #18｜火風鼎 → 天澤履（流時不截斷・五行生洩一致・完整三刑・世填實・淨分掛錨）', () => {
+  const Q18 = '晚上去按摩消費場所會不會被查緝，建議幾點出發';
+  const castDing18 = () => castLiuYao({
+    year: 2026, month: 12, day: 24, hour: 2,
+    castMethod: 'manual', manualValues: [6, 7, 9, 7, 6, 7],
+    scenario: 'general', question: Q18
+  });
+  const hourMap = (r) => {
+    const info = detectIntradayHour(Q18, r.dayStem, r.dayBranch, r.yaoList, r.monthBranch, r.dayGanZhi, r.hourBranch, r.advanced?.tripleHarmonies || [], r.kong || [], { polarity: r.useGodPolarity, useGod: r.useGod, changeRelations: r.changeRelations });
+    return new Map((info?.upcomingHours || []).map(h => [h.ganZhi.replace('時', ''), h]));
+  };
+
+  it('[P0] 排盤與題型：火風鼎二世 → 天澤履，世2應5，晚上提問涵蓋至亥時且不只 5 格', () => {
+    const r = castDing18();
+    expect(r.hexagram.name).toBe('火風鼎');
+    expect(r.changedHexagram.name).toBe('天澤履');
+    expect(r.hexagram.shi).toBe(2);
+    expect(r.hexagram.ying).toBe(5);
+    expect(r.dayGanZhi).toBe('壬申');
+    const hours = hourMap(r);
+    expect(hours.size).toBeGreaterThanOrEqual(10);
+    expect(hours.has('辛亥')).toBe(true);
+  });
+
+  it('[P0] 五行方向一致：寅／卯流時對亥水官鬼為洩耗，不得判「扶助用神」', () => {
+    const hours = hourMap(castDing18());
+    for (const gz of ['壬寅', '癸卯']) {
+      expect(hours.get(gz)?.riskTag).not.toMatch(/扶助用神|扶助官鬼/);
+    }
+  });
+
+  it('[P0] 庚戌時：丑戌未完整三刑＋生原神酉金；辛亥時：世爻亥官鬼填實', () => {
+    const hours = hourMap(castDing18());
+    const xu = hours.get('庚戌');
+    expect(xu.riskTag).toContain('完整三刑');
+    expect(xu.riskTag).toContain('生原神');
+    const hai = hours.get('辛亥');
+    expect(hai.riskTag).toContain('世填實');
+    expect(hai.riskTag).not.toBe('平緩');
+  });
+
+  it('[P1] risk 極性世應文案：應爻子孫剋世爻官鬼不得寫成「對方或環境的壓力大於你」', () => {
+    const r = castDing18();
+    const sy = r.summary.find(s => s.title === '世應關係')?.text || '';
+    expect(sy).not.toContain('壓力大於你的支撐');
+    expect(sy).toMatch(/壓制|踩剎車|監管/);
+  });
+
+  it('[P1] 方案風險映射錨點帶加權淨分／旺衰，不只有爻位', () => {
+    const r = castDing18();
+    const prompt = buildLiuYaoPrompt({ result: r, scenario: r.scenario, question: Q18 });
+    if (prompt.includes('【方案風險映射')) {
+      expect(prompt).toMatch(/淨分[+-]?\d/);
+    }
+  });
+
+  it('[P2] 流時剋制由五行方向判定：流時支剋卦中他五行之爻須出現「剋」事件', () => {
+    const hours = hourMap(castDing18());
+    const all = [...hours.values()].map(h => h.riskTag).join('｜');
+    expect(all).toMatch(/剋(世|用神|原神|忌神|仇神)/);
+  });
+});
