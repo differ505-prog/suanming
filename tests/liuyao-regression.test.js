@@ -1185,6 +1185,65 @@ describe('回歸案例 #17｜澤雷隨 → 澤火革（明日五鼠遁庚戌時�
   });
 });
 
+describe('回歸案例 #18｜坎為水 → 地水師（合局反剋主客修正・不空世爻禁填實沖空・今明後多日逐時・日墓與半刑・因果邊補齊）', () => {
+  const Q18 = '今天、明天、後天的哪個時段去灰色產業會所玩比較好';
+  const castKan = (question = Q18) => castLiuYao({
+    year: 2026,
+    month: 12,
+    day: 23,
+    hour: 22,
+    castMethod: 'manual',
+    manualValues: [8, 7, 8, 8, 9, 8],
+    scenario: 'general',
+    question
+  });
+
+  it('[P0] 合局作用不得主客倒置（世爻戊子對火局須寫「本爻水反剋火局」）', () => {
+    const r = castKan();
+    const fire = r.advanced.triadEffects.find(t => t.name === '寅午戌合火局');
+    expect(fire).toBeTruthy();
+    expect(fire.text).not.toContain('反受水所剋');
+    expect(fire.text).toContain('本爻水反剋火局');
+  });
+
+  it('[P0] 無單一用神且世爻未落空時，應期禁寫「世爻支填實／沖空」；空 question 摘要不漏「受日剋」', () => {
+    const rEmpty = castKan('');
+    expect(rEmpty.advanced.yingQi.plainText).not.toContain('子填實／沖空');
+    const overview = rEmpty.summary.find(s => s.title === '局勢總覽')?.text || '';
+    expect(overview).not.toContain('無特殊狀態');
+    expect(overview).toContain('受日辰未剋');
+  });
+
+  it('[P0] 多日時段提問須完整涵蓋今日剩餘／明日壬申日／後天癸酉日與三合引動／半刑', () => {
+    const r = castKan();
+    const prompt = buildLiuYaoPrompt({ result: r, scenario: r.scenario, question: Q18 });
+    expect(prompt).toContain('【多日逐時風險矩陣】');
+    expect(prompt).toContain('今日剩餘（辛未日）');
+    expect(prompt).toContain('明日（+1日） 壬申日');
+    expect(prompt).toContain('後天（+2日） 癸酉日');
+    expect(prompt).toContain('【癸酉日全維度事件陣列】');
+    expect(prompt).toContain('引動申子辰合水局');
+    expect(prompt).toContain('無恩之刑（半刑・缺巳）');
+  });
+
+  it('[P1] 本卦格局同步「恃勢之刑（半刑・缺丑）」與「日墓（1爻寅）」，五層因果流涵蓋 2爻辰／4爻申／3爻午與 5變亥剋 3爻午', () => {
+    const r = castKan();
+    const pNames = r.advanced.patternDetails.map(p => p.name);
+    expect(pNames.some(n => n.includes('恃勢之刑') && n.includes('半刑'))).toBe(true);
+    expect(pNames.some(n => n.includes('日墓') && n.includes('1爻寅'))).toBe(true);
+    const dayLayer = r.interactions.filter(i => i.layer === '日辰').map(i => i.plainText).join('\n');
+    expect(dayLayer).toContain('2爻戊辰');
+    expect(dayLayer).toContain('4爻戊申');
+    const movLayer = r.interactions.filter(i => i.layer === '動爻').map(i => i.plainText).join('\n');
+    expect(movLayer).toContain('戌辰相沖');
+    expect(movLayer).toContain('生扶第4爻戊申');
+    const rEmpty = castKan('');
+    const chgLayer = rEmpty.interactions.filter(i => i.layer === '變爻').map(i => i.plainText).join('\n');
+    expect(chgLayer).toContain('第5爻變為癸亥');
+    expect(chgLayer).toContain('目標第3爻午');
+  });
+});
+
 describe('回歸案例 #10｜YA8 退回修正：月令權重正負號・副用神兼忌神標籤', () => {
   const Q10 = '家具修復課會更順嗎';
   const castZhen10 = () => castLiuYao({

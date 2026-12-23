@@ -925,19 +925,24 @@ export function buildInteractions(ctx) {
       );
     }
 
-    // 日辰層須覆蓋忌神、仇神、伏神宿爻（飛神）與受日辰沖／剋／洩之爻，確保因果流與淨作用結算表同源
+    // 日辰層須覆蓋忌神、仇神、伏神宿爻（飛神）、同六親用神與受日辰沖／剋／洩／生／同氣／日墓之爻，確保因果流與淨作用結算表同源
     const extraDayLines = yaoList.filter(l =>
       l.moving ||
       l.isYing ||
       l.role === '忌神' ||
       l.role === '仇神' ||
+      (useGod && l.relative === useGod.relative) ||
       Boolean(l.hiddenLine) ||
       (l.states || []).includes('日破') ||
       (l.states || []).includes('日合') ||
       (dayBranch && (
         BRANCH_CLASH[l.branch] === dayBranch ||
+        BRANCH_COMBINE[l.branch] === dayBranch ||
         OVERCOMES[BRANCH_ELEMENT[dayBranch]] === l.element ||
-        GENERATES[l.element] === BRANCH_ELEMENT[dayBranch]
+        GENERATES[l.element] === BRANCH_ELEMENT[dayBranch] ||
+        GENERATES[BRANCH_ELEMENT[dayBranch]] === l.element ||
+        BRANCH_ELEMENT[dayBranch] === l.element ||
+        ELEMENT_TOMB[l.element] === dayBranch
       ))
     );
     for (const lv of extraDayLines) {
@@ -951,13 +956,14 @@ export function buildInteractions(ctx) {
         (lv.states || []).includes('日合') ? '日合' : ''
       ].filter(Boolean).join('・');
       const mbNote = (lv.states || []).includes('月破') ? '；本爻同時逢月破，屬月破得日辰介入' : '';
+      const tombNote = (dayBranch && ELEMENT_TOMB[lv.element] === dayBranch) ? `；兼入日墓（${dayBranch}墓）` : '';
       push(
         '日辰',
         `日辰 ${dayGanZhi || dayBranch}`,
         `第${lv.position}爻${lv.stem}${lv.branch}`,
         dayJudge.relation,
         dayJudge.effect,
-        `日辰${dayGanZhi || dayBranch}對第${lv.position}爻${lv.stem}${lv.branch}${roleTags ? `（${roleTags}）` : ''}${dayJudge.detail}${mbNote}。`
+        `日辰${dayGanZhi || dayBranch}對第${lv.position}爻${lv.stem}${lv.branch}${roleTags ? `（${roleTags}）` : ''}${dayJudge.detail}${tombNote}${mbNote}。`
       );
     }
   }
@@ -1035,20 +1041,24 @@ export function buildInteractions(ctx) {
       push('動爻', `動爻 ${mv.stem}${mv.branch}`, `${t.label} ${t.line.stem}${t.line.branch}`, isClash ? `${relLabel}沖` : relLabel, effect,
         `第${mv.position}爻${mv.stem}${mv.branch}${rolePrefix}發動，${actionText}${tPosTag}${specialNote}${mod}。`);
     }
-    // 補列對伏神宿爻、應爻、仇神（例：2爻亥沖6爻巳仇神）之動爻作用，確保因果流與風險表同源
+    // 補列對伏神宿爻、應爻、仇神、同六親用神及直接受動爻生／剋／沖／洩之關鍵爻，確保因果流與結算表同源不漏邊
     for (const extra of yaoList) {
       if (extra.position === mv.position) continue;
       if (targets.some(t => t.line && !t.line.isHidden && t.line.position === extra.position)) continue;
-      if (!extra.hiddenLine && !extra.isYing && extra.role !== '仇神') continue;
       const rel = relationOf(mv.element, extra.element);
+      const isXie = rel === 'null' && GENERATES[extra.element] === mv.element;
       const isClash = BRANCH_CLASH[mv.branch] === extra.branch;
-      if (rel !== '剋' && rel !== '生' && !isClash) continue;
+      const isCombine = BRANCH_COMBINE[mv.branch] === extra.branch;
+      const isSameUseRel = Boolean(useGod && extra.relative === useGod.relative);
+      if (!extra.hiddenLine && !extra.isYing && extra.role !== '仇神' && !isSameUseRel && !isClash && rel !== '生') continue;
+      if (rel !== '剋' && rel !== '生' && !isXie && !isClash && !isCombine) continue;
       matchedTarget = true;
-      const roleTag = extra.isYing ? '應爻' : (extra.hiddenLine ? `飛神・下伏${extra.hiddenLine.relative}` : extra.role || extra.relative);
-      const verb = rel === '剋' ? '主動剋制' : (rel === '生' ? '生扶' : '相沖牽動');
-      const eff = (rel === '剋' || isClash) ? 'negative' : 'positive';
-      push('動爻', `動爻 ${mv.stem}${mv.branch}`, `第${extra.position}爻${extra.stem}${extra.branch}`, isClash ? `${rel}沖` : rel, eff,
-        `第${mv.position}爻${mv.stem}${mv.branch}發動，${verb}第${extra.position}爻${extra.stem}${extra.branch}（${roleTag}）${isClash ? `（${mv.branch}${extra.branch}相沖）` : ''}${mod}。`);
+      const roleTag = extra.isYing ? '應爻' : (extra.hiddenLine ? `飛神・下伏${extra.hiddenLine.relative}` : (extra.role && extra.role !== '閒神' ? extra.role : extra.relative));
+      const verb = rel === '剋' ? '主動剋制' : (rel === '生' ? '生扶' : (isXie ? '動而洩耗' : (isClash ? '相沖牽動' : '相合牽絆')));
+      const eff = (rel === '剋' || isXie || isClash) ? 'negative' : (rel === '生' ? 'positive' : 'neutral');
+      const relLbl = isClash ? `${rel === 'null' ? '' : rel}沖` : (isXie ? '洩' : (rel === 'null' ? '合' : rel));
+      push('動爻', `動爻 ${mv.stem}${mv.branch}`, `第${extra.position}爻${extra.stem}${extra.branch}`, relLbl, eff,
+        `第${mv.position}爻${mv.stem}${mv.branch}發動，${verb}第${extra.position}爻${extra.stem}${extra.branch}（${roleTag}）${isClash ? `（${mv.branch}${extra.branch}相沖）` : (isCombine ? `（${mv.branch}${extra.branch}相合）` : '')}${mod}。`);
     }
     if (!matchedTarget) {
       push('動爻', `動爻 ${mv.stem}${mv.branch}`, '全局', '發動', 'neutral',
@@ -1132,6 +1142,21 @@ export function buildInteractions(ctx) {
       const tPosTag = `（目標第${t.line.position}爻${t.line.branch}）`;
       push('變爻', `變爻 ${cl.stem}${cl.branch}`, `${t.label} ${t.line.stem}${t.line.branch}`, isClash ? `${rel}沖` : rel, effect,
         `第${mv.position}爻變為${cl.stem}${cl.branch}${changeTag}之後，${desc}${tPosTag}${extraNote ? `，${extraNote}` : ''}${clMod}。`);
+    }
+    // 補列變爻對未入 targets 之應爻／飛神／仇神的作用（例：5變亥剋3爻應午）
+    for (const extra of yaoList) {
+      if (extra.position === mv.position) continue;
+      if (targets.some(t => t.line && !t.line.isHidden && t.line.position === extra.position)) continue;
+      if (!extra.isYing && !extra.hiddenLine && extra.role !== '仇神') continue;
+      const rel = relationOf(cl.element, extra.element);
+      const isXie = rel === 'null' && GENERATES[extra.element] === cl.element;
+      const isClash = BRANCH_CLASH[cl.branch] === extra.branch;
+      if (rel !== '剋' && rel !== '生' && !isXie && !isClash) continue;
+      const roleTag = extra.isYing ? '應爻' : (extra.hiddenLine ? `飛神・下伏${extra.hiddenLine.relative}` : extra.role || extra.relative);
+      const desc = rel === '生' ? `後續力量偏向補益${roleTag}` : (rel === '剋' ? `後續力量會削弱${roleTag}` : (isXie ? `後續力量會洩耗${roleTag}之氣` : `牽動${roleTag}`));
+      const eff = (rel === '剋' || isXie || isClash) ? 'negative' : 'positive';
+      push('變爻', `變爻 ${cl.stem}${cl.branch}`, `第${extra.position}爻${extra.stem}${extra.branch}`, isClash ? `${rel === 'null' ? '' : rel}沖` : (isXie ? '洩' : rel), eff,
+        `第${mv.position}爻變為${cl.stem}${cl.branch}${changeTag}之後，${desc}（目標第${extra.position}爻${extra.branch}）${isClash ? `，且${cl.branch}${extra.branch}相沖` : ''}${clMod}。`);
     }
   }
 

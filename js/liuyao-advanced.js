@@ -400,7 +400,7 @@ export function buildTriadEffectLayer(ctx = {}) {
       : GENERATES[el] === t ? `生${t}（助力）`
         : OVERCOMES[el] === t ? `剋${t}（壓力）`
           : GENERATES[t] === el ? `洩${t}（消耗）`
-            : OVERCOMES[t] === el ? `反受${t}所剋（作用受限）` : null;
+            : OVERCOMES[t] === el ? `本爻${t}反剋${el}局（合局受本爻所剋）` : null;
     return text ? { text } : null;
   };
 
@@ -462,13 +462,15 @@ export function analyzeAllPunishments(branches = [], ctx = {}) {
     return locs.length ? `${b}（${locs.join('、')}）` : b;
   }).join('、');
 
-  // 三刑類（含三支）：檢查卦中與四柱／變爻是否集齊三支；缺支時明確標註為半刑
+  // 三刑類（含三支）：檢查卦中與四柱／變爻是否集齊三支；亦納入「卦爻＋日辰」組成之兩支半刑（例：5爻戊戌＋日辰未＝恃勢之刑半刑缺丑）
+  const dayBrForPun = pillarList.length >= 3 ? pillarList[2] : null;
   for (const [name, trio] of Object.entries(BRANCH_PUNISHMENTS)) {
     if (name === '自刑') continue;
     if (trio.length === 3) {
       const hexHit = trio.filter(b => hexList.includes(b));
       const allHit = trio.filter(b => combined.includes(b));
-      if (hexHit.length >= 2) {
+      const hitWithDay = hexHit.length >= 1 && dayBrForPun && trio.includes(dayBrForPun) && allHit.length >= 2;
+      if (hexHit.length >= 2 || hitWithDay) {
         const missing = trio.filter(b => !combined.includes(b));
         const complete = missing.length === 0;
         const label = complete ? name : `${name}（半刑・缺${missing.join('、')}）`;
@@ -795,6 +797,20 @@ export function analyzeTomb(ctx = {}) {
     }
   }
 
+  // ===== 非用神關鍵爻之日墓（與【逐爻權威狀態仲裁表】／【日辰】層單一來源同步）=====
+  if (dayB) {
+    for (const l of (Array.isArray(yaoList) ? yaoList : [])) {
+      if (useGod && !useGod.isHidden && l.position === useGod.position) continue;
+      if (!l.element || ELEMENT_TOMB[l.element] !== dayB) continue;
+      const roleNote = l.isShi ? '世爻' : (l.isYing ? '應爻' : (l.role && l.role !== '閒神' ? l.role : l.relative));
+      results.push({
+        type: `日墓（${l.position}爻${l.branch}）`,
+        effect: l.role === '忌神' ? 'neutral' : 'negative',
+        plainText: `第${l.position}爻${l.stem || ''}${l.branch}（${roleNote}）正逢日辰入${l.element}之墓（${dayB}）：暫時受困、出墓方展。`
+      });
+    }
+  }
+
   // ===== 動墓 =====
   if (useGod && useGod.moving && useGod.changedBranch) {
     const godEl = useGod.element;
@@ -955,7 +971,12 @@ export function estimateYingQi(ctx = {}) {
       pattern = '無單一用神（局勢震盪）';
       effect = 'neutral';
       const shiDesc = shiYao ? `世爻第${shiYao.position}爻${shiYao.branch}` : '世爻';
-      plainText = `本卦未指定單一用神（全卦無用神／忌神角色分化），改以${shiDesc}與動變轉折論勢。卦見震盪訊號：${volatileReasons.join('、')}，不得判為平順無起伏；應期重點觀察${target}填實／沖空及關鍵動爻變局之時。`;
+      const shiIsVoid = Boolean(shiYao && (shiYao.states || []).includes('空'));
+      const voidTargetLine = lines.find(l => (l.states || []).includes('空'));
+      const watchClause = shiIsVoid
+        ? `${target}填實／沖空`
+        : (voidTargetLine ? `${target}值日／沖合，並留意空亡${voidTargetLine.position}爻${voidTargetLine.branch}填實／沖空` : `${target}值日／沖合`);
+      plainText = `本卦未指定單一用神（全卦無用神／忌神角色分化），改以${shiDesc}與動變轉折論勢。卦見震盪訊號：${volatileReasons.join('、')}，不得判為平順無起伏；應期重點觀察${watchClause}及關鍵動爻變局之時。`;
     } else {
       pattern = '無單一用神（以世爻為主）';
       effect = 'neutral';

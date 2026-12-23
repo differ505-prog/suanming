@@ -228,26 +228,39 @@ function buildLiuYaoPrompt(ctx) {
 
   // 當日流時換算（五鼠遁：傳入起卦時辰下界與三合局，嚴禁回推已過去時段或混標跨日日辰）
   const intradayHour = detectIntradayHour(question, result.dayStem, result.dayBranch, result.yaoList, result.monthBranch, result.dayGanZhi, result.hourBranch, result.advanced?.tripleHarmonies || []);
-  const upcomingHoursText = (Array.isArray(intradayHour?.upcomingHours) && intradayHour.upcomingHours.length)
+  const multiDayHoursText = (Array.isArray(intradayHour?.multiDayHours) && intradayHour.multiDayHours.length)
+    ? `\n  ・【多日逐時風險矩陣】（已排除起卦前過去時段，逐日依該日干支起五鼠遁）` +
+      intradayHour.multiDayHours.map(g =>
+        `\n    ▸ ${g.dayLabel}\n` +
+        g.hours.map(h => `      - ${h.ganZhi}（約${String(h.approxHour).padStart(2, '0')}:00）｜${h.riskTag}｜${h.note}`).join('\n')
+      ).join('')
+    : '';
+  const upcomingHoursText = multiDayHoursText || ((Array.isArray(intradayHour?.upcomingHours) && intradayHour.upcomingHours.length)
     ? `\n  ・【當日後續流時風險表】（起卦「${result.hourBranch || ''}時」起算，已排除過去時段）\n` +
       intradayHour.upcomingHours.map(h => `    - [${h.tag}] ${h.ganZhi}（約${String(h.approxHour).padStart(2, '0')}:00）｜風險標籤：${h.riskTag}｜${h.note}`).join('\n')
-    : '';
+    : '');
   const intradayLine = intradayHour
     ? (intradayHour.hour === null
-      ? `\n  ・明日單日檢核（提問問「明天」，不可跳過）：${intradayHour.label}「${intradayHour.ganZhi}」→ ${intradayHour.note}`
+      ? `\n  ・明日單日檢核（提問問「明天」，不可跳過）：${intradayHour.label}「${intradayHour.ganZhi}」→ ${intradayHour.note}${upcomingHoursText}`
       : `\n  ・當日流時窗口：${intradayHour.label || intradayHour.hour + ':00'} 落「${intradayHour.ganZhi}」（${intradayHour.note}）${upcomingHoursText}`)
     : '';
   const yingQiText = result.advanced?.yingQi
     ? `  ・${result.advanced.yingQi.plainText}`
     : '  （卦象未直接給出應期線索）';
 
-  // 指定日期／明日全維度事件陣列：與流時徹底解耦，標題必須標明「流日干支」（例：壬申日）而非時辰干支
-  const eventArrayTitle = intradayHour?.eventsDayGanZhi || intradayHour?.ganZhi || '';
-  const eventArrayText = (Array.isArray(intradayHour?.events) && intradayHour.events.length)
-    ? `\n  ・【${eventArrayTitle}全維度事件陣列】（明爻 6 爻＋伏神＋月建＋動變爻＋三合缺支，單一事實來源）\n` +
-      intradayHour.events.map(e => `    - [${e.type}] ${e.text}`).join('\n') +
-      (intradayHour.events.some(e => e.type === '六沖') ? '' : '\n    - （本日無六沖命中）')
-    : '';
+  // 指定日期／多日全維度事件陣列：與流時徹底解耦，標題必須標明「流日干支」（例：壬申日／癸酉日）而非時辰干支
+  const eventDays = (Array.isArray(intradayHour?.multiDayEvents) && intradayHour.multiDayEvents.length)
+    ? intradayHour.multiDayEvents
+    : ((Array.isArray(intradayHour?.events) && intradayHour.events.length)
+      ? [{ label: '', ganZhi: intradayHour?.eventsDayGanZhi || intradayHour?.ganZhi || '', events: intradayHour.events }]
+      : []);
+  const eventArrayText = eventDays.map(d =>
+    `\n  ・【${d.ganZhi}全維度事件陣列】（${d.label ? `${d.label}・` : ''}明爻 6 爻＋伏神＋月建＋動變爻＋三合引動/缺支＋半刑＋日墓，單一事實來源）\n` +
+    (d.events.length
+      ? d.events.map(e => `    - [${e.type}] ${e.text}`).join('\n') +
+        (d.events.some(e => e.type === '六沖') ? '' : '\n    - （本日無六沖命中）')
+      : '    - （本日無明顯值沖引動）')
+  ).join('');
 
   // 合局作用層（triad_effect_layer）：成形之三合局必須作為獨立作用層計入，不可只宣告「真三合」卻不入因果
   const triadEffectText = (result.advanced?.triadEffects || []).length

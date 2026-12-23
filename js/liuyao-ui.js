@@ -577,7 +577,7 @@ function bindLiuYaoLiveRecalc() {
     });
   });
 
-  // 問題改變（防抖 250ms）→ 僅更新 Prompt 預覽（不重算卦象）
+  // 問題改變（防抖 250ms）→ 通用情境即時重算用神／極性／四神角色，避免停留在舊的「閒神6爻」
   if (questionEl) {
     let debounceTimer = null;
     questionEl.addEventListener('input', () => {
@@ -587,6 +587,11 @@ function bindLiuYaoLiveRecalc() {
         state.questionDebounceTimer = null;
         if (state.lines.length !== 6) return;
         if (!state.lastResult) return;
+        const curScenario = scenarioEl?.value || state.lastResult.scenario || 'general';
+        if (curScenario === 'general') {
+          renderResult({ silent: true, record: false });
+          return;
+        }
         const question = questionEl.value?.trim() || '';
         fillLiuYaoPromptPreview(state.lastResult, question);
       }, 250);

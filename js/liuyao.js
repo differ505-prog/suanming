@@ -554,6 +554,14 @@ function buildSummary(ctx) {
   });
 
   // 2. 用神狀態
+  const dayBranchFromGz = dayGanZhi ? dayGanZhi.slice(-1) : '';
+  const shiDayTags = [
+    ...(shiYao.states || []),
+    ...(dayBranchFromGz && OVERCOMES[BRANCH_ELEMENT[dayBranchFromGz]] === shiYao.element ? [`受日辰${dayBranchFromGz}剋`] : []),
+    ...(dayBranchFromGz && BRANCH_CLASH[shiYao.branch] === dayBranchFromGz ? [`日辰${dayBranchFromGz}沖`] : []),
+    ...(dayBranchFromGz && BRANCH_COMBINE[shiYao.branch] === dayBranchFromGz && !shiYao.states?.includes('日合') ? [`日辰${dayBranchFromGz}合`] : [])
+  ].filter(Boolean);
+  const uniqueShiTags = [...new Set(shiDayTags)];
   if (useGod) {
     // 六親語意依領域切分：感情／社交題不得外洩金錢、報價、預算等財務詞彙
     const socialHint = scenario === 'love' || (scenarioCfg.hint || '').includes('異性');
@@ -599,12 +607,12 @@ function buildSummary(ctx) {
   } else if (scenarioCfg.relative === '世爻') {
     paras.push({
       title: '局勢總覽',
-      text: `本題未指定單一六親用神，改以世爻自身狀態判斷：世爻在${shiYao.position}爻${shiYao.branch}（${shiYao.element}），${shiYao.beast}臨${shiYao.states?.length ? '，狀態：' + shiYao.states.join('、') : '，無特殊狀態'}。`
+      text: `本題未指定單一六親用神，改以世爻自身狀態判斷：世爻在${shiYao.position}爻${shiYao.branch}（${shiYao.element}），${shiYao.beast}臨${uniqueShiTags.length ? '，狀態：' + uniqueShiTags.join('、') : '，無特殊狀態'}。`
     });
   } else {
     paras.push({
       title: '局勢總覽',
-      text: `此卦不見明顯的${scenarioCfg.relative}用神，代表核心對象尚未浮上檯面，改併參世爻狀態：世爻在${shiYao.position}爻${shiYao.branch}（${shiYao.element}），${shiYao.beast}臨${shiYao.states?.length ? '，狀態：' + shiYao.states.join('、') : '，無特殊狀態'}。`
+      text: `此卦不見明顯的${scenarioCfg.relative}用神，代表核心對象尚未浮上檯面，改併參世爻狀態：世爻在${shiYao.position}爻${shiYao.branch}（${shiYao.element}），${shiYao.beast}臨${uniqueShiTags.length ? '，狀態：' + uniqueShiTags.join('、') : '，無特殊狀態'}。`
     });
   }
 
