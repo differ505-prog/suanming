@@ -306,11 +306,12 @@ const USE_GOD_KEYWORDS = {
   },
   子孫: {
     scenarioId: 'general',
-    hint: '作品、成品完成度、修復製作與創作',
+    hint: '作品、成品完成度、修復製作、創作與放鬆享樂體驗',
     keywords: [
       '完成度', '板子', '作品', '修復', '製作', '創作',
       '產出', '成品', '設計', '手作', '施工', '修', '放鬆',
-      '快樂', '解壓', '健康', '身體', '小孩', '子女', '寵物'
+      '快樂', '解壓', '享樂', '娛樂', '玩樂', '好玩', '開心', '聚會', '夜店', '酒吧', '按摩', '喝酒',
+      '健康', '身體', '小孩', '子女', '寵物'
     ]
   },
   兄弟: {
@@ -320,10 +321,10 @@ const USE_GOD_KEYWORDS = {
   },
   妻財: {
     scenarioId: 'consumption',
-    hint: '金錢、報價、預算、收入成本與異性對象／伴侶關係',
+    hint: '金錢、報價、預算、消費回報與異性對象／伴侶關係',
     keywords: [
       '報價', '金錢', '薪資', '薪水', '收入', '預算', '成本', '價格', '費用',
-      '花錢', '買賣', '投資', '獲利', '賠償', '房租', '貸款', '錢', '財',
+      '花錢', '花費', '消費', '划算', '值得', '買賣', '投資', '獲利', '賠償', '房租', '貸款', '錢', '財',
       '太太', '老婆', '妻子', '伴侶', '女朋友', '女友',
       '聯繫方式', '聯絡方式', '加微信', '微信', 'line', 'ig', '電話', '號碼',
       '女同學', '女生', '女孩', '美女', '搭話', '搭訕', '告白', '約出來', '要電話', '要聯絡', '要聯繫'
@@ -331,11 +332,12 @@ const USE_GOD_KEYWORDS = {
   },
   官鬼: {
     scenarioId: 'career',
-    hint: '壓力、負荷趕工、加班、審核考核、主管責任、官方規定與風險',
+    hint: '壓力、負荷趕工、加班、審核考核、主管責任、查緝約束與風險',
     keywords: [
       '加班趕工', '趕工', '加班',
       '審核', '審查', '考核', '壓力', '主管', '上司', '老闆', '升遷', '官司',
       '訴訟', '處分', '責任', '風險', '故障', '延誤', '規定', '面試', '求職', '職位',
+      '查緝', '臨檢', '掃黃', '警察', '違法', '灰色', '罰款', '出事', '踩雷', '被抓', '被發現', '麻煩', '安全',
       '男同學', '男生', '男朋友', '男友'
     ]
   }
@@ -599,29 +601,97 @@ export function detectDecisionQuestion(question) {
 /**
  * 偵測當日指定鐘點並以五鼠遁推算流時干支（供「今天6點後」類題型對齊時間尺度）
  */
-export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], monthBranch = null, dayGanZhi = null) {
+export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], monthBranch = null, dayGanZhi = null, castHourBranch = null) {
   if (typeof question !== 'string' || !dayStem) return null;
   // 所有 +N 日一律由起柱干支統一換算（60 甲子循環），避免干、支各自 +N 造成錯日。
   const shiftDay = (n) => (dayGanZhi
     ? shiftGanZhi(dayGanZhi, n)
     : shiftGanZhi(`${dayStem}${dayBranch}`, n));
+  const BRANCHES = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
+  const STEMS = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'];
+  const ZI_START = { 甲: 0, 己: 0, 乙: 2, 庚: 2, 丙: 4, 辛: 4, 丁: 6, 壬: 6, 戊: 8, 癸: 8 };
+  const CLASH = { 子: '午', 午: '子', 丑: '未', 未: '丑', 寅: '申', 申: '寅', 卯: '酉', 酉: '卯', 辰: '戌', 戌: '辰', 巳: '亥', 亥: '巳' };
+  const COMBINE = { 子: '丑', 丑: '子', 寅: '亥', 亥: '寅', 卯: '戌', 戌: '卯', 辰: '酉', 酉: '辰', 巳: '申', 申: '巳', 午: '未', 未: '午' };
+  const HOUR_MID = { 子: 0, 丑: 2, 寅: 4, 卯: 6, 辰: 8, 巳: 10, 午: 12, 未: 14, 申: 16, 酉: 18, 戌: 20, 亥: 22 };
+
+  const buildUpcomingHours = (baseStem, baseBranch, startBranch) => {
+    const startIdx = BRANCHES.indexOf(startBranch);
+    if (startIdx < 0) return [];
+    const list = [];
+    for (let step = 0; step < 5; step += 1) {
+      const rawIdx = startIdx + step;
+      const dayOffset = Math.floor(rawIdx / 12);
+      const bIdx = rawIdx % 12;
+      const hBranch = BRANCHES[bIdx];
+      const dayInfo = dayOffset === 0
+        ? { stem: baseStem, branch: baseBranch }
+        : (shiftDay(dayOffset) || { stem: baseStem, branch: baseBranch });
+      const ziStart = ZI_START[dayInfo.stem];
+      if (ziStart === undefined) continue;
+      const hStem = STEMS[(ziStart + bIdx) % 10];
+      const notes = [];
+      const riskTags = [];
+      if (dayInfo.branch && CLASH[hBranch] === dayInfo.branch) notes.push(`沖日辰${dayInfo.branch}`);
+      for (const l of (yaoList || [])) {
+        if (l.branch === hBranch) {
+          const role = l.isShi ? '世' : (l.isYing ? '應' : (l.relative || ''));
+          notes.push(`值${l.position}爻${role}${l.branch}${(l.states || []).includes('空') ? '（填實）' : ''}`);
+          if (l.isShi) riskTags.push((l.states || []).includes('空') ? '世填實' : '值世');
+          if (l.relative === '妻財') riskTags.push((l.states || []).includes('空') ? '財填實' : '值財');
+          if (l.relative === '官鬼') riskTags.push('值官');
+        }
+        if (CLASH[l.branch] === hBranch) {
+          const role = l.isShi ? '世' : (l.isYing ? '應' : (l.relative || ''));
+          notes.push(`沖${l.position}爻${role}${l.branch}`);
+          if (l.isShi) riskTags.push('沖世');
+        }
+        if (COMBINE[l.branch] === hBranch && l.isShi) {
+          notes.push(`合${l.position}爻世${l.branch}`);
+        }
+        if (l.changedLine?.branch === hBranch) {
+          notes.push(`值${l.position}爻變${hBranch}${(l.changedLine.kong || (l.states || []).includes('化空')) ? '（化空）' : ''}`);
+        }
+        if (l.hiddenLine?.branch === hBranch) {
+          notes.push(`值${l.position}爻伏神${l.hiddenLine.relative}${hBranch}（出伏）`);
+          if (l.hiddenLine.relative === '官鬼') riskTags.push('官伏出');
+        }
+      }
+      list.push({
+        step,
+        dayOffset,
+        tag: step === 0 ? '當下' : (dayOffset > 0 ? '跨日' : '後續'),
+        ganZhi: `${hStem}${hBranch}時`,
+        branch: hBranch,
+        approxHour: HOUR_MID[hBranch],
+        note: notes.join('、') || '無明顯值沖引動',
+        riskTag: [...new Set(riskTags)].join('・') || '平緩'
+      });
+    }
+    return list;
+  };
+
   let hour = null;
   let periodNote = '';
   const isTomorrow = /(明天|明日|隔天|明早)/.test(question);
+  const asksWhichHour = /(幾點去|幾點|什麼時候去|何時去|晚點去)/.test(question);
   const m = question.match(/(?:今天|今日|今晚|晚上|下午|傍晚|明天|明日)?\s*(\d{1,2})\s*點(?:後|以後|多|鐘)?/);
   if (m) {
     hour = Number(m[1]);
     if (!Number.isFinite(hour) || hour < 0 || hour > 24) return null;
     if (hour >= 1 && hour <= 11 && /(今晚|晚上|下午|傍晚|點後|下課|下班|加班|拼)/.test(question)) hour += 12;
-  } else if (/(今天|今日|今晚)/.test(question)) {
+  } else if (/(今天|今日|今晚)/.test(question) || asksWhichHour) {
     if (/下午/.test(question)) { hour = 15; periodNote = '下午約'; }
     else if (/傍晚/.test(question)) { hour = 17; periodNote = '傍晚約'; }
-    else if (/(晚上|今晚)/.test(question)) { hour = 20; periodNote = '晚上約'; }
+    else if (/(晚上|今晚)/.test(question) || asksWhichHour) { hour = 20; periodNote = '晚上約'; }
   }
-  const BRANCHES = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
-  const STEMS = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'];
-  const ZI_START = { 甲: 0, 己: 0, 乙: 2, 庚: 2, 丙: 4, 辛: 4, 丁: 6, 壬: 6, 戊: 8, 癸: 8 };
-  const CLASH = { 子: '午', 午: '子', 丑: '未', 未: '丑', 寅: '申', 申: '寅', 卯: '酉', 酉: '卯', 辰: '戌', 戌: '辰', 巳: '亥', 亥: '巳' };
+
+  // 防呆：若未指定明確鐘點且預設時辰早於起卦時辰（例：己亥時問「今晚幾點去」），禁止回推已過去的戊戌時
+  const castIdx = castHourBranch ? BRANCHES.indexOf(castHourBranch) : -1;
+  const targetIdx = hour !== null ? Math.floor(((hour + 1) % 24) / 2) : -1;
+  if (!m && !isTomorrow && castIdx >= 0 && targetIdx >= 0 && targetIdx < castIdx) {
+    hour = HOUR_MID[castHourBranch];
+    periodNote = '當下起算';
+  }
 
   const buildHour = (h, label) => {
     const start = ZI_START[dayStem];
@@ -702,6 +772,8 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
     const tomorrow = buildTomorrowEvents();
     built.events = tomorrow.events;
     built.note = [built.note, `明日${tomorrow.branch}日：${tomorrow.events.length ? tomorrow.events.map(e => e.text).join('、') : '無爻位／伏神／月建值日或逢沖'}`].filter(Boolean).join('；');
+  } else if (castHourBranch) {
+    built.upcomingHours = buildUpcomingHours(dayStem, dayBranch, castHourBranch);
   }
   return built;
 }

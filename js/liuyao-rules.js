@@ -83,7 +83,8 @@ export function judgeStrength(monthBranch, dayBranch, line) {
     score -= 2;
     notes.push('月令剋之');
   } else if (OVERCOMES[lineEl] === monthEl) {
-    score -= 2;
+    // 爻剋月為囚（受牽制而非遭月令直剋），權重取 -1，避免對非旺相五行過度偏空
+    score -= 1;
     notes.push('月令為爻所剋');
   } else if (GENERATES[lineEl] === monthEl) {
     score -= 1;
@@ -307,11 +308,12 @@ export function applyHiddenLines(ctx) {
     const flyMovingOvercome = yaoList.some(m =>
       m.moving && m.position !== line.position && OVERCOMES[m.element] === line.element
     );
-    const flyWeak =
+    const flyIntrinsicWeak =
       (line.states || []).some(s => s === '空' || s === '月破' || s === '日破') ||
       line.strength?.level === '衰' ||
-      flyMonthSuppressed ||
-      flyMovingOvercome;
+      (flyMonthSuppressed && line.strength?.level !== '旺' && line.strength?.level !== '相');
+    const flySuppressed = flyMonthSuppressed || flyMovingOvercome;
+    const flyWeak = flyIntrinsicWeak || flySuppressed;
 
     const flySuppressNote = [
       flyMonthClash && `月令${monthBranch}沖飛神`,
@@ -322,12 +324,18 @@ export function applyHiddenLines(ctx) {
       flyMovingOvercome && '飛神受動爻剋'
     ].filter(Boolean).join('、');
 
+    // 飛神狀態措辭嚴格區分「自身休囚」與「當令旺相但受動爻／月令牽制」，不得同句矛盾
+    const flyStrengthTag = flyIntrinsicWeak
+      ? `飛神${line.branch}（${line.element}）休囚受制`
+      : `飛神${line.branch}（${line.element}）雖${line.strength?.level || '平'}但受牽制`;
+    const flyCombinesHidden = Boolean(line.branch && hiddenBase.branch && BRANCH_COMBINE[line.branch] === hiddenBase.branch);
+
     let canEmerge = false;
     let emergeReason = '';
     if (flyRel === '剋') {
       if (hiddenStrong || flyWeak) {
         canEmerge = true;
-        emergeReason = `飛神雖剋伏神，但${[hiddenStrong ? `伏神${hiddenBase.branch}得日月旺相` : '', flyWeak ? `飛神${line.branch}（${line.element}）休囚受制${flySuppressNote ? `（${flySuppressNote}）` : ''}` : ''].filter(Boolean).join('、')}，仍可出伏`;
+        emergeReason = `飛神雖剋伏神，但${[hiddenStrong ? `伏神${hiddenBase.branch}得日月旺相` : '', flyWeak ? `${flyStrengthTag}${flySuppressNote ? `（${flySuppressNote}）` : ''}` : ''].filter(Boolean).join('、')}，仍可出伏`;
       } else {
         canEmerge = false;
         emergeReason = '飛神剋伏神且伏神休囚無助，暫難出伏';
@@ -335,10 +343,10 @@ export function applyHiddenLines(ctx) {
     } else if (flyRel === '生' || (hiddenRel === '剋' && hiddenStrength.level !== '衰') || hiddenStrong || flyWeak) {
       canEmerge = true;
       emergeReason = flyRel === '生'
-        ? '飛神生伏神（長生相生），易於出伏'
+        ? `飛神生伏神（${line.element}生${hiddenBase.element}${flyCombinesHidden ? `兼${line.branch}${hiddenBase.branch}六合相生` : ''}），易於出伏`
         : (hiddenRel === '剋'
           ? '伏神剋飛神（伏去剋飛），可得出伏'
-          : `伏神得日月生扶或飛神休囚${flySuppressNote ? `（${flySuppressNote}）` : ''}，可出伏`);
+          : `${hiddenStrong ? '伏神得日月生扶' : flyStrengthTag}${flySuppressNote ? `（${flySuppressNote}）` : ''}，可出伏`);
     } else {
       canEmerge = false;
       emergeReason = '伏神平和伏藏，待日月生扶或沖飛神之時出伏';
@@ -897,13 +905,15 @@ export function buildInteractions(ctx) {
       );
     }
 
-    // 日辰層須覆蓋忌神（不可只列動爻／應爻／日破／日合，否則忌神會從因果流蒸發）
+    // 日辰層須覆蓋忌神、伏神宿爻（飛神）與受日辰沖剋之爻，確保因果流與淨作用結算表同源
     const extraDayLines = yaoList.filter(l =>
       l.moving ||
       l.isYing ||
       l.role === '忌神' ||
+      Boolean(l.hiddenLine) ||
       (l.states || []).includes('日破') ||
-      (l.states || []).includes('日合')
+      (l.states || []).includes('日合') ||
+      (dayBranch && (BRANCH_CLASH[l.branch] === dayBranch || OVERCOMES[BRANCH_ELEMENT[dayBranch]] === l.element))
     );
     for (const lv of extraDayLines) {
       if (targets.some(t => t.line && !t.line.isHidden && t.line.position === lv.position)) continue;
@@ -989,7 +999,7 @@ export function buildInteractions(ctx) {
         }
       } else if (rel === '比和') {
         effect = isClash ? 'negative' : 'neutral';
-        actionText = `主動牽動並與${t.label}五行比和`;
+        actionText = isClash ? `主動牽動${t.label}` : `主動牽動並與${t.label}五行比和`;
       } else {
         effect = isClash ? 'negative' : 'neutral';
         actionText = `主動牽動${t.label}`;
@@ -998,6 +1008,21 @@ export function buildInteractions(ctx) {
 
       push('動爻', `動爻 ${mv.stem}${mv.branch}`, `${t.label} ${t.line.stem}${t.line.branch}`, isClash ? `${relLabel}沖` : relLabel, effect,
         `第${mv.position}爻${mv.stem}${mv.branch}${rolePrefix}發動，${actionText}${specialNote}${mod}。`);
+    }
+    // 若無單一用神（閒神居多）但有伏神宿爻或受動爻剋制之應爻／關鍵爻，補列動爻作用以與結算表同源
+    for (const extra of yaoList) {
+      if (extra.position === mv.position) continue;
+      if (targets.some(t => t.line && !t.line.isHidden && t.line.position === extra.position)) continue;
+      if (!extra.hiddenLine && !extra.isYing) continue;
+      const rel = relationOf(mv.element, extra.element);
+      const isClash = BRANCH_CLASH[mv.branch] === extra.branch;
+      if (rel !== '剋' && rel !== '生' && !isClash) continue;
+      matchedTarget = true;
+      const roleTag = extra.isYing ? '應爻' : (extra.hiddenLine ? `飛神・下伏${extra.hiddenLine.relative}` : extra.relative);
+      const verb = rel === '剋' ? '主動剋制' : (rel === '生' ? '生扶' : '相沖牽動');
+      const eff = (rel === '剋' || isClash) ? 'negative' : 'positive';
+      push('動爻', `動爻 ${mv.stem}${mv.branch}`, `第${extra.position}爻${extra.stem}${extra.branch}`, isClash ? `${rel}沖` : rel, eff,
+        `第${mv.position}爻${mv.stem}${mv.branch}發動，${verb}第${extra.position}爻${extra.stem}${extra.branch}（${roleTag}）${mod}。`);
     }
     if (!matchedTarget) {
       push('動爻', `動爻 ${mv.stem}${mv.branch}`, '全局', '發動', 'neutral',
@@ -1098,8 +1123,9 @@ export function buildInteractions(ctx) {
     let flyEffect = 'neutral';
     let flyDetail = `飛神${hh.stem}${hh.branch}（${hh.element}）與伏神${h.stem}${h.branch}（${h.element}）互動`;
     if (flyRel === '剋') {
-      flyEffect = flyKong || flyMonthBreak ? 'neutral' : 'negative';
-      flyDetail = `飛神${hh.stem}${hh.branch}（${hh.element}）剋伏神${h.stem}${h.branch}（${h.element}）${flyKong || flyMonthBreak ? '，但受狀態減壓' : '，壓制伏神難以出伏'}`;
+      // 以 h.canEmerge 為單一事實來源，禁止「壓制伏神難以出伏。（…仍可出伏）」同句矛盾
+      flyEffect = h.canEmerge ? 'neutral' : 'negative';
+      flyDetail = `飛神${hh.stem}${hh.branch}（${hh.element}）剋伏神${h.stem}${h.branch}（${h.element}）${h.canEmerge ? '，但伏神具備出伏條件' : '，壓制伏神難以出伏'}`;
     } else if (flyRel === '生') {
       flyEffect = 'positive';
       flyDetail = `飛神${hh.stem}${hh.branch}（${hh.element}）生扶伏神${h.stem}${h.branch}（${h.element}），利於出伏`;
@@ -1298,12 +1324,12 @@ export function buildNetImpactLedger(ctx = {}) {
     const hasClashDrag = drags.some(d => d.includes('動沖') || d.includes('日沖'));
     const hasKeDrag = drags.some(d => d.includes('動剋') || d.includes('合中帶剋') || d.includes('日剋'));
     const hasHardDrag = hasClashDrag || hasKeDrag;
-    // 淨分不可只數條目：依層級加權（月建 > 日辰 > 有力動爻 > 變爻 > 靜爻），避免「臨月建旺卻被判偏弱受制」。
-    // weightOf 一律回傳正數：正負只由 helpScore − dragScore 決定，
-    // 否則 helps 內的「月令子生」會被扣分、drags 內的「月令子剋」反而被加分。
+    // 淨分依層級加權（旺/臨月建 3、月生/月剋 2、囚/洩於月 1、日辰 2、動爻 2、靜爻 1），
+    // 對齊月令生剋對稱性，避免休囚洩三項各 -3 造成結構性偏空。
     const weightOf = (text, isHelp) => {
       if (/臨月建|與月建.*同氣/.test(text)) return 3;
-      if (/^月令|^洩於月/.test(text)) return 3;
+      if (/^月令.*(?:生|剋)/.test(text) && !/爻.*剋月/.test(text)) return 2;
+      if (/^月令|^洩於月/.test(text)) return 1;
       if (/^日/.test(text) || /^耗於日/.test(text)) return 2;
       if (/應爻.*靜/.test(text)) return 1;
       if (/變爻/.test(text)) return 2;

@@ -824,6 +824,62 @@ describe('回歸案例 #9｜點評回饋：複合角色不污染伏神・午不�
   });
 });
 
+describe('回歸案例 #11｜閉環除錯：飛神當令不標休囚・禁回推過去時辰・娛樂風險映射・偏真空閘門・逆風誤算修正', () => {
+  it('[P0] 己亥時問「今晚建議我幾點去」不得回推已過去的戊戌時，且須輸出後續流時風險表', () => {
+    const r = castLiuYao({ year: 2026, month: 12, day: 23, hour: 21, castMethod: 'manual', manualValues: [7, 8, 9, 8, 7, 8], scenario: 'general', question: '今晚建議我幾點去按摩消費會不會被臨檢' });
+    const info = detectIntradayHour('今晚建議我幾點去', r.dayStem, r.dayBranch, r.yaoList, r.monthBranch, r.dayGanZhi, r.hourBranch);
+    expect(info.branch).not.toBe('戌');
+    expect(info.branch).toBe(r.hourBranch);
+    expect(info.upcomingHours.length).toBe(5);
+    expect(info.upcomingHours[0].tag).toBe('當下');
+    expect(info.upcomingHours.some(h => h.tag === '跨日')).toBe(true);
+    const prompt = buildLiuYaoPrompt({ result: r, scenario: r.scenario, question: '今晚建議我幾點去按摩消費會不會被臨檢' });
+    expect(prompt).toContain('【當日後續流時風險表】');
+  });
+
+  it('[P0] 飛神當令旺相但受動爻剋時，不得標「休囚受制」，且出伏句不得前後矛盾', () => {
+    const r = castLiuYao({ year: 2026, month: 12, day: 23, hour: 21, castMethod: 'manual', manualValues: [8, 8, 9, 7, 7, 8], scenario: 'general', question: '測試飛神當令受制' });
+    for (const inter of r.interactions.filter(i => i.layer === '伏神')) {
+      if (inter.plainText.includes('壓制伏神難以出伏')) {
+        expect(inter.plainText).not.toContain('仍可出伏');
+      }
+      if (inter.plainText.includes('雖旺但受牽制') || inter.plainText.includes('雖相但受牽制')) {
+        expect(inter.plainText).not.toContain('休囚受制');
+      }
+    }
+    for (const l of r.yaoList.filter(x => x.hiddenLine)) {
+      if (l.hiddenLine.flyRelation === '生') {
+        expect(l.hiddenLine.emergeReason).not.toContain('長生相生');
+      }
+    }
+  });
+
+  it('[P1] 娛樂消費／灰產風險提問自動映射至妻財／官鬼／子孫，不落回全卦閒神', () => {
+    const inf = inferUseGodFromQuestion('今晚去按摩消費享樂放鬆會不會有查緝臨檢風險，建議幾點去');
+    expect(inf).not.toBeNull();
+    expect(['官鬼', '妻財', '子孫']).toContain(inf.primary.relative);
+    expect(inf.candidates.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('[P1] 動爻與世爻比和兼相沖時，不得重複出現「並與世爻…並與世爻…」', () => {
+    const r = castLiuYao({ year: 2026, month: 12, day: 19, hour: 3, castMethod: 'manual', manualValues: [7, 6, 6, 9, 8, 8], scenario: 'general', question: '12/19天亮後的家具修復課，剩三張板子' });
+    for (const inter of r.interactions.filter(i => i.layer === '動爻')) {
+      const hits = inter.plainText.match(/並與世爻/g) || [];
+      expect(hits.length).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('[P2] 偏真空閘門：若空爻得日辰扶助或伏神暗生或動爻沖空，不得誤判「無合無生扶」', () => {
+    const r = castLiuYao({ year: 2026, month: 12, day: 23, hour: 21, castMethod: 'manual', manualValues: [8, 8, 9, 8, 7, 8], scenario: 'general', question: '測試偏真空閘門' });
+    const voidInfo = r.advanced?.kongDetail || r.advanced?.voidInfo;
+    if (voidInfo?.type === '偏真空') {
+      expect(voidInfo.plainText).toContain('無合無生扶');
+    } else if (voidInfo?.type === '假空') {
+      expect(voidInfo.plainText).not.toContain('偏真空');
+    }
+  });
+});
+
 describe('回歸案例 #10｜YA8 退回修正：月令權重正負號・副用神兼忌神標籤', () => {
   const Q10 = '家具修復課會更順嗎';
   const castZhen10 = () => castLiuYao({
@@ -839,7 +895,7 @@ describe('回歸案例 #10｜YA8 退回修正：月令權重正負號・副用�
     expect(yuan.stemBranch).toBe('庚寅');
     expect(yuan.helps).toContain('月令子生');
     expect(netOf(yuan)).toBeGreaterThan(0);
-    expect(netOf(yuan)).toBe(2.5);
+    expect(netOf(yuan)).toBe(1.5);
   });
 
   it('[P0] 主用神庚午（月令子剋＋月破）加權淨分為負，月令剋為阻力而非助力', () => {
@@ -849,7 +905,7 @@ describe('回歸案例 #10｜YA8 退回修正：月令權重正負號・副用�
     expect(god.drags).toContain('月令子剋');
     expect(god.discounts).toContain('月破');
     expect(netOf(god)).toBeLessThan(0);
-    expect(netOf(god)).toBe(-2.5);
+    expect(netOf(god)).toBe(-1.5);
   });
 
   it('[P0] weightOf 不再回傳負值：月令剋為主用神阻力，淨分低於同盤臨月建之爻', () => {

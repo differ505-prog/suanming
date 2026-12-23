@@ -223,12 +223,16 @@ function buildLiuYaoPrompt(ctx) {
     ? Object.entries(roleCounts).map(([k, v]) => `${k}${v}爻`).join('、')
     : '（無）';
 
-  // 當日流時換算（五鼠遁：針對「今天6點後」類提問）
-  const intradayHour = detectIntradayHour(question, result.dayStem, result.dayBranch, result.yaoList, result.monthBranch, result.dayGanZhi);
+  // 當日流時換算（五鼠遁：傳入起卦時辰下界，嚴禁回推已過去時段）
+  const intradayHour = detectIntradayHour(question, result.dayStem, result.dayBranch, result.yaoList, result.monthBranch, result.dayGanZhi, result.hourBranch);
+  const upcomingHoursText = (Array.isArray(intradayHour?.upcomingHours) && intradayHour.upcomingHours.length)
+    ? `\n  ・【當日後續流時風險表】（起卦「${result.hourBranch || ''}時」起算，已排除過去時段）\n` +
+      intradayHour.upcomingHours.map(h => `    - [${h.tag}] ${h.ganZhi}（約${String(h.approxHour).padStart(2, '0')}:00）｜風險標籤：${h.riskTag}｜${h.note}`).join('\n')
+    : '';
   const intradayLine = intradayHour
     ? (intradayHour.hour === null
       ? `\n  ・明日單日檢核（提問問「明天」，不可跳過）：${intradayHour.label}「${intradayHour.ganZhi}」→ ${intradayHour.note}`
-      : `\n  ・當日流時窗口：${intradayHour.label || intradayHour.hour + ':00'} 落「${intradayHour.ganZhi}」（${intradayHour.note}）`)
+      : `\n  ・當日流時窗口：${intradayHour.label || intradayHour.hour + ':00'} 落「${intradayHour.ganZhi}」（${intradayHour.note}）${upcomingHoursText}`)
     : '';
   const yingQiText = result.advanced?.yingQi
     ? `  ・${result.advanced.yingQi.plainText}`

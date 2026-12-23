@@ -692,6 +692,10 @@ export function analyzeVoid(ctx = {}) {
       const dayClash = Boolean(db && BRANCH_CLASH[l.branch] === db);
       const isDayBroken = (l.states || []).includes('日破');
       const strong = l.strength?.level === '旺' || l.strength?.level === '相';
+      const dayEl = db ? BRANCH_ELEMENT[db] : null;
+      const hasDaySupport = Boolean(dayEl && (dayEl === l.element || GENERATES[dayEl] === l.element));
+      const hasHiddenSupport = (yaoList || []).some(h => h.hiddenLine && GENERATES[h.hiddenLine.element] === l.element);
+      const isClashedByMoving = (yaoList || []).some(m => m.moving && m.position !== l.position && BRANCH_CLASH[m.branch] === l.branch);
       // 空破優先級：休囚靜爻逢空又逢日沖 → 空破（偏弱散亂難用），不得再列「沖起」
       if (db && dayClash && (isDayBroken || !strong)) {
         vetoReasons.push(`${l.position}爻日沖已判日破且非旺相（空破，沖之不實反散）`);
@@ -702,6 +706,9 @@ export function analyzeVoid(ctx = {}) {
       if (db && BRANCH_COMBINE[l.branch] === db) supportReasons.push(`${l.position}爻逢日辰${db}合`);
       if (db && dayClash) supportReasons.push(`${l.position}爻逢日辰${db}沖起（旺相）`);
       if (mb && BRANCH_COMBINE[l.branch] === mb) supportReasons.push(`${l.position}爻逢月建${mb}合`);
+      if (hasDaySupport) supportReasons.push(`${l.position}爻得日辰${db}生扶／同氣`);
+      if (hasHiddenSupport) supportReasons.push(`${l.position}爻得伏神暗生`);
+      if (isClashedByMoving) supportReasons.push(`${l.position}爻逢動爻沖空`);
     }
     const hasSupport = supportReasons.length > 0;
     const lineSummary = voidLines.length ? voidLines.map(describeLine).join('、') : `空支${voids.join('、')}`;
@@ -945,6 +952,12 @@ export function estimateYingQi(ctx = {}) {
     target = god.branch;
     plainText = `用神${god.branch}爻雖有氣，但本位動而化回頭剋（自損根基）${originNote}：整體不宜視為根基穩健，須防中途返工或自我消耗；應期宜看制住回頭剋變爻或用神逢生扶之時${isVolatile ? `（兼見${volatileReasons.join('、')}）` : ''}。`;
     effect = 'negative';
+  } else if (godStrong && originStrong && !tabooThreat) {
+    pattern = '藥旺有源';
+    target = god.branch;
+    targetLabel = '用神';
+    plainText = `用神${god.branch}爻旺相、原神${origin.branch}爻亦有氣且無顯忌壓制：後援充足，應期在用神或原神值日／值月前後${isVolatile ? `（惟卦見${volatileReasons.join('、')}，推進時需保留緩衝）` : ''}。`;
+    effect = 'positive';
   } else if (godStrong && !tabooThreat) {
     pattern = '藥旺病輕';
     target = god.branch;
@@ -980,12 +993,6 @@ export function estimateYingQi(ctx = {}) {
     }
     plainText = `用神${godDesc}（藥弱）、忌神${taboo.position}爻${taboo.branch}（${tabooState}，病重）${originNote}：阻力為主，宜待忌神受制或用神逢生扶／填實之時方見轉機。`;
     effect = 'negative';
-  } else if (godStrong && originStrong) {
-    pattern = '藥旺有源';
-    target = origin?.branch || god.branch;
-    targetLabel = origin ? '原神' : '用神';
-    plainText = `用神${god.branch}爻旺相、原神${origin.branch}爻亦有氣：後援充足，應期在用神或原神值日／值月前後${isVolatile ? `（惟卦見${volatileReasons.join('、')}，推進時需保留緩衝）` : ''}。`;
-    effect = 'positive';
   } else if (isVolatile) {
     pattern = '藥病牽制（局勢波動）';
     target = god.branch;

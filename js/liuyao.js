@@ -488,13 +488,19 @@ function buildSummary(ctx) {
     keyInteractions = [], changeRelations = [], netImpactLedger = []
   } = ctx;
 
-    // 統計實際逆風訊號（嚴格依實際命中類型列出，禁止寫死「伏吟／耗損」聯集字串）
+  // 統計實際逆風訊號：僅計入「損害世爻／用神／原神」之破局或變爻逆風（忌神／仇神逢月破或回頭剋屬利多，不得誤算為逆風！）
   const headwinds = [];
-  if (yaoList.some(l => l.role === '忌神' && l.moving)) headwinds.push('忌神發動剋用神');
+  const lineByPos = new Map(yaoList.map(l => [l.position, l]));
+  const isHelpfulLine = (l) => Boolean(l && (l.isShi || l.role === '用神' || l.role === '原神'));
+  if (yaoList.some(l => l.role === '忌神' && l.moving && !(l.states || []).includes('月破'))) headwinds.push('忌神發動剋用神');
   if (shiYao?.kong) headwinds.push('世爻落旬空');
-  if (yaoList.some(l => l.moving && (l.states || []).includes('月破'))) headwinds.push('動爻逢月破');
-  const hitCrTypes = [...new Set(changeRelations.filter(r => ['伏吟', '回頭剋', '化洩', '相害'].includes(r.type)).map(r => r.type))];
-  if (hitCrTypes.length) headwinds.push(`變爻見${hitCrTypes.join('、')}`);
+  if (yaoList.some(l => l.moving && isHelpfulLine(l) && (l.states || []).includes('月破'))) headwinds.push('關鍵動爻逢月破');
+  const hitCrTypes = [...new Set(
+    changeRelations
+      .filter(r => ['伏吟', '回頭剋', '化洩', '相害'].includes(r.type) && isHelpfulLine(lineByPos.get(r.position)))
+      .map(r => r.type)
+  )];
+  if (hitCrTypes.length) headwinds.push(`關鍵變爻見${hitCrTypes.join('、')}`);
   const hasHeadwinds = headwinds.length > 0;
 
   const paras = [];
@@ -609,7 +615,7 @@ function buildSummary(ctx) {
   // 7. 行動建議
   paras.push({
     title: '行動建議',
-    text: buildAdvice({ scenario, hexagram, useGod, strength, movingLines, changed, headwinds, netImpactLedger })
+    text: buildAdvice({ scenario, hexagram, useGod, strength, movingLines, changed, headwinds, netImpactLedger, shiYao })
   });
 
   return paras;
@@ -659,7 +665,7 @@ function getShiYingRelation(shiYao, yingYao) {
 /**
  * 依場景產出行動建議（確定性規則）
  */
-function buildAdvice({ scenario, hexagram, useGod, strength, movingLines, changed, headwinds = [] }) {
+function buildAdvice({ scenario, hexagram, useGod, strength, movingLines, changed, headwinds = [], shiYao = null }) {
   const parts = [];
 
   const base = {
@@ -705,7 +711,11 @@ function buildAdvice({ scenario, hexagram, useGod, strength, movingLines, change
   } else if (hexagram.type === '歸魂') {
     parts.push('歸魂卦主「回頭、收束」，與其開新局不如把手上沒收尾的事收拾好。');
   } else if (hexagram.type === '游魂') {
-    parts.push('游魂卦主「心不在焉」，你可能人在這裡、念頭卻在別處。先確認自己真正要的是什麼。');
+    const hints = [
+      shiYao?.kong ? `世爻${shiYao.position}爻落空` : '',
+      movingLines.length ? `第${movingLines.join('、')}爻發動` : '六爻皆靜'
+    ].filter(Boolean).join('、');
+    parts.push(`游魂卦主局勢游移未定（${hints}），建議先定好停損界線與時限再決定進退。`);
   }
 
   return parts.join('');
