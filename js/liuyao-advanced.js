@@ -1096,48 +1096,91 @@ export function estimateYingQi(ctx = {}) {
     const godRow = (netImpactLedger || []).find(a => a.label === '主用神');
     const godNetMatch = godRow?.externalAxis?.match(/加權淨分：([+-]?[\d.]+)/);
     const godNetVal = godNetMatch ? parseFloat(godNetMatch[1]) : null;
+    const staticWeak = god.strength?.level === '衰';
     const godDynamicLabel = godNetVal !== null
       ? (godNetVal <= -1
-        ? `月令底子雖「${god.strength?.level || '平'}」，但動態淨分 ${godNetVal} 受解厄力牽制（攻守拉扯）`
+        ? (staticWeak
+          ? `靜動皆弱（靜態衰・動態淨分 ${godNetVal}，雙重壓制）`
+          : `月令底子雖「${god.strength?.level || '平'}」，但動態淨分 ${godNetVal} 受解厄力牽制（攻守拉扯）`)
         : (godNetVal >= 1 ? `動態淨分 +${godNetVal} 偏強（風險升溫）` : `動態淨分 ${godNetVal} 持平拉扯`))
       : (godStrong ? '偏強（風險升溫）' : '偏弱（風險受抑）');
     plainText = `風險用神（${god.relative}）${god.position}爻${god.branch}（靜態：${god.strength?.level || '平'}${onMonthNote(god)}）→ ${godDynamicLabel}，${tabooDesc}${originNote}。`;
-    const riskHigh = [];
-    const reliefWin = [];
+
+    // 統一依地支去重合併（dedupeByBranch）：同一日不得重複列出且結論相反
+    const dayBucket = new Map();
+    const addDay = (br, tag, bucketType = 'mixed') => {
+      const d = daysUntilBranch(dayBranch, br);
+      if (!d) return;
+      if (!dayBucket.has(br)) dayBucket.set(br, { days: d, br, tags: new Set(), riskScore: 0, reliefScore: 0 });
+      const entry = dayBucket.get(br);
+      entry.tags.add(tag);
+      if (bucketType === 'risk') entry.riskScore += 1;
+      else if (bucketType === 'relief') entry.reliefScore += 1;
+    };
+
     const sideEffectNote = (br) => {
       const notes = [];
       for (const th of (Array.isArray(tripleHarmonies) ? tripleHarmonies : [])) {
         if (th.missing === br || (Array.isArray(th.missing) && th.missing.includes(br))) {
-          notes.push(`兼補${th.name}`);
+          notes.push(`補${th.name}`);
         }
       }
-      const chgHit = lines.filter(l => l.changedLine?.branch === br);
-      if (chgHit.length) notes.push(`兼值${chgHit.map(l => `${l.position}爻變${br}`).join('、')}`);
-      return notes.length ? `・${notes.join('・')}` : '';
+      if (shiYao?.kong && shiYao.branch === br) notes.push('世爻出空填實');
+      const ying = lines.find(l => l.isYing);
+      if (ying && BRANCH_CLASH[ying.branch] === br) notes.push(`沖應${ying.branch}`);
+      if (BRANCH_CLASH[god.branch] === br) notes.push(`沖用神${god.branch}`);
+      return notes;
     };
-    if (daysUntilBranch(dayBranch, god.branch)) riskHigh.push(`約${daysUntilBranch(dayBranch, god.branch)}日後${god.branch}日（用神值日・風險升溫${sideEffectNote(god.branch)}）`);
-    for (const orgB of Object.keys(BRANCH_ELEMENT).filter(b => GENERATES[BRANCH_ELEMENT[b]] === god.element)) {
-      const d = daysUntilBranch(dayBranch, orgB);
-      if (d && d <= 6) riskHigh.push(`約${d}日後${orgB}日（生扶官鬼・風險偏高${sideEffectNote(orgB)}）`);
+
+    // 1. 用神值日／生扶用神之日（涵蓋全 12 日支，不遺漏 寅／卯 等 >6 日之生扶支）
+    addDay(god.branch, '用神值日', 'risk');
+    for (const b of Object.keys(BRANCH_ELEMENT)) {
+      const bEl = BRANCH_ELEMENT[b];
+      if (GENERATES[bEl] === god.element) {
+        addDay(b, '生扶官鬼', 'risk');
+      } else if (GENERATES[god.element] === bEl) {
+        addDay(b, '洩耗官鬼', 'relief');
+      }
+      if (BRANCH_CLASH[god.branch] === b) {
+        addDay(b, `沖用神${god.branch}`, 'relief');
+      }
+      for (const n of sideEffectNote(b)) addDay(b, n, 'mixed');
     }
-    for (const db of drainBranches) {
-      const d = daysUntilBranch(dayBranch, db);
-      if (d && d <= 8) reliefWin.push(`約${d}日後${db}日（洩耗官鬼・緩衝偏弱／拉扯${sideEffectNote(db)}）`);
+    if (taboo) addDay(taboo.branch, '忌神子孫值日', 'relief');
+    // 2. 變爻值日：先判「變爻對本位動爻」是回頭生（增強）還是回頭剋（反制！），嚴禁把回頭剋寫成解厄增強
+    for (const l of lines.filter(x => x.changedLine)) {
+      const cl = l.changedLine;
+      const clEl = BRANCH_ELEMENT[cl.branch];
+      const baseEl = l.element;
+      if (l.role === '忌神') {
+        if (OVERCOMES[clEl] === baseEl) {
+          addDay(cl.branch, `值${l.position}爻變${cl.branch}（反制原忌神・緩衝減弱）`, 'risk');
+        } else if (GENERATES[clEl] === baseEl) {
+          addDay(cl.branch, `值${l.position}爻變${cl.branch}（回頭生忌神・解厄增強）`, 'relief');
+        } else {
+          addDay(cl.branch, `值${l.position}爻變${cl.branch}`, 'mixed');
+        }
+      } else if (l.role === '用神' || l.role === '原神') {
+        addDay(cl.branch, `值${l.position}爻變${cl.branch}`, 'risk');
+      }
     }
-    if (taboo && daysUntilBranch(dayBranch, taboo.branch)) {
-      reliefWin.push(`約${daysUntilBranch(dayBranch, taboo.branch)}日後${taboo.branch}日（忌神子孫值日・解厄緩衝${sideEffectNote(taboo.branch)}）`);
-    }
-    // 兼列變爻值日（例：2日後酉日值5爻變丁酉）
-    for (const l of lines.filter(x => x.changedLine && x.role === '忌神')) {
-      const d = daysUntilBranch(dayBranch, l.changedLine.branch);
-      if (d && d <= 6) reliefWin.push(`約${d}日後${l.changedLine.branch}日（值${l.position}爻變${l.changedLine.branch}・解厄增強）`);
-    }
+
+    const sortedDays = [...dayBucket.values()].sort((a, b) => a.days - b.days);
+    const riskHigh = sortedDays
+      .filter(e => e.riskScore > 0 && e.riskScore >= e.reliefScore)
+      .slice(0, 4)
+      .map(e => `約${e.days}日後${e.br}日（${[...e.tags].join('・')}）`);
+    const reliefWin = sortedDays
+      .filter(e => e.reliefScore > e.riskScore)
+      .slice(0, 4)
+      .map(e => `約${e.days}日後${e.br}日（${[...e.tags].join('・')}）`);
+
     const riskHeader = '【避險用神極性】官鬼強＝風險升溫，子孫（忌神）強＝解厄力佳；切勿將風險逢生或值日誤作求成轉機。';
-    const highText = riskHigh.length ? ` 風險升溫窗：${[...new Set(riskHigh)].slice(0, 3).join('／')}。` : '';
-    const reliefText = reliefWin.length ? ` 洩耗緩衝窗：${[...new Set(reliefWin)].slice(0, 4).join('／')}。` : '';
+    const highText = riskHigh.length ? ` 風險升溫窗：${riskHigh.join('／')}。` : '';
+    const reliefText = reliefWin.length ? ` 洩耗緩衝窗：${reliefWin.join('／')}。` : '';
     const riskEffect = (godNetVal !== null ? godNetVal >= 1 : godStrong) ? 'negative' : 'neutral';
     return {
-      pattern: riskEffect === 'negative' ? '風險偏強（宜避險）' : '風險拉扯（仍留戒心）',
+      pattern: riskEffect === 'negative' ? '風險偏強（宜避險）' : (staticWeak && godNetVal !== null && godNetVal <= -1 ? '靜動皆弱（仍留戒心）' : '風險拉扯（仍留戒心）'),
       targetBranch: target,
       targetMonth: monthBranch,
       targetDay: dayBranch,

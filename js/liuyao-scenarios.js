@@ -677,12 +677,32 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
           notes.push(`合${l.position}爻世${l.branch}`);
           riskTags.push('合世牽絆');
         }
-        // 生合用神（例：己亥時生合2爻甲寅官鬼）——與流日「亥日生扶官鬼」共用同一地支判定
+        // 嚴格拆分「相生／六合／半合／相破」，禁止把 卯午（相生兼相破）或 寅午（相生兼半合）混標「生合」
         const EL = { 子: '水', 丑: '土', 寅: '木', 卯: '木', 辰: '土', 巳: '火', 午: '火', 未: '土', 申: '金', 酉: '金', 戌: '土', 亥: '水' };
         const GEN = { 木: '火', 火: '土', 土: '金', 金: '水', 水: '木' };
-        if (l.role === '用神' && (GEN[EL[hBranch]] === EL[l.branch] || (COMBINE[l.branch] === hBranch && l.branch !== hBranch))) {
-          notes.push(`生合${l.position}爻用神${l.relative}${l.branch}`);
-          riskTags.push(l.relative === '官鬼' ? '生合官鬼・風險升溫' : '生合用神');
+        const OVER = { 木: '土', 土: '水', 水: '火', 火: '金', 金: '木' };
+        const BREAK = { 子: '酉', 酉: '子', 卯: '午', 午: '卯', 寅: '亥', 亥: '寅', 辰: '丑', 丑: '辰', 巳: '申', 申: '巳', 未: '戌', 戌: '未' };
+        const TRIADS = [['申', '子', '辰'], ['亥', '卯', '未'], ['寅', '午', '戌'], ['巳', '酉', '丑']];
+        const isHalfSanhe = (b1, b2) => b1 !== b2 && TRIADS.some(t => t.includes(b1) && t.includes(b2) && (b1 === t[1] || b2 === t[1]));
+        const isGen = GEN[EL[hBranch]] === EL[l.branch];
+        const isSixComb = COMBINE[l.branch] === hBranch && l.branch !== hBranch;
+        const isHalf = isHalfSanhe(hBranch, l.branch);
+        const isBreak = BREAK[hBranch] === l.branch;
+        if (l.role === '用神' && (isGen || isSixComb || isHalf)) {
+          const relParts = [isGen ? '相生' : '', isSixComb ? '六合' : '', isHalf ? '半合' : '', isBreak ? '相破' : ''].filter(Boolean).join('兼');
+          notes.push(`${hBranch}${l.branch}${relParts}扶助${l.position}爻用神${l.relative}${l.branch}`);
+          riskTags.push(l.relative === '官鬼' ? `扶助官鬼(${relParts})` : `扶助用神(${relParts})`);
+        }
+        // 生合原神（例：己亥時生合2爻妻財寅）
+        if (l.role === '原神' && (isGen || isSixComb)) {
+          const relParts = [isGen ? '相生' : '', isSixComb ? '六合' : ''].filter(Boolean).join('兼');
+          notes.push(`${hBranch}${l.branch}${relParts}扶助${l.position}爻原神${l.relative}${l.branch}`);
+          riskTags.push(`扶助原神(${relParts})`);
+        }
+        // 合絆剋制忌神（例：辛丑時合剋1爻子孫子）
+        if (l.role === '忌神' && isSixComb && OVER[EL[hBranch]] === EL[l.branch]) {
+          notes.push(`${hBranch}${l.branch}合絆剋制${l.position}爻忌神${l.relative}${l.branch}`);
+          riskTags.push('合剋解厄忌神・緩衝減弱');
         }
         if (l.changedLine?.branch === hBranch) {
           const clRel = l.changedLine.relative ? `・${l.changedLine.relative}` : '';
@@ -708,11 +728,12 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
         }
       }
       const uniqueRisks = [...new Set(riskTags)];
-      const direction = uniqueRisks.some(t => /風險升溫|官伏出|值官|沖世|值變官/.test(t))
+      const direction = uniqueRisks.some(t => /風險升溫|官伏出|值官|沖世|值變官|扶助官鬼/.test(t))
         ? '風險升溫'
         : (uniqueRisks.some(t => /緩衝減弱/.test(t))
           ? '緩衝偏弱'
-          : (uniqueRisks.some(t => /沖原神|合世|補三合缺支|沖起卦日/.test(t)) ? '雙向波動' : (uniqueRisks.length ? '留意引動' : '平緩')));
+          : (uniqueRisks.some(t => /沖原神|合世|補三合缺支|沖起卦日|扶助原神/.test(t)) ? '雙向波動' : (uniqueRisks.length ? '留意引動' : '平緩')));
+      const cleanTags = uniqueRisks.map(t => t.replace(/・風險升溫/g, '').trim()).filter(Boolean);
       list.push({
         step,
         dayOffset,
@@ -722,7 +743,7 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
         branch: hBranch,
         approxHour: HOUR_MID[hBranch],
         note: notes.join('、') || '無明顯值沖引動',
-        riskTag: uniqueRisks.length ? `${direction}（${uniqueRisks.join('・')}）` : '平緩'
+        riskTag: cleanTags.length ? `${direction}（${cleanTags.join('・')}）` : '平緩'
       });
     }
     return list;

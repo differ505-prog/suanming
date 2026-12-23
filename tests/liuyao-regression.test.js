@@ -1035,7 +1035,7 @@ describe('回歸案例 #14｜雷天大壯 → 澤天夬（動態淨分不互打�
     const mao = info.upcomingHours.find(h => h.branch === '卯');
     if (hai) {
       expect(hai.riskTag).not.toBe('平緩');
-      expect(hai.note).toContain('生合');
+      expect(hai.note).toContain('相生兼六合');
     }
     if (mao) {
       expect(mao.riskTag).not.toBe('平緩');
@@ -1051,6 +1051,54 @@ describe('回歸案例 #14｜雷天大壯 → 澤天夬（動態淨分不互打�
     expect(l2Row.discounts.some(d => d.includes('日墓'))).toBe(true);
     for (const cr of r.changeRelations) {
       expect(cr.plainText).not.toContain('後勢看漲');
+    }
+  });
+});
+
+describe('回歸案例 #15｜乾為天 → 澤風大過（丑日去重不誤標解厄增強・卯午相生兼相破・靜動皆弱・變爻日沖無疊字）', () => {
+  const castQian = () => castLiuYao({
+    year: 2026,
+    month: 12,
+    day: 23,
+    hour: 21,
+    castMethod: 'manual',
+    manualValues: [9, 7, 7, 7, 7, 9],
+    scenario: 'general',
+    question: '今晚去灰色消費場所會不會被查緝，建議幾點去'
+  });
+
+  it('[P0] 丑日不可重複出現兩次，且變爻父母丑回頭剋1爻子孫不得標「解厄增強」', () => {
+    const r = castQian();
+    expect(r.hexagram.name).toBe('乾為天');
+    expect(r.changedHexagram.name).toBe('澤風大過');
+    const yq = r.advanced.yingQi.plainText;
+    expect((yq.match(/丑日/g) || []).length).toBeLessThanOrEqual(1);
+    expect(yq).not.toContain('變丑・解厄增強');
+  });
+
+  it('[P0] 卯午須標「相生兼相破」（非生合）、寅午標「相生兼半合」，且無重複「風險升溫」', () => {
+    const r = castQian();
+    const info = detectIntradayHour('今晚建議幾點去', r.dayStem, r.dayBranch, r.yaoList, r.monthBranch, r.dayGanZhi, r.hourBranch, r.advanced.tripleHarmonies);
+    const mao = info.upcomingHours.find(h => h.branch === '卯');
+    const yin = info.upcomingHours.find(h => h.branch === '寅');
+    if (mao) {
+      expect(mao.note).not.toContain('生合');
+      expect(mao.note).toContain('相生兼相破');
+      expect((mao.riskTag.match(/風險升溫/g) || []).length).toBe(1);
+    }
+    if (yin) {
+      expect(yin.note).not.toContain('生合');
+      expect(yin.note).toContain('相生兼半合');
+      expect((yin.riskTag.match(/風險升溫/g) || []).length).toBe(1);
+    }
+  });
+
+  it('[P1] 靜態衰疊加負淨分標「靜動皆弱」，結算表無「變爻變爻日沖」疊字', () => {
+    const r = castQian();
+    expect(r.advanced.yingQi.plainText).toContain('靜動皆弱');
+    expect(r.advanced.yingQi.plainText).not.toContain('雖「衰」');
+    for (const row of r.netImpactLedger) {
+      expect(row.discounts.join('、')).not.toContain('變爻變爻');
     }
   });
 });

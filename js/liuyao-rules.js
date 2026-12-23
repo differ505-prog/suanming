@@ -901,13 +901,14 @@ export function buildInteractions(ctx) {
       const kongNote = (t.line.states || []).includes('空') ? '（且此爻落旬空，狀態尚未完全落實）' : '';
       const mbNote = (t.line.states || []).includes('月破') ? '；本爻同時逢月破，屬月破得日辰介入' : '';
       const hiddenTag = t.line.isHidden ? '（伏神）' : '';
+      const tombNote = (dayBranch && ELEMENT_TOMB[t.line.element] === dayBranch) ? `；兼入日墓（${dayBranch}墓）` : '';
       push(
         '日辰',
         `日辰 ${dayGanZhi || dayBranch}`,
         `${t.label} ${t.line.stem}${t.line.branch}`,
         dayJudge.relation,
         dayJudge.effect,
-        `日辰${dayGanZhi || dayBranch}對第${t.line.position}爻${t.label}${hiddenTag}${t.line.stem}${t.line.branch}${dayJudge.detail}${mbNote}${kongNote}。`
+        `日辰${dayGanZhi || dayBranch}對第${t.line.position}爻${t.label}${hiddenTag}${t.line.stem}${t.line.branch}${dayJudge.detail}${tombNote}${mbNote}${kongNote}。`
       );
     }
 
@@ -1097,7 +1098,8 @@ export function buildInteractions(ctx) {
       if (isClash) effect = 'negative';
       const clashNote = isClash ? `且${cl.branch}${t.line.branch}相沖${(t.line.states || []).includes('空') ? '（變爻沖空爻）' : ''}` : '';
       const combNote = isCombine ? `且${cl.branch}${t.line.branch}相合` : '';
-      const extraNote = [clashNote, combNote].filter(Boolean).join('、');
+      const harmNote = BRANCH_HARM[cl.branch] === t.line.branch ? `且${cl.branch}${t.line.branch}相害` : '';
+      const extraNote = [clashNote, combNote, harmNote].filter(Boolean).join('、');
 
       const tStateBad = (!t.line.moving && (t.line.states || []).filter(s => s === '日破' || s === '月破' || s === '空')) || [];
       const desc = rel === '生'
@@ -1313,9 +1315,17 @@ export function buildNetImpactLedger(ctx = {}) {
       }
     }
     const ownCr = (changeRelations || []).filter(r => r.position === line.position);
+    const hasOwnBackOvercome = ownCr.some(r => r.type === '回頭剋');
     for (const cr of ownCr) {
-      if (cr.effect === 'positive') helps.push(`變爻${cr.type}`);
-      else discounts.push(`變爻${cr.type}`);
+      const tag = cr.type.startsWith('變爻') ? cr.type : `變爻${cr.type}`;
+      // 若變爻同時遇日沖且該變爻正在「回頭剋」本爻，日沖實為削弱回頭剋（微減壓），不得反當本爻額外折損
+      if (cr.type === '變爻日沖' && hasOwnBackOvercome) {
+        helps.push('變爻日沖（削弱回頭剋）');
+      } else if (cr.effect === 'positive') {
+        helps.push(tag);
+      } else {
+        discounts.push(tag);
+      }
     }
     const crossChanged = [];
     for (const mv of moving) {
