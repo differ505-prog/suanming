@@ -942,6 +942,69 @@ describe('回歸案例 #12｜火雷噬嗑 → 山天大畜（風險用神極性�
   });
 });
 
+describe('回歸案例 #13｜火風鼎 → 火雷噬嗑（risk 全鏈路貫穿・化洩不判反制・動態原神強弱・仲裁表同步・流時變爻六親）', () => {
+  const castDing = () => castLiuYao({
+    year: 2026,
+    month: 12,
+    day: 23,
+    hour: 21,
+    castMethod: 'manual',
+    manualValues: [6, 9, 9, 7, 8, 7],
+    scenario: 'general',
+    question: '今晚去灰色消費場所會不會被查緝，建議幾點去'
+  });
+
+  it('[P0] risk 極性貫穿應期／變爻／白話摘要：禁用「藥旺」「防忌神掣肘」「把流程走完」「轉機與後援」', () => {
+    const r = castDing();
+    expect(r.useGodPolarity).toBe('risk');
+    const yq = r.advanced.yingQi.plainText;
+    expect(yq).toContain('【避險用神極性】');
+    expect(yq).not.toContain('藥旺');
+    expect(yq).not.toContain('須防忌神掣肘');
+    expect(yq).not.toContain('宜看忌神受制');
+    for (const cr of r.changeRelations) {
+      const line = r.yaoList.find(l => l.position === cr.position);
+      if (cr.type === '回頭生' && (line?.role === '用神' || line?.role === '原神')) {
+        expect(cr.effect).toBe('negative');
+        expect(cr.plainText).not.toContain('事情有轉機與後援');
+      }
+    }
+    const advice = r.summary.find(s => s.title === '行動建議')?.text || '';
+    expect(advice).not.toContain('把流程走完');
+  });
+
+  it('[P0] 2爻化洩＋回頭合不得錯標「終局受變爻反制」', () => {
+    const r = castDing();
+    const shi = r.netImpactLedger.find(a => a.position === 2);
+    expect(shi).toBeTruthy();
+    expect(shi.verdict).not.toBe('當下旺動，終局受變爻反制');
+    if (r.changeRelations.some(c => c.position === 2 && c.type === '化洩')) {
+      expect(shi.verdict).toContain('化洩');
+    }
+  });
+
+  it('[P1] 仲裁表同步日沖／月合等複合狀態，且動爻句帶明目標爻號避免逐字重複', () => {
+    const r = castDing();
+    const c1 = r.canonicalLineStates.find(c => c.position === 1);
+    const l1 = r.yaoList.find(l => l.position === 1);
+    for (const st of (l1.states || [])) {
+      expect(c1.flags).toContain(st === '空' ? '旬空' : st);
+    }
+    const movingTexts = r.interactions.filter(i => i.layer === '動爻').map(i => i.plainText);
+    expect(new Set(movingTexts).size).toBe(movingTexts.length);
+  });
+
+  it('[P1] 後續流時表標註變爻六親與風險方向（值變官不得判「平緩」）', () => {
+    const r = castDing();
+    const info = detectIntradayHour('今晚建議幾點去', r.dayStem, r.dayBranch, r.yaoList, r.monthBranch, r.dayGanZhi, r.hourBranch, r.advanced.tripleHarmonies);
+    const hitChangedGhost = info.upcomingHours.find(h => h.note.includes('變') && h.note.includes('官鬼'));
+    if (hitChangedGhost) {
+      expect(hitChangedGhost.riskTag).not.toBe('平緩');
+      expect(hitChangedGhost.riskTag).toContain('風險升溫');
+    }
+  });
+});
+
 describe('回歸案例 #10｜YA8 退回修正：月令權重正負號・副用神兼忌神標籤', () => {
   const Q10 = '家具修復課會更順嗎';
   const castZhen10 = () => castLiuYao({

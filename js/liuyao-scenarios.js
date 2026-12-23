@@ -662,6 +662,7 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
           if (l.isShi) riskTags.push((l.states || []).includes('空') ? '世填實' : '值世');
           if (l.relative === '妻財') riskTags.push((l.states || []).includes('空') ? '財填實' : '值財');
           if (l.relative === '官鬼') riskTags.push('值官');
+          if (l.role === '忌神') riskTags.push('值忌神');
           if (l.role === '仇神') riskTags.push('值仇神');
           if (l.isYing && l.moving) riskTags.push('值動應');
         }
@@ -670,16 +671,21 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
           notes.push(`沖${l.position}爻${role}${l.branch}`);
           if (l.isShi) riskTags.push('沖世');
           if (l.role === '用神') riskTags.push('沖用神');
+          if (l.role === '原神') riskTags.push('沖原神');
         }
         if (COMBINE[l.branch] === hBranch && l.isShi) {
           notes.push(`合${l.position}爻世${l.branch}`);
+          riskTags.push('合世牽絆');
         }
         if (l.changedLine?.branch === hBranch) {
-          notes.push(`值${l.position}爻變${hBranch}${(l.changedLine.kong || (l.states || []).includes('化空')) ? '（化空）' : ''}`);
+          const clRel = l.changedLine.relative ? `・${l.changedLine.relative}` : '';
+          notes.push(`值${l.position}爻變${hBranch}${clRel}${(l.changedLine.kong || (l.states || []).includes('化空')) ? '（化空）' : ''}`);
+          if (l.changedLine.relative === '官鬼') riskTags.push('值變官・風險升溫');
         }
         if (l.hiddenLine?.branch === hBranch) {
           notes.push(`值${l.position}爻伏神${l.hiddenLine.relative}${hBranch}（出伏）`);
           if (l.hiddenLine.relative === '官鬼') riskTags.push('官伏出');
+          else riskTags.push(`值伏神${l.hiddenLine.relative}`);
         }
       }
       // 補三合缺支檢核
@@ -689,6 +695,10 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
           riskTags.push('補三合缺支');
         }
       }
+      const uniqueRisks = [...new Set(riskTags)];
+      const direction = uniqueRisks.some(t => /風險升溫|官伏出|值官|沖世|值變官/.test(t))
+        ? '風險升溫'
+        : (uniqueRisks.some(t => /沖原神|合世|補三合缺支|沖起卦日/.test(t)) ? '雙向波動' : (uniqueRisks.length ? '留意引動' : '平緩'));
       list.push({
         step,
         dayOffset,
@@ -698,7 +708,7 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
         branch: hBranch,
         approxHour: HOUR_MID[hBranch],
         note: notes.join('、') || '無明顯值沖引動',
-        riskTag: [...new Set(riskTags)].join('・') || '平緩'
+        riskTag: uniqueRisks.length ? `${direction}（${uniqueRisks.join('・')}）` : '平緩'
       });
     }
     return list;

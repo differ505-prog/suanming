@@ -524,7 +524,7 @@ export function computeChangeRelations(ctx) {
       type: '回頭生',
       effect: isRiskGain ? 'negative' : 'positive',
       plainText: isRiskGain
-        ? `變出的${changed.branch}爻（${toEl}）生回風險用神${original.branch}爻（${fromEl}），屬壓力與風險回補升溫，不宜視為轉機與後援。`
+        ? `變出的${changed.branch}爻（${toEl}）生回助長風險之爻${original.branch}（${fromEl}），屬壓力與風險回補升溫，不宜視為轉機與後援。`
         : `變出的${changed.branch}爻（${toEl}）生回動爻${original.branch}爻（${fromEl}），力量回補，事情有轉機與後援。`
     });
   } else if (OVERCOMES[toEl] === fromEl) {
@@ -911,15 +911,20 @@ export function buildInteractions(ctx) {
       );
     }
 
-    // 日辰層須覆蓋忌神、伏神宿爻（飛神）與受日辰沖剋之爻，確保因果流與淨作用結算表同源
+    // 日辰層須覆蓋忌神、仇神、伏神宿爻（飛神）與受日辰沖／剋／洩之爻，確保因果流與淨作用結算表同源
     const extraDayLines = yaoList.filter(l =>
       l.moving ||
       l.isYing ||
       l.role === '忌神' ||
+      l.role === '仇神' ||
       Boolean(l.hiddenLine) ||
       (l.states || []).includes('日破') ||
       (l.states || []).includes('日合') ||
-      (dayBranch && (BRANCH_CLASH[l.branch] === dayBranch || OVERCOMES[BRANCH_ELEMENT[dayBranch]] === l.element))
+      (dayBranch && (
+        BRANCH_CLASH[l.branch] === dayBranch ||
+        OVERCOMES[BRANCH_ELEMENT[dayBranch]] === l.element ||
+        GENERATES[l.element] === BRANCH_ELEMENT[dayBranch]
+      ))
     );
     for (const lv of extraDayLines) {
       if (targets.some(t => t.line && !t.line.isHidden && t.line.position === lv.position)) continue;
@@ -971,6 +976,7 @@ export function buildInteractions(ctx) {
       matchedTarget = true;
 
       const rolePrefix = mv.isYing ? '（應爻）' : (mv.isShi ? '（世爻）' : '');
+      const tPosTag = `（目標第${t.line.position}爻${t.line.branch}）`;
       const specialTags = [];
       if (isClash) {
         const pairKind = mv.element === t.line.element ? `${mv.element}${t.line.element}比和相沖` : `${mv.element}${t.line.element}相沖`;
@@ -1013,22 +1019,22 @@ export function buildInteractions(ctx) {
       if (isClash && effect !== 'negative') effect = 'negative';
 
       push('動爻', `動爻 ${mv.stem}${mv.branch}`, `${t.label} ${t.line.stem}${t.line.branch}`, isClash ? `${relLabel}沖` : relLabel, effect,
-        `第${mv.position}爻${mv.stem}${mv.branch}${rolePrefix}發動，${actionText}${specialNote}${mod}。`);
+        `第${mv.position}爻${mv.stem}${mv.branch}${rolePrefix}發動，${actionText}${tPosTag}${specialNote}${mod}。`);
     }
-    // 若無單一用神（閒神居多）但有伏神宿爻或受動爻剋制之應爻／關鍵爻，補列動爻作用以與結算表同源
+    // 補列對伏神宿爻、應爻、仇神（例：2爻亥沖6爻巳仇神）之動爻作用，確保因果流與風險表同源
     for (const extra of yaoList) {
       if (extra.position === mv.position) continue;
       if (targets.some(t => t.line && !t.line.isHidden && t.line.position === extra.position)) continue;
-      if (!extra.hiddenLine && !extra.isYing) continue;
+      if (!extra.hiddenLine && !extra.isYing && extra.role !== '仇神') continue;
       const rel = relationOf(mv.element, extra.element);
       const isClash = BRANCH_CLASH[mv.branch] === extra.branch;
       if (rel !== '剋' && rel !== '生' && !isClash) continue;
       matchedTarget = true;
-      const roleTag = extra.isYing ? '應爻' : (extra.hiddenLine ? `飛神・下伏${extra.hiddenLine.relative}` : extra.relative);
+      const roleTag = extra.isYing ? '應爻' : (extra.hiddenLine ? `飛神・下伏${extra.hiddenLine.relative}` : extra.role || extra.relative);
       const verb = rel === '剋' ? '主動剋制' : (rel === '生' ? '生扶' : '相沖牽動');
       const eff = (rel === '剋' || isClash) ? 'negative' : 'positive';
       push('動爻', `動爻 ${mv.stem}${mv.branch}`, `第${extra.position}爻${extra.stem}${extra.branch}`, isClash ? `${rel}沖` : rel, eff,
-        `第${mv.position}爻${mv.stem}${mv.branch}發動，${verb}第${extra.position}爻${extra.stem}${extra.branch}（${roleTag}）${mod}。`);
+        `第${mv.position}爻${mv.stem}${mv.branch}發動，${verb}第${extra.position}爻${extra.stem}${extra.branch}（${roleTag}）${isClash ? `（${mv.branch}${extra.branch}相沖）` : ''}${mod}。`);
     }
     if (!matchedTarget) {
       push('動爻', `動爻 ${mv.stem}${mv.branch}`, '全局', '發動', 'neutral',
@@ -1350,15 +1356,18 @@ export function buildNetImpactLedger(ctx = {}) {
     const netLabel = `${Math.round(net * 10) / 10 >= 0 ? '+' : ''}${Math.round(net * 10) / 10}`;
 
     const curStrong = line.moving && (line.strength?.level === '旺' || line.strength?.level === '相');
-    // 自身旺衰 vs 外部受力：旺爻受沖不得直接貼「偏弱受制」；
-    // 伏吟屬「同支反覆、推進遲緩」，無自我剋制作用，嚴禁錯判為「受變爻反制」。
+    // 自身旺衰 vs 外部受力：嚴格區分「回頭剋／沖反制」、「化洩／相害／墓絕折損」與「伏吟反覆」
     const selfStrong = line.strength?.level === '旺' || line.strength?.level === '相';
-    const hasTrueBackControl = ownCr.some(r => ['回頭剋', '回頭沖', '相害', '化洩', '化墓', '化絕'].includes(r.type));
+    const hasBackOvercome = ownCr.some(r => ['回頭剋', '回頭沖'].includes(r.type));
+    const backDrainTypes = [...new Set(ownCr.filter(r => ['化洩', '相害', '化墓', '化絕'].includes(r.type)).map(r => r.type))];
+    const hasOwnCombine = ownCr.some(r => r.type === '回頭合');
     const hasOwnFuyin = ownCr.some(r => r.type === '伏吟');
     const externalKeDrags = drags.filter(d => d.includes('動剋') || d.includes('動沖'));
     if (isBroken) verdict = helps.length ? '破而微救（輸出打折）' : '月破受損';
-    else if (curStrong && hasTrueBackControl) verdict = '當下旺動，終局受變爻反制';
-    else if (curStrong && hasOwnFuyin) {
+    else if (curStrong && hasBackOvercome) verdict = '當下旺動，終局受變爻反制';
+    else if (curStrong && backDrainTypes.length) {
+      verdict = `當下旺動，終局受變爻${backDrainTypes.join('／')}${hasOwnCombine ? '・合絆' : ''}`;
+    } else if (curStrong && hasOwnFuyin) {
       verdict = externalKeDrags.length
         ? `當下旺動、變爻伏吟反覆，並受${externalKeDrags.join('、')}`
         : '當下旺動、變爻伏吟反覆（推進遲緩）';

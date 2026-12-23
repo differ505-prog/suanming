@@ -304,9 +304,15 @@ function castLiuYao(options = {}) {
     scenarioCfg.hint = scenarioCfg.hint.replace('壓力、負荷趕工、加班、審核考核、主管責任、查緝約束與風險', '查緝約束、官司麻煩與安全風險');
   }
 
-  // ===== 11. LY3：變爻五大作用（帶入用神極性）=====
+  // ===== 11. LY3：變爻五大作用（帶入用神極性：主用神與助長風險之原神回頭生皆翻轉）=====
+  const prelimRoles = assignRoles(yaoList, useGod);
+  const roleByPos = new Map(prelimRoles.map(l => [l.position, l.role]));
   const changeRelations = [];
   for (const mv of yaoList.filter(l => l.moving && l.changedLine)) {
+    const isRiskFeed = useGodPolarity === 'risk' && (
+      (useGod && !useGod.isHidden && useGod.position === mv.position) ||
+      roleByPos.get(mv.position) === '原神'
+    );
     const rels = computeChangeRelations({
       original: mv,
       changed: mv.changedLine,
@@ -314,7 +320,7 @@ function castLiuYao(options = {}) {
       monthBranch,
       dayBranch,
       useGodPolarity,
-      isUseGodLine: Boolean(useGod && !useGod.isHidden && useGod.position === mv.position)
+      isUseGodLine: Boolean(isRiskFeed)
     });
     for (const r of rels) {
       changeRelations.push({ ...r, position: mv.position });
@@ -342,8 +348,8 @@ function castLiuYao(options = {}) {
 
   const keyInteractions = pickKeyInteractions(interactions, 3);
 
-  // ===== 14. v5.1 洋蔥高階斷法（V51-1 ＋ V51-2）=====
-  const advanced = buildAdvancedAnalysis({
+  // ===== 15. 主要角色淨作用結算表（先算結算表，再供高階分析與應期同源讀取動態淨分）=====
+  const prelimAdvanced = buildAdvancedAnalysis({
     yaoList,
     hexagram,
     changedHexagram: changed,
@@ -361,8 +367,6 @@ function castLiuYao(options = {}) {
     changeRelations,
     useGodPolarity
   });
-
-  // ===== 15. 主要角色淨作用結算表（整合應爻、三合局與變爻跨爻參考）=====
   const netImpactLedger = buildNetImpactLedger({
     yaoList,
     useGod,
@@ -373,8 +377,30 @@ function castLiuYao(options = {}) {
     dayBranch,
     changeRelations,
     changedByPosition,
-    tripleHarmonies: advanced.tripleHarmonies || []
+    tripleHarmonies: prelimAdvanced.tripleHarmonies || []
   });
+  const advanced = {
+    ...prelimAdvanced,
+    yingQi: buildAdvancedAnalysis({
+      yaoList,
+      hexagram,
+      changedHexagram: changed,
+      lines,
+      changedLines: changed ? changed.lines : [],
+      movingLines,
+      useGod,
+      shiPosition: hexagram.shi,
+      dayBranch,
+      monthBranch,
+      dayStem,
+      yearBranch: pillars.yearBranch,
+      hourBranch: pillars.hourBranch,
+      kongBranches: kong,
+      changeRelations,
+      useGodPolarity,
+      netImpactLedger
+    }).yingQi
+  };
 
   // ===== 15b. 逐爻權威狀態仲裁表（Canonical Line State，單一事實來源）=====
   // 每爻只保留唯一最終裁決，供【本卦格局】【五層因果流】【應期時窗】【方案風險映射】【白話摘要】統一引用
@@ -383,12 +409,14 @@ function castLiuYao(options = {}) {
     const isVoid = st.includes('空');
     const isDayBreak = st.includes('日破');
     const flag = isVoid && isDayBreak ? '空破並見' : isDayBreak ? '日破' : isVoid ? '旬空' : st.includes('月破') ? '月破' : '';
+    const extraStates = st.filter(x => !['空', '日破', '月破'].includes(x));
+    const extraText = extraStates.length ? `；兼見${extraStates.join('、')}` : '';
     const body = flag === '空破並見'
       ? '忌沖起：空且日破、非旺相，按散亂難用論'
       : flag === '日破' ? '沖散偏弱，非沖起'
         : flag === '旬空' ? '待填實／出空'
           : flag === '月破' ? '受月令壓制，力道打折'
-            : '無特殊空破';
+            : (extraStates.length ? `狀態：${extraStates.join('・')}` : '無特殊空破');
     const h = l.hiddenLine;
     return {
       position: l.position,
@@ -399,8 +427,8 @@ function castLiuYao(options = {}) {
       isShi: l.isShi,
       isYing: l.isYing,
       strength: l.strength?.level || '平',
-      flags: flag ? [flag] : [],
-      verdict: `${flag ? `${flag}｜` : ''}${body}${h ? `；伏神${h.stem}${h.branch}（${h.relative}・${h.strength?.level || '平'}）${h.canEmerge ? '可出伏' : '暫難出伏'}：${h.emergeReason}` : ''}`
+      flags: [...(flag ? [flag] : []), ...extraStates],
+      verdict: `${flag ? `${flag}｜` : ''}${body}${flag && extraText ? extraText : ''}${h ? `；伏神${h.stem}${h.branch}（${h.relative}・${h.strength?.level || '平'}）${h.canEmerge ? '可出伏' : '暫難出伏'}：${h.emergeReason}` : ''}`
     };
   });
 
@@ -552,7 +580,11 @@ function buildSummary(ctx) {
       text: `以${scenarioCfg.relative}為用神（${hintText}）${shiUseGodNote}。${posDesc}。` +
         // 旺衰歸因必須說明來源：臨月建屬月令，不可寫進「以某日推之」的日辰句。
         `整體對照${ctx.monthGanZhi ? `${ctx.monthGanZhi}月、` : ''}${dayGanZhi}日，${strengthDesc}（${strength.desc || '無明顯生剋'}${strength.desc?.includes('臨月建') ? '；臨月建旺來自月令，非日辰' : ''}）。` +
-        (useGod.kong ? '需注意：用神逢空亡，此事可能落空或延後，別把希望全押在這一項。' : '') +
+        (useGod.kong
+          ? (ctx.useGodPolarity === 'risk'
+            ? '需注意：風險用神逢空，代表風險當下尚未落地成形，但出空填實後仍須提防。'
+            : '需注意：用神逢空亡，此事可能落空或延後，別把希望全押在這一項。')
+          : '') +
         (useGod.states?.includes('日沖') ? '用神受日沖，容易生變或被迫調整，時程上要留彈性。' : '') +
         (useGod.states?.includes('月破') ? '用神逢月破，外部大環境直接壓制這件事，短期內不容易突破。' : '') +
         (useGod.states?.includes('暗動') ? '用神暗動，表面上沒事但底下正在變，看得出「無聲的進展」。' : '')
@@ -586,6 +618,9 @@ function buildSummary(ctx) {
             kongLines.map(l => {
               if (l.role === '忌神' || l.role === '仇神') {
                 return `${l.position}爻兼${l.role}：空亡代表阻礙暫懸，可趁出空前推進，但要防填實後阻力轉重，不宜主動去「落實」它。`;
+              }
+              if (ctx.useGodPolarity === 'risk' && (l.role === '用神' || l.role === '原神')) {
+                return `${l.position}爻為風險／助長風險之${l.role}：逢空代表風險暫未落地，但要防出空填實，不宜主動觸發。`;
               }
               if (l.role === '用神' || l.role === '原神') {
                 return `${l.position}爻為${l.role}：這一部分需要「實做」才會落實，光靠計畫容易延後。`;
@@ -719,7 +754,9 @@ function buildAdvice({ scenario, hexagram, useGod, strength, movingLines, change
       parts.push(`用神力量中性（平）${netNote}，${base}靜態未見一面倒優勢，請併參動態加權淨分與實際風險承擔。`);
     }
     if (useGod.kong) {
-      parts.push(`用神逢空，${base}短期內可能看不到實際回報。把焦點放在「把流程走完」而不是「立刻看到結果」。`);
+      parts.push(useGodPolarity === 'risk'
+        ? `風險用神逢空不代表安全，切勿抱僥倖心理硬闖；先避開高風險場域。`
+        : `用神逢空，${base}短期內可能看不到實際回報。把焦點放在「把流程走完」而不是「立刻看到結果」。`);
     }
     if (useGod.isHidden) {
       parts.push(`用神藏在伏神之下，${base}目前還沒浮上檯面，需要你主動去啟動、創造機會，才看得到回應。`);

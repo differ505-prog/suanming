@@ -855,7 +855,8 @@ export function estimateYingQi(ctx = {}) {
     shiPosition = null,
     changeRelations = [],
     tripleHarmonies = [],
-    useGodPolarity = 'beneficial'
+    useGodPolarity = 'beneficial',
+    netImpactLedger = []
   } = ctx;
 
   const lines = Array.isArray(yaoList) ? yaoList : [];
@@ -877,10 +878,16 @@ export function estimateYingQi(ctx = {}) {
   const tabooMoving = Boolean(taboo && taboo.moving);
   const tabooStrong = Boolean(taboo && (taboo.strength?.level === '旺' || taboo.strength?.level === '相'));
   const tabooThreat = Boolean(taboo && (tabooMoving || tabooStrong));
-  const originStrong = Boolean(origin && (origin.strength?.level === '旺' || origin.strength?.level === '相'));
+  const originRow = origin ? (netImpactLedger || []).find(a => a.position === origin.position && a.label === '原神') : null;
+  const originNetMatch = originRow?.externalAxis?.match(/加權淨分：([+-]?[\d.]+)/);
+  const originNet = originNetMatch ? parseFloat(originNetMatch[1]) : null;
+  const originStrong = Boolean(origin && (
+    (originNet !== null && originNet >= 1) ||
+    (originNet === null && (origin.strength?.level === '旺' || origin.strength?.level === '相'))
+  ));
   const originWeak = Boolean(origin && !originStrong);
   const originNote = origin
-    ? `；原神${origin.position}爻${origin.branch}（${origin.relative}）${originStrong ? '有氣生扶' : '偏弱（生源不足）'}`
+    ? `；原神${origin.position}爻${origin.branch}（${origin.relative}）${originStrong ? (originNet !== null ? `有氣生扶（動態淨分 ${originNet >= 0 ? '+' : ''}${originNet}）` : '有氣生扶') : '偏弱（生源不足）'}`
     : '';
   const guiStrong = false;
 
@@ -1081,8 +1088,47 @@ export function estimateYingQi(ctx = {}) {
     const sd = daysUntilBranch(dayBranch, shiYao.branch);
     if (sd) keyWinParts.push(`約${sd}日後${shiYao.branch}日（世爻出空填實${conflictTag(shiYao.branch, false)}）`);
   }
-  // 風險型官鬼（useGodPolarity === 'risk'）：區分「風險高漲窗」與「壓力消退窗」，不得誤稱「轉機觀察時窗」
+  // 風險型官鬼（useGodPolarity === 'risk'）：獨立避險文案，禁止套用「藥旺／防忌神掣肘／宜看忌神受制」等正向倒錯字串
   const isRiskPolarity = useGodPolarity === 'risk';
+  if (isRiskPolarity && hasExplicitUseGod) {
+    const drainBranches = Object.keys(BRANCH_ELEMENT).filter(b => GENERATES[god.element] === BRANCH_ELEMENT[b]);
+    const tabooDesc = taboo ? `忌神（解厄子孫）${taboo.position}爻${taboo.branch}（旺衰：${taboo.strength?.level || '平'}${tabooStateTag(taboo)}）` : '解厄子孫不顯';
+    plainText = `風險用神（${god.relative}）${god.position}爻${god.branch}（旺衰：${god.strength?.level || '平'}${onMonthNote(god)}）${godStrong ? '偏強（風險升溫）' : '偏弱（風險受抑）'}，${tabooDesc}${originNote}。`;
+    const riskHigh = [];
+    const reliefWin = [];
+    if (daysUntilBranch(dayBranch, god.branch)) riskHigh.push(`約${daysUntilBranch(dayBranch, god.branch)}日後${god.branch}日（用神值日・風險升溫）`);
+    for (const orgB of Object.keys(BRANCH_ELEMENT).filter(b => GENERATES[BRANCH_ELEMENT[b]] === god.element)) {
+      const d = daysUntilBranch(dayBranch, orgB);
+      if (d && d <= 6) riskHigh.push(`約${d}日後${orgB}日（生扶官鬼・風險偏高）`);
+    }
+    for (const db of drainBranches) {
+      const d = daysUntilBranch(dayBranch, db);
+      if (d && d <= 8) reliefWin.push(`約${d}日後${db}日（洩耗官鬼・緩衝偏弱／拉扯）`);
+    }
+    if (taboo && daysUntilBranch(dayBranch, taboo.branch)) {
+      reliefWin.push(`約${daysUntilBranch(dayBranch, taboo.branch)}日後${taboo.branch}日（忌神子孫值日・解厄緩衝）`);
+    }
+    const riskHeader = '【避險用神極性】官鬼強＝風險升溫，子孫（忌神）強＝解厄力佳；切勿將風險逢生或值日誤作求成轉機。';
+    const highText = riskHigh.length ? ` 風險升溫窗：${[...new Set(riskHigh)].slice(0, 3).join('／')}。` : '';
+    const reliefText = reliefWin.length ? ` 洩耗緩衝窗：${[...new Set(reliefWin)].slice(0, 3).join('／')}。` : '';
+    return {
+      pattern: godStrong ? '風險偏強（宜避險）' : '風險偏弱（仍留戒心）',
+      targetBranch: target,
+      targetMonth: monthBranch,
+      targetDay: dayBranch,
+      godStrong,
+      guiStrong,
+      tabooStrong,
+      originStrong,
+      isVolatile,
+      volatileReasons,
+      hasExplicitUseGod,
+      useGodPolarity,
+      plainText: `${riskHeader}${plainText}${highText}${reliefText}`,
+      effect: godStrong ? 'negative' : 'neutral',
+      windows
+    };
+  }
   const winLabel = isRiskPolarity ? '風險高漲／壓力變化時窗' : '轉機觀察時窗';
   const riskHeader = isRiskPolarity
     ? '【避險用神極性】官鬼強＝風險升溫，子孫（忌神）強＝解厄力佳；用神值日／逢生屬風險高漲，勿作求成轉機。'
@@ -1668,7 +1714,7 @@ export function buildAdvancedAnalysis(ctx = {}) {
     movingLines = [],
     useGod = null, shiPosition = null, dayBranch = null, monthBranch = null,
     dayStem = null, yearBranch = null, hourBranch = null, kongBranches = [],
-    changeRelations = [], useGodPolarity = 'beneficial'
+    changeRelations = [], useGodPolarity = 'beneficial', netImpactLedger = []
   } = ctx;
 
   const branches = (Array.isArray(yaoList) ? yaoList : []).map(l => l.branch).filter(Boolean);
@@ -1694,7 +1740,8 @@ export function buildAdvancedAnalysis(ctx = {}) {
     shiPosition,
     changeRelations,
     tripleHarmonies,
-    useGodPolarity
+    useGodPolarity,
+    netImpactLedger
   });
   const twelveStages = analyzeTwelveStages({ yaoList, useGod, dayBranch, monthBranch, shiPosition });
   const shenSha = computeShenSha({ dayStem, dayBranch, monthBranch, yearBranch });
