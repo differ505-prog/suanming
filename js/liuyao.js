@@ -418,7 +418,7 @@ function castLiuYao(options = {}) {
     const extraText = extraStates.length ? `；兼見${extraStates.join('、')}` : '';
     const body = flag === '空破並見'
       ? '忌沖起：空且日破、非旺相，按散亂難用論'
-      : flag === '日破' ? '沖散偏弱，非沖起'
+      : flag === '日破' ? '沖散偏弱，非沖起（因日破降階）'
         : flag === '旬空' ? '待填實／出空'
           : flag === '月破' ? '受月令壓制，力道打折'
             : (extraStates.length ? `狀態：${extraStates.join('・')}` : '無特殊空破');

@@ -1365,6 +1365,9 @@ export function buildNetImpactLedger(ctx = {}) {
       // 若變爻同時遇日沖且該變爻正在「回頭剋」本爻，日沖實為削弱回頭剋（微減壓），不得反當本爻額外折損
       if (cr.type === '變爻日沖' && hasOwnBackOvercome) {
         helps.push('變爻日沖（削弱回頭剋）');
+      } else if (cr.type === '回頭生' || cr.type === '化進神') {
+        // 物理旺衰與風險極性解耦：回頭生／化進神永遠增強本爻氣力（歸入助欄），對求卦者的吉凶方向僅由 risk 極性映射文案
+        helps.push(tag);
       } else if (cr.effect === 'positive') {
         helps.push(tag);
       } else {
@@ -1377,10 +1380,15 @@ export function buildNetImpactLedger(ctx = {}) {
       const cl = changedByPosition?.get ? changedByPosition.get(mv.position) : null;
       if (!cl) continue;
       const cRel = relationOf(cl.element, line.element);
+      const cXie = cRel === 'null' && GENERATES[line.element] === cl.element;
       const cClash = BRANCH_CLASH[cl.branch] === line.branch;
       const cComb = BRANCH_COMBINE[cl.branch] === line.branch;
-      if (cRel === '生' || cRel === '剋' || cClash || cComb) {
-        const tag = [cRel !== 'null' && cRel !== '比和' ? cRel : '', cClash ? '沖' : '', cComb ? '合' : ''].filter(Boolean).join('');
+      if (cRel === '生' || cRel === '剋' || cRel === '比和' || cXie || cClash || cComb) {
+        const tag = [
+          cRel !== 'null' ? (cRel === '比和' ? '比' : cRel) : (cXie ? '洩' : ''),
+          cClash ? '沖' : '',
+          cComb ? '合' : ''
+        ].filter(Boolean).join('');
         if (tag) crossChanged.push(`${mv.position}變${cl.branch}${tag}`);
       }
     }

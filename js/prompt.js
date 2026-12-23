@@ -227,7 +227,7 @@ function buildLiuYaoPrompt(ctx) {
     : '（無）';
 
   // 當日流時換算（五鼠遁：傳入起卦時辰下界與三合局，嚴禁回推已過去時段或混標跨日日辰）
-  const intradayHour = detectIntradayHour(question, result.dayStem, result.dayBranch, result.yaoList, result.monthBranch, result.dayGanZhi, result.hourBranch, result.advanced?.tripleHarmonies || []);
+  const intradayHour = detectIntradayHour(question, result.dayStem, result.dayBranch, result.yaoList, result.monthBranch, result.dayGanZhi, result.hourBranch, result.advanced?.tripleHarmonies || [], result.kong || []);
   const multiDayHoursText = (Array.isArray(intradayHour?.multiDayHours) && intradayHour.multiDayHours.length)
     ? `\n  ・【多日逐時風險矩陣】（已排除起卦前過去時段，逐日依該日干支起五鼠遁）` +
       intradayHour.multiDayHours.map(g =>

@@ -616,7 +616,7 @@ export function inferUseGodPolarity(question, useGod) {
   return 'beneficial';
 }
 
-export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], monthBranch = null, dayGanZhi = null, castHourBranch = null, tripleHarmonies = []) {
+export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], monthBranch = null, dayGanZhi = null, castHourBranch = null, tripleHarmonies = [], kongBranches = []) {
   if (typeof question !== 'string' || !dayStem) return null;
   // 所有 +N 日一律由起柱干支統一換算（60 甲子循環），避免干、支各自 +N 造成錯日。
   const shiftDay = (n) => (dayGanZhi
@@ -693,6 +693,16 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
           notes.push(`${hBranch}${l.branch}${relParts}扶助${l.position}爻用神${l.relative}${l.branch}`);
           riskTags.push(l.relative === '官鬼' ? `扶助官鬼(${relParts})` : `扶助用神(${relParts})`);
         }
+        // 同五行官鬼比和（例：壬寅時助長3爻官鬼卯）
+        if (l.role === '用神' && l.relative === '官鬼' && EL[hBranch] === EL[l.branch] && hBranch !== l.branch) {
+          notes.push(`${hBranch}${l.branch}比和助長${l.position}爻官鬼${l.branch}`);
+          riskTags.push('助長官鬼(比和)');
+        }
+        // 子卯無禮之刑
+        if ((hBranch === '子' && l.branch === '卯') || (hBranch === '卯' && l.branch === '子')) {
+          notes.push(`與${l.position}爻${l.branch}犯無禮之刑（子卯刑）`);
+          riskTags.push('子卯刑');
+        }
         // 生合原神（例：己亥時生合2爻妻財寅）
         if (l.role === '原神' && (isGen || isSixComb)) {
           const relParts = [isGen ? '相生' : '', isSixComb ? '六合' : ''].filter(Boolean).join('兼');
@@ -706,8 +716,10 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
         }
         if (l.changedLine?.branch === hBranch) {
           const clRel = l.changedLine.relative ? `・${l.changedLine.relative}` : '';
-          notes.push(`值${l.position}爻變${hBranch}${clRel}${(l.changedLine.kong || (l.states || []).includes('化空')) ? '（化空）' : ''}`);
+          const clVoid = Boolean(l.changedLine.kong || (l.states || []).includes('化空') || (Array.isArray(kongBranches) && kongBranches.includes(l.changedLine.branch)));
+          notes.push(`值${l.position}爻變${hBranch}${clRel}${clVoid ? '（化空・填實）' : ''}`);
           if (l.changedLine.relative === '官鬼') riskTags.push('值變官・風險升溫');
+          else if (clVoid) riskTags.push('變爻填實');
         }
         if (l.changedLine?.branch && CLASH[l.changedLine.branch] === hBranch) {
           const clRel = l.changedLine.relative ? `・${l.changedLine.relative}` : '';
@@ -751,10 +763,12 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
 
   let hour = null;
   let periodNote = '';
-  const isTomorrow = /(明天|明日|隔天|明早)/.test(question);
-  const isDayAfterTomorrow = /(後天|後日)/.test(question);
-  const asksAllSlots = /(哪個時段|什麼時段|哪一時段|哪段時間|幾點去|幾點|時段)/.test(question);
-  const asksWhichHour = /(幾點去|幾點|什麼時候去|何時去|晚點去|哪個時段|什麼時段|時段)/.test(question);
+  const isThreeDays = /(後三天|未來三天|這三天|三天內|三日內)/.test(question);
+  const isTomorrow = isThreeDays || /(明天|明日|隔天|明早)/.test(question);
+  const isDayAfterTomorrow = isThreeDays || /(後天|後日)/.test(question);
+  const isDay3 = isThreeDays || /(大後天)/.test(question);
+  const asksAllSlots = isThreeDays || /(哪個時段|什麼時段|哪一時段|哪段時間|幾點去|幾點|時段)/.test(question);
+  const asksWhichHour = isThreeDays || /(幾點去|幾點|什麼時候去|何時去|晚點去|哪個時段|什麼時段|時段)/.test(question);
   const m = question.match(/(?:今天|今日|今晚|晚上|下午|傍晚|明天|明日|後天|後日)?\s*(\d{1,2})\s*點(?:後|以後|多|鐘)?/);
   if (m) {
     hour = Number(m[1]);
@@ -865,10 +879,11 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
   const buildTomorrowEvents = () => buildDayEvents(1, '明日（+1日）');
   const buildMultiDayBundle = () => {
     const days = [];
-    if (isTomorrow || isDayAfterTomorrow) days.push(buildDayEvents(1, '明日（+1日）'));
-    if (isDayAfterTomorrow) days.push(buildDayEvents(2, '後天（+2日）'));
+    if (isTomorrow || isDayAfterTomorrow || isDay3) days.push(buildDayEvents(1, '明日（+1日）'));
+    if (isDayAfterTomorrow || isDay3) days.push(buildDayEvents(2, '後天（+2日）'));
+    if (isDay3) days.push(buildDayEvents(3, '大後天（+3日）'));
     const multiDayHours = [];
-    if (asksAllSlots || isDayAfterTomorrow) {
+    if (asksAllSlots || isDayAfterTomorrow || isDay3) {
       if (castHourBranch) {
         const rem = Math.max(1, 12 - BRANCHES.indexOf(castHourBranch));
         multiDayHours.push({ dayLabel: `今日剩餘（${dayStem}${dayBranch}日）`, ganZhi: `${dayStem}${dayBranch}日`, hours: buildUpcomingHours(dayStem, dayBranch, castHourBranch, 0, rem) });

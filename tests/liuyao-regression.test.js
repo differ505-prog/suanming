@@ -568,7 +568,7 @@ describe('回歸案例 #7｜巽為風 → 火澤睽（真三合入因果・中�
     const prompt = buildLiuYaoPrompt({ result: r, scenario: r.scenario, question: Q7 });
     const arb = prompt.split('【合局與矛盾變爻裁決】')[1].split('【變爻作用】')[0];
     expect(arb).toContain('巳酉丑合金局');
-    expect(arb).toContain('世爻辛卯：剋木（壓力）');
+    expect(arb).toContain('世爻兼原神辛卯：剋木（壓力）');
     expect(arb).toContain('忌神辛亥：生水（助力）');
   });
 
@@ -1241,6 +1241,59 @@ describe('回歸案例 #18｜坎為水 → 地水師（合局反剋主客修正�
     const chgLayer = rEmpty.interactions.filter(i => i.layer === '變爻').map(i => i.plainText).join('\n');
     expect(chgLayer).toContain('第5爻變為癸亥');
     expect(chgLayer).toContain('目標第3爻午');
+  });
+});
+
+describe('回歸案例 #19｜坤為地 → 風火家人（物理旺衰與 risk 極性解耦・合局去重・今天後三天・無禮之刑去疊字・跨爻變補齊）', () => {
+  const Q19 = '今天後三天幾點去灰色產業會所玩比較好';
+  const castKun19 = () => castLiuYao({
+    year: 2026,
+    month: 12,
+    day: 23,
+    hour: 22,
+    castMethod: 'manual',
+    manualValues: [6, 8, 6, 8, 6, 6],
+    scenario: 'general',
+    question: Q19
+  });
+
+  it('[P0] risk 模式下主用神 3爻乙卯之「變爻回頭生」必須歸入助欄，不得誤列折損欄', () => {
+    const r = castKun19();
+    expect(r.hexagram.name).toBe('坤為地');
+    expect(r.changedHexagram.name).toBe('風火家人');
+    const god = r.netImpactLedger.find(a => a.label === '主用神');
+    expect(god).toBeTruthy();
+    expect(god.helps.some(h => h.includes('回頭生'))).toBe(true);
+    expect(god.discounts.some(d => d.includes('回頭生'))).toBe(false);
+    expect(god.discounts.some(d => d.includes('化空'))).toBe(true);
+  });
+
+  it('[P0] 合局裁決不主客倒置，且同爻雙角色（世爻兼忌神6爻酉）合併不重複輸出', () => {
+    const r = castKun19();
+    const wood = r.advanced.triadEffects.find(t => t.name === '亥卯未合木局');
+    expect(wood).toBeTruthy();
+    expect(wood.text).not.toContain('反受金所剋');
+    expect(wood.text).toContain('本爻金反剋木局');
+    expect(wood.text).toContain('世爻兼忌神癸酉');
+  });
+
+  it('[P1] 「今天後三天」涵蓋今／明／後／大後天逐時表、子卯刑去疊字與 5爻變/跨爻變齊全', () => {
+    const r = castKun19();
+    const punNames = r.advanced.patternDetails.map(p => p.name);
+    expect(punNames.some(n => n.includes('子子卯刑'))).toBe(false);
+    const l3 = r.netImpactLedger.find(a => a.position === 3);
+    const l6 = r.netImpactLedger.find(a => a.position === 6);
+    expect(l3.crossChanged.some(c => c.includes('1變卯'))).toBe(true);
+    expect(l6.crossChanged.some(c => c.includes('3變亥洩'))).toBe(true);
+    const c4 = r.canonicalLineStates.find(c => c.position === 4);
+    expect(c4.verdict).toContain('因日破降階');
+    const prompt = buildLiuYaoPrompt({ result: r, scenario: r.scenario, question: Q19 });
+    expect(prompt).toContain('大後天（+3日）');
+    expect(prompt).toContain('【甲戌日全維度事件陣列】');
+    expect(prompt).toContain('子卯刑');
+    expect(prompt).toContain('化空・填實');
+    expect(prompt).toContain('助長官鬼(比和)');
+    expect(prompt).toContain('5爻妻財亥出空填實');
   });
 });
 

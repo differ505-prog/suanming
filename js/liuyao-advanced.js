@@ -409,11 +409,17 @@ export function buildTriadEffectLayer(ctx = {}) {
     .map(t => {
       const effects = {};
       const parts = [];
+      const merged = new Map();
       for (const [key, label, line] of [['shi', '世爻', shi], ['useGod', '用神', useGod], ['taboo', '忌神', taboo], ['origin', '原神', origin]]) {
         const d = describe(t.element, line);
         if (!d) continue;
         effects[key] = d;
-        parts.push(`${label}${line.stem || ''}${line.branch}：${d.text}`);
+        const mKey = `${line.position}:${line.isHidden ? 'h' : 'v'}`;
+        if (!merged.has(mKey)) merged.set(mKey, { labels: [label], line, text: d.text });
+        else merged.get(mKey).labels.push(label);
+      }
+      for (const item of merged.values()) {
+        parts.push(`${item.labels.join('兼')}${item.line.stem || ''}${item.line.branch}：${item.text}`);
       }
       const damageNote = t.centerDamaged
         ? `（中神${t.centerBranch}受${[t.centerDayClash && '日沖', t.centerTomb && '化墓', (t.centerMonthCombine || t.centerDayCombine) && '合絆', t.centerVoid && '旬空', t.centerMonthBreak && '月破'].filter(Boolean).join('、')}，力道打折）`
@@ -507,7 +513,7 @@ export function analyzeAllPunishments(branches = [], ctx = {}) {
   if (ziMao.length === 2 || ziMaoWithPillar) {
     const label = ziMao.length === 2
       ? (['子', '卯'].every(b => hexList.includes(b)) ? '無禮之刑' : '無禮之刑（動變子卯刑）')
-      : `無禮之刑（卦與${partnerSource}子卯刑）`;
+      : `無禮之刑（卦與${partnerSource}成子卯刑）`;
     const hitPair = ziMao.length === 2 ? ziMao : ['子', '卯'];
     results.push({
       type: label,
@@ -1158,6 +1164,12 @@ export function estimateYingQi(ctx = {}) {
       if (shiYao?.kong && shiYao.branch === br) notes.push('世爻出空填實');
       else if (shiYao && shiYao.branch === br) notes.push(`值世${shiYao.branch}`);
       if (shiYao && BRANCH_CLASH[shiYao.branch] === br) notes.push(`沖世${shiYao.branch}`);
+      for (const vl of lines.filter(l => (l.states || []).includes('空') && !l.isShi && l.branch === br)) {
+        notes.push(`${vl.position}爻${vl.relative}${vl.branch}出空填實`);
+      }
+      if (origin && BRANCH_CLASH[origin.branch] === br) {
+        notes.push(`沖原神${origin.position}爻${origin.relative}${origin.branch}`);
+      }
       const ying = lines.find(l => l.isYing);
       if (ying && BRANCH_CLASH[ying.branch] === br) notes.push(`沖應${ying.branch}`);
       if (BRANCH_CLASH[god.branch] === br) notes.push(`沖用神${god.branch}`);
@@ -1218,7 +1230,8 @@ export function estimateYingQi(ctx = {}) {
     const riskHeader = '【避險用神極性】官鬼強＝風險升溫，子孫（忌神）強＝解厄力佳；切勿將風險逢生或值日誤作求成轉機。';
     const highText = riskHigh.length ? ` 風險升溫窗：${riskHigh.join('／')}。` : '';
     const mixedText = mixedWin.length ? ` 雙向拉扯窗：${mixedWin.join('／')}。` : '';
-    const reliefText = reliefWin.length ? ` 洩耗緩衝窗：${reliefWin.join('／')}。` : '';
+    const reliefLabel = reliefWin.some(w => /沖用神|剋/.test(w)) ? '沖剋／洩耗緩衝窗' : '洩耗緩衝窗';
+    const reliefText = reliefWin.length ? ` ${reliefLabel}：${reliefWin.join('／')}。` : '';
     const riskEffect = (godNetVal !== null ? godNetVal >= 1 : godStrong) ? 'negative' : 'neutral';
     return {
       pattern: riskEffect === 'negative' ? '風險偏強（宜避險）' : (staticWeak && godNetVal !== null && godNetVal <= -1 ? '靜動皆弱（仍留戒心）' : '風險拉扯（仍留戒心）'),
