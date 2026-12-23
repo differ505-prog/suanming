@@ -832,7 +832,7 @@ describe('回歸案例 #11｜閉環除錯：飛神當令不標休囚・禁回推
     expect(info.branch).toBe(r.hourBranch);
     expect(info.upcomingHours.length).toBe(5);
     expect(info.upcomingHours[0].tag).toBe('當下');
-    expect(info.upcomingHours.some(h => h.tag === '跨日')).toBe(true);
+    expect(info.upcomingHours.some(h => h.tag.startsWith('跨日'))).toBe(true);
     const prompt = buildLiuYaoPrompt({ result: r, scenario: r.scenario, question: '今晚建議我幾點去按摩消費會不會被臨檢' });
     expect(prompt).toContain('【當日後續流時風險表】');
   });
@@ -876,6 +876,68 @@ describe('回歸案例 #11｜閉環除錯：飛神當令不標休囚・禁回推
       expect(voidInfo.plainText).toContain('無合無生扶');
     } else if (voidInfo?.type === '假空') {
       expect(voidInfo.plainText).not.toContain('偏真空');
+    }
+  });
+});
+
+describe('回歸案例 #12｜火雷噬嗑 → 山天大畜（風險用神極性・伏吟不判反制・跨日干支區隔・忌神邊入因果流）', () => {
+  const castShiKe = () => castLiuYao({
+    year: 2026,
+    month: 12,
+    day: 23,
+    hour: 21,
+    castMethod: 'manual',
+    manualValues: [7, 6, 6, 9, 8, 7],
+    scenario: 'general',
+    question: '今晚去灰色消費場所會不會有風險，建議幾點去'
+  });
+
+  it('[P0] 風險型官鬼啟用 useGodPolarity = risk，回頭生不得寫成「轉機與後援」', () => {
+    const r = castShiKe();
+    expect(r.useGod?.relative).toBe('官鬼');
+    expect(r.useGodPolarity).toBe('risk');
+    const cr4 = r.changeRelations.find(x => x.position === 4 && x.type === '回頭生');
+    if (cr4) {
+      expect(cr4.effect).toBe('negative');
+      expect(cr4.plainText).not.toContain('事情有轉機與後援');
+      expect(cr4.plainText).toContain('風險');
+    }
+    expect(r.advanced.yingQi.plainText).toContain('避險用神極性');
+    expect(r.advanced.yingQi.plainText).not.toContain('轉機觀察時窗');
+    const prompt = buildLiuYaoPrompt({ result: r, scenario: r.scenario, question: '今晚去灰色消費場所會不會有風險，建議幾點去' });
+    expect(prompt).toContain('【用神極性】risk');
+  });
+
+  it('[P0] 伏吟動爻（如 2 爻寅→寅）不得錯判為「終局受變爻反制」', () => {
+    const r = castShiKe();
+    const ying = r.netImpactLedger.find(a => a.position === 2);
+    expect(ying).toBeTruthy();
+    expect(ying.verdict).not.toBe('當下旺動，終局受變爻反制');
+    expect(ying.verdict).toContain('伏吟');
+  });
+
+  it('[P0] 跨日流時必須標示跨日干支（如 跨日・壬申日），不得把流日申混標為起卦日辰未', () => {
+    const r = castShiKe();
+    const info = detectIntradayHour('今晚建議幾點去', r.dayStem, r.dayBranch, r.yaoList, r.monthBranch, r.dayGanZhi, r.hourBranch, r.advanced.tripleHarmonies);
+    const cross = info.upcomingHours.filter(h => h.dayOffset > 0);
+    expect(cross.length).toBeGreaterThan(0);
+    for (const h of cross) {
+      expect(h.tag).toContain('跨日・');
+      expect(h.note).not.toMatch(/沖日辰[申]/);
+    }
+  });
+
+  it('[P1] 五層因果流必須涵蓋對忌神的動爻與變爻作用邊，無爻落空時須註記變爻落空', () => {
+    const r = castShiKe();
+    const taboo = r.yaoList.find(l => l.role === '忌神');
+    if (taboo) {
+      const hasTabooEdge = r.interactions.some(i => (i.layer === '動爻' || i.layer === '變爻') && i.toLabel.includes('忌神'));
+      expect(hasTabooEdge).toBe(true);
+    }
+    const voidInfo = r.advanced.voidInfo;
+    if (voidInfo?.type === '無爻落空') {
+      const hasVoidChanged = r.yaoList.some(l => l.changedLine && r.kong.includes(l.changedLine.branch));
+      if (hasVoidChanged) expect(voidInfo.plainText).toContain('變爻');
     }
   });
 });

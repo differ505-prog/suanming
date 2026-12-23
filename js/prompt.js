@@ -165,11 +165,14 @@ function buildLiuYaoPrompt(ctx) {
         : ''))
     : '';
 
-  const useGodText = result.useGod
+  const useGodPolarityText = result.useGodPolarity === 'risk'
+    ? '\n【用神極性】risk（避險忌旺：官鬼強＝風險升溫，子孫強＝解厄力佳；切勿把風險回頭生或值日誤解為求成轉機）'
+    : (result.useGod ? '\n【用神極性】beneficial（正向求成：用神強＝有利）' : '');
+  const useGodText = (result.useGod
     ? `${result.useGod.relative}，落${result.useGod.position}爻${result.useGod.branch}（${result.useGod.element}），旺衰：${result.useGod.strength.level}（${result.useGod.strength.desc || '無明顯生剋'}${useGodStrengthNote}）${result.useGod.states?.length ? '，狀態：' + result.useGod.states.join('、') : ''}${result.useGod.isHidden ? '，**本卦不見用神，此為伏神**（藏於第 ' + result.useGod.hiddenHost + ' 爻下）' : ''}${secLineText}`
     : (result.scenarioConfig?.relative && result.scenarioConfig.relative !== '世爻'
       ? `本卦不見明顯「${result.scenarioConfig.relative}」用神，改併參世爻狀態${secLineText}`
-      : '未指定單一六親用神（全卦角色皆為閒神），以世爻與動變為主');
+      : '未指定單一六親用神（全卦角色皆為閒神），以世爻與動變為主')) + useGodPolarityText;
 
   // v5.0：變爻作用（區分「無動爻」與「有動爻但無特殊作用」）
   const hasMoving = (result.movingLines || []).length > 0;
@@ -223,8 +226,8 @@ function buildLiuYaoPrompt(ctx) {
     ? Object.entries(roleCounts).map(([k, v]) => `${k}${v}爻`).join('、')
     : '（無）';
 
-  // 當日流時換算（五鼠遁：傳入起卦時辰下界，嚴禁回推已過去時段）
-  const intradayHour = detectIntradayHour(question, result.dayStem, result.dayBranch, result.yaoList, result.monthBranch, result.dayGanZhi, result.hourBranch);
+  // 當日流時換算（五鼠遁：傳入起卦時辰下界與三合局，嚴禁回推已過去時段或混標跨日日辰）
+  const intradayHour = detectIntradayHour(question, result.dayStem, result.dayBranch, result.yaoList, result.monthBranch, result.dayGanZhi, result.hourBranch, result.advanced?.tripleHarmonies || []);
   const upcomingHoursText = (Array.isArray(intradayHour?.upcomingHours) && intradayHour.upcomingHours.length)
     ? `\n  ・【當日後續流時風險表】（起卦「${result.hourBranch || ''}時」起算，已排除過去時段）\n` +
       intradayHour.upcomingHours.map(h => `    - [${h.tag}] ${h.ganZhi}（約${String(h.approxHour).padStart(2, '0')}:00）｜風險標籤：${h.riskTag}｜${h.note}`).join('\n')

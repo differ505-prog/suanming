@@ -601,7 +601,22 @@ export function detectDecisionQuestion(question) {
 /**
  * 偵測當日指定鐘點並以五鼠遁推算流時干支（供「今天6點後」類題型對齊時間尺度）
  */
-export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], monthBranch = null, dayGanZhi = null, castHourBranch = null) {
+/**
+ * 判斷用神極性：beneficial（正向求成：強＝有利） vs risk（避險忌旺：官鬼強＝風險升溫）
+ * 僅在「官鬼」作為主用神且提問指向風險／查緝／違法／麻煩等避險情境時反轉（排除升遷／面試／求職／審核等正向職涯）
+ */
+export function inferUseGodPolarity(question, useGod) {
+  if (!useGod || useGod.relative !== '官鬼') return 'beneficial';
+  const raw = typeof question === 'string' ? question.trim() : '';
+  const text = raw ? (toTraditionalList([raw])[0] || raw) : '';
+  if (!text) return 'beneficial';
+  const isCareerGoal = /(升遷|求職|面試|錄取|職位|轉職|加薪|升職|上榜)/.test(text);
+  const isRiskAvoidance = /(查緝|臨檢|掃黃|警察|違法|灰色|罰款|出事|踩雷|被抓|被發現|麻煩|風險|安全嗎|安全不安全|官司|處分|延誤|故障)/.test(text);
+  if (isRiskAvoidance && !isCareerGoal) return 'risk';
+  return 'beneficial';
+}
+
+export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], monthBranch = null, dayGanZhi = null, castHourBranch = null, tripleHarmonies = []) {
   if (typeof question !== 'string' || !dayStem) return null;
   // 所有 +N 日一律由起柱干支統一換算（60 甲子循環），避免干、支各自 +N 造成錯日。
   const shiftDay = (n) => (dayGanZhi
@@ -631,7 +646,15 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
       const hStem = STEMS[(ziStart + bIdx) % 10];
       const notes = [];
       const riskTags = [];
-      if (dayInfo.branch && CLASH[hBranch] === dayInfo.branch) notes.push(`沖日辰${dayInfo.branch}`);
+      const isCrossDay = dayOffset > 0;
+      const dayLabel = isCrossDay ? `${dayInfo.stem}${dayInfo.branch}日` : `${baseBranch}日`;
+      if (dayInfo.branch && CLASH[hBranch] === dayInfo.branch) {
+        notes.push(isCrossDay ? `沖跨日流日${dayInfo.branch}` : `沖起卦日辰${dayInfo.branch}`);
+      }
+      if (isCrossDay && baseBranch && CLASH[hBranch] === baseBranch) {
+        notes.push(`沖起卦日辰${baseBranch}`);
+        riskTags.push('沖起卦日');
+      }
       for (const l of (yaoList || [])) {
         if (l.branch === hBranch) {
           const role = l.isShi ? '世' : (l.isYing ? '應' : (l.relative || ''));
@@ -639,11 +662,14 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
           if (l.isShi) riskTags.push((l.states || []).includes('空') ? '世填實' : '值世');
           if (l.relative === '妻財') riskTags.push((l.states || []).includes('空') ? '財填實' : '值財');
           if (l.relative === '官鬼') riskTags.push('值官');
+          if (l.role === '仇神') riskTags.push('值仇神');
+          if (l.isYing && l.moving) riskTags.push('值動應');
         }
         if (CLASH[l.branch] === hBranch) {
           const role = l.isShi ? '世' : (l.isYing ? '應' : (l.relative || ''));
           notes.push(`沖${l.position}爻${role}${l.branch}`);
           if (l.isShi) riskTags.push('沖世');
+          if (l.role === '用神') riskTags.push('沖用神');
         }
         if (COMBINE[l.branch] === hBranch && l.isShi) {
           notes.push(`合${l.position}爻世${l.branch}`);
@@ -656,10 +682,18 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
           if (l.hiddenLine.relative === '官鬼') riskTags.push('官伏出');
         }
       }
+      // 補三合缺支檢核
+      for (const th of (Array.isArray(tripleHarmonies) ? tripleHarmonies : [])) {
+        if (th.missing === hBranch || (Array.isArray(th.missing) && th.missing.includes(hBranch))) {
+          notes.push(`補${th.name}缺支${hBranch}`);
+          riskTags.push('補三合缺支');
+        }
+      }
       list.push({
         step,
         dayOffset,
-        tag: step === 0 ? '當下' : (dayOffset > 0 ? '跨日' : '後續'),
+        dayGanZhi: dayLabel,
+        tag: step === 0 ? '當下' : (isCrossDay ? `跨日・${dayLabel}` : '後續'),
         ganZhi: `${hStem}${hBranch}時`,
         branch: hBranch,
         approxHour: HOUR_MID[hBranch],

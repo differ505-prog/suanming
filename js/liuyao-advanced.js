@@ -30,6 +30,7 @@ import {
   BRANCH_ELEMENT,
   BRANCH_CLASH,
   BRANCH_COMBINE,
+  BRANCH_HARM,
   BRANCH_TRIPLE,
   ELEMENT_TOMB,
   getXunKong
@@ -682,8 +683,12 @@ export function analyzeVoid(ctx = {}) {
     plainText = `旬空${voids.join('、')}，但${src}正臨空支（填實／臨空不空）${voidLines.length ? `，涉事爻：${voidLines.map(describeLine).join('、')}` : ''}，實力仍存。`;
     effect = 'positive';
   } else if (lines.length && voidLines.length === 0) {
+    const voidChanged = (yaoList || []).filter(l => l.changedLine && voids.includes(normBranch(l.changedLine.branch)));
+    const changedVoidNote = voidChanged.length
+      ? `（但變爻第${voidChanged.map(l => `${l.position}爻${l.changedLine.stem || ''}${l.changedLine.branch}`).join('、')}落空）`
+      : '';
     type = '無爻落空';
-    plainText = `旬空${voids.join('、')}，本卦六爻皆未落空，無需按空亡減力論。`;
+    plainText = `旬空${voids.join('、')}，本卦六爻皆未落空${changedVoidNote}，無需按本爻空亡減力論。`;
     effect = 'neutral';
   } else {
     const supportReasons = [];
@@ -849,7 +854,8 @@ export function estimateYingQi(ctx = {}) {
     sixClashCombine = null,
     shiPosition = null,
     changeRelations = [],
-    tripleHarmonies = []
+    tripleHarmonies = [],
+    useGodPolarity = 'beneficial'
   } = ctx;
 
   const lines = Array.isArray(yaoList) ? yaoList : [];
@@ -1056,18 +1062,32 @@ export function estimateYingQi(ctx = {}) {
     }
     return '';
   };
+  const changedVoidNote = (br) => {
+    const hits = lines.filter(l => l.changedLine?.branch === br && (l.changedLine.kong || (changeRelations || []).some(r => r.position === l.position && r.type === '化空')));
+    if (!hits.length) return '';
+    return hits.map(l => {
+      const harm = BRANCH_HARM[l.branch] === br ? `・${l.branch}${br}相害` : '';
+      return `・變爻${br}出空填實${harm}`;
+    }).join('');
+  };
   for (const w of windows) {
-    if (w.type === '值日') keyWinParts.push(`約${w.daysLater}日後${w.branch}日（${targetLabel}值日）`);
+    if (w.type === '值日') keyWinParts.push(`約${w.daysLater}日後${w.branch}日（${targetLabel}值日${changedVoidNote(w.branch)}）`);
     else if (w.type === '合日' && w.branch !== tabooBranchNorm) {
       const d = daysUntilBranch(dayBranch, w.branch);
-      keyWinParts.push(`${d ? `約${d}日後` : ''}${w.branch}日（合${targetLabel}${conflictTag(w.branch, true)}）`);
+      keyWinParts.push(`${d ? `約${d}日後` : ''}${w.branch}日（合${targetLabel}${conflictTag(w.branch, true)}${changedVoidNote(w.branch)}）`);
     }
   }
   if (shiYao?.kong && dayBranch) {
     const sd = daysUntilBranch(dayBranch, shiYao.branch);
     if (sd) keyWinParts.push(`約${sd}日後${shiYao.branch}日（世爻出空填實${conflictTag(shiYao.branch, false)}）`);
   }
-  const winSentence = keyWinParts.length ? ` 轉機觀察時窗：${[...new Set(keyWinParts)].join('／')}。` : '';
+  // 風險型官鬼（useGodPolarity === 'risk'）：區分「風險高漲窗」與「壓力消退窗」，不得誤稱「轉機觀察時窗」
+  const isRiskPolarity = useGodPolarity === 'risk';
+  const winLabel = isRiskPolarity ? '風險高漲／壓力變化時窗' : '轉機觀察時窗';
+  const riskHeader = isRiskPolarity
+    ? '【避險用神極性】官鬼強＝風險升溫，子孫（忌神）強＝解厄力佳；用神值日／逢生屬風險高漲，勿作求成轉機。'
+    : '';
+  const winSentence = keyWinParts.length ? ` ${winLabel}：${[...new Set(keyWinParts)].join('／')}。` : '';
   const cautionSentence = cautionWindowText ? ` ${cautionWindowText}` : '';
 
   return {
@@ -1082,8 +1102,11 @@ export function estimateYingQi(ctx = {}) {
     isVolatile,
     volatileReasons,
     hasExplicitUseGod,
-    plainText: `${plainText}${winSentence}${cautionSentence}`,
-    effect,
+    useGodPolarity,
+    plainText: `${riskHeader}${plainText}${winSentence}${cautionSentence}`,
+    effect: isRiskPolarity
+      ? (effect === 'positive' ? 'negative' : (effect === 'negative' ? 'positive' : effect))
+      : effect,
     windows
   };
 }
@@ -1645,7 +1668,7 @@ export function buildAdvancedAnalysis(ctx = {}) {
     movingLines = [],
     useGod = null, shiPosition = null, dayBranch = null, monthBranch = null,
     dayStem = null, yearBranch = null, hourBranch = null, kongBranches = [],
-    changeRelations = []
+    changeRelations = [], useGodPolarity = 'beneficial'
   } = ctx;
 
   const branches = (Array.isArray(yaoList) ? yaoList : []).map(l => l.branch).filter(Boolean);
@@ -1670,7 +1693,8 @@ export function buildAdvancedAnalysis(ctx = {}) {
     sixClashCombine,
     shiPosition,
     changeRelations,
-    tripleHarmonies
+    tripleHarmonies,
+    useGodPolarity
   });
   const twelveStages = analyzeTwelveStages({ yaoList, useGod, dayBranch, monthBranch, shiPosition });
   const shenSha = computeShenSha({ dayStem, dayBranch, monthBranch, yearBranch });

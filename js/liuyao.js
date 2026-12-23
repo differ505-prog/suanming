@@ -72,7 +72,7 @@ import {
 
 import { buildAdvancedAnalysis } from './liuyao-advanced.js';
 import { buildSixDimensions } from './liuyao-dimensions.js';
-import { inferUseGodFromQuestion } from './liuyao-scenarios.js';
+import { inferUseGodFromQuestion, inferUseGodPolarity } from './liuyao-scenarios.js';
 
 /**
  * 六爻起卦主函式
@@ -255,23 +255,7 @@ function castLiuYao(options = {}) {
     return cl ? { ...l, changedLine: cl } : l;
   });
 
-  // ===== 10. LY3：變爻五大作用 =====
-  const changeRelations = [];
-  for (const mv of yaoList.filter(l => l.moving && l.changedLine)) {
-    const rels = computeChangeRelations({
-      original: mv,
-      changed: mv.changedLine,
-      kongBranches: kong,
-      monthBranch,
-      dayBranch
-    });
-    for (const r of rels) {
-      changeRelations.push({ ...r, position: mv.position });
-    }
-  }
-
-  // ===== 11. 用神（手動覆寫 > 場景預設 > 提問自動映射 > 伏神回退）=====
-  // v5.2 V52-2：代占對象可覆寫用神六親（代占父母→父母爻、代占子女→子孫爻…）
+  // ===== 10. 用神與極性先決（風險型官鬼回頭生不得誤寫「轉機與後援」）=====
   let scenarioCfg;
   let inferredQuestionMapping = null;
   if (options.useGodRelative && RELATIVE_MEANING[options.useGodRelative]) {
@@ -315,6 +299,28 @@ function castLiuYao(options = {}) {
     }
   }
 
+  const useGodPolarity = inferUseGodPolarity(question, useGod);
+  if (useGodPolarity === 'risk' && scenarioCfg.autoMapped) {
+    scenarioCfg.hint = scenarioCfg.hint.replace('壓力、負荷趕工、加班、審核考核、主管責任、查緝約束與風險', '查緝約束、官司麻煩與安全風險');
+  }
+
+  // ===== 11. LY3：變爻五大作用（帶入用神極性）=====
+  const changeRelations = [];
+  for (const mv of yaoList.filter(l => l.moving && l.changedLine)) {
+    const rels = computeChangeRelations({
+      original: mv,
+      changed: mv.changedLine,
+      kongBranches: kong,
+      monthBranch,
+      dayBranch,
+      useGodPolarity,
+      isUseGodLine: Boolean(useGod && !useGod.isHidden && useGod.position === mv.position)
+    });
+    for (const r of rels) {
+      changeRelations.push({ ...r, position: mv.position });
+    }
+  }
+
   // ===== 12. LY2：四神角色標記 =====
   yaoList = assignRoles(yaoList, useGod);
 
@@ -352,7 +358,8 @@ function castLiuYao(options = {}) {
     yearBranch: pillars.yearBranch,
     hourBranch: pillars.hourBranch,
     kongBranches: kong,
-    changeRelations
+    changeRelations,
+    useGodPolarity
   });
 
   // ===== 15. 主要角色淨作用結算表（整合應爻、三合局與變爻跨爻參考）=====
@@ -402,7 +409,7 @@ function castLiuYao(options = {}) {
     hexagram: { ...hexagram, ying: yingPos }, yaoList, changed, movingLines, useGod,
     strength: useGod?.strength || { level: '平', desc: '' },
     scenarioCfg, scenario, dayGanZhi, monthGanZhi, hourGanZhi,
-    kong, shiYao, yingYao, keyInteractions, changeRelations, netImpactLedger
+    kong, shiYao, yingYao, keyInteractions, changeRelations, netImpactLedger, useGodPolarity
   });
 
   // ===== 16. v5.3 免費六維全解 =====
@@ -458,6 +465,7 @@ function castLiuYao(options = {}) {
     hourBranch: pillars.hourBranch,
     isLateZiHour: pillars.isLateZiHour,
     questionMapping: inferredQuestionMapping,
+    useGodPolarity,
     changeRelations,
     interactions,
     netImpactLedger,
@@ -615,7 +623,7 @@ function buildSummary(ctx) {
   // 7. 行動建議
   paras.push({
     title: '行動建議',
-    text: buildAdvice({ scenario, hexagram, useGod, strength, movingLines, changed, headwinds, netImpactLedger, shiYao })
+    text: buildAdvice({ scenario, hexagram, useGod, strength, movingLines, changed, headwinds, netImpactLedger, shiYao, useGodPolarity: ctx.useGodPolarity || 'beneficial' })
   });
 
   return paras;
@@ -665,7 +673,7 @@ function getShiYingRelation(shiYao, yingYao) {
 /**
  * 依場景產出行動建議（確定性規則）
  */
-function buildAdvice({ scenario, hexagram, useGod, strength, movingLines, changed, headwinds = [], shiYao = null }) {
+function buildAdvice({ scenario, hexagram, useGod, strength, movingLines, changed, headwinds = [], shiYao = null, netImpactLedger = [], useGodPolarity = 'beneficial' }) {
   const parts = [];
 
   const base = {
@@ -687,16 +695,28 @@ function buildAdvice({ scenario, hexagram, useGod, strength, movingLines, change
 
   if (useGod) {
     const s = strength.level;
-    if (s === '旺' || s === '相') {
-      if (headwinds.length) {
-        parts.push(`用神底子尚在，但卦見逆風（${headwinds.join('、')}），不宜硬衝；建議保留緩衝與退路，優先控管風險。`);
+    const godRow = (netImpactLedger || []).find(a => a.label === '主用神');
+    const netMatch = godRow?.externalAxis?.match(/加權淨分：([+-]?[\d.]+)/);
+    const netNote = netMatch ? `（動態加權淨分 ${netMatch[1]}：${godRow.verdict}）` : '';
+    if (useGodPolarity === 'risk') {
+      const netVal = netMatch ? parseFloat(netMatch[1]) : 0;
+      if (s === '旺' || s === '相' || netVal >= 2) {
+        parts.push(`風險用神（${useGod.relative}）偏強${netNote}，代表壓力與潛在風險正在升溫，建議暫緩或保守避險，勿硬闖。`);
+      } else if (s === '衰' || netVal <= -2) {
+        parts.push(`風險用神（${useGod.relative}）偏弱${netNote}，外部阻力相對受制，但仍須確認邊界條件。`);
       } else {
-        parts.push(`用神有力，${base}具備推進條件，可依計畫執行。`);
+        parts.push(`風險用神（${useGod.relative}）力量中性${netNote}，風險並未完全解除，宜控管敞口、留退路。`);
+      }
+    } else if (s === '旺' || s === '相') {
+      if (headwinds.length) {
+        parts.push(`用神底子尚在${netNote}，但卦見逆風（${headwinds.join('、')}），不宜硬衝；建議保留緩衝與退路，優先控管風險。`);
+      } else {
+        parts.push(`用神有力${netNote}，${base}具備推進條件，可依計畫執行。`);
       }
     } else if (s === '衰') {
-      parts.push(`用神偏弱，${base}單靠你推會吃力。務必先找助力或降低目標，硬扛只會消耗自己。`);
+      parts.push(`用神偏弱${netNote}，${base}單靠你推會吃力。務必先找助力或降低目標，硬扛只會消耗自己。`);
     } else {
-      parts.push(`用神力量中性（平），${base}未見一面倒優勢，宜依實際條件與風險承擔決定節奏。`);
+      parts.push(`用神力量中性（平）${netNote}，${base}靜態未見一面倒優勢，請併參動態加權淨分與實際風險承擔。`);
     }
     if (useGod.kong) {
       parts.push(`用神逢空，${base}短期內可能看不到實際回報。把焦點放在「把流程走完」而不是「立刻看到結果」。`);

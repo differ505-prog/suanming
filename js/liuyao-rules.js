@@ -510,7 +510,7 @@ export function fallbackToHiddenUseGod(yaoList, relative) {
  * @returns {Array<object>} changeRelations
  */
 export function computeChangeRelations(ctx) {
-  const { original, changed, kongBranches = [], monthBranch, dayBranch } = ctx;
+  const { original, changed, kongBranches = [], monthBranch, dayBranch, useGodPolarity = 'beneficial', isUseGodLine = false } = ctx;
   if (!original || !changed) return [];
 
   const relations = [];
@@ -519,10 +519,13 @@ export function computeChangeRelations(ctx) {
 
   // ===== 回頭生 / 回頭剋（變爻生動爻 / 變爻剋動爻）=====
   if (GENERATES[toEl] === fromEl) {
+    const isRiskGain = useGodPolarity === 'risk' && isUseGodLine;
     relations.push({
       type: '回頭生',
-      effect: 'positive',
-      plainText: `變出的${changed.branch}爻（${toEl}）生回動爻${original.branch}爻（${fromEl}），力量回補，事情有轉機與後援。`
+      effect: isRiskGain ? 'negative' : 'positive',
+      plainText: isRiskGain
+        ? `變出的${changed.branch}爻（${toEl}）生回風險用神${original.branch}爻（${fromEl}），屬壓力與風險回補升溫，不宜視為轉機與後援。`
+        : `變出的${changed.branch}爻（${toEl}）生回動爻${original.branch}爻（${fromEl}），力量回補，事情有轉機與後援。`
     });
   } else if (OVERCOMES[toEl] === fromEl) {
     relations.push({
@@ -880,9 +883,12 @@ export function buildInteractions(ctx) {
       || yaoList.find(l => l.relative === secondaryRelative);
     if (sec) addTarget(sec, `副用神(${secondaryRelative})`);
   }
-  // 追蹤全部原神（不可只取 find() 第一筆而遺漏月合／動爻原神）
+  // 追蹤全部原神與忌神（確保【五層因果流】與【主要角色淨作用結算表】同源不漏邊）
   for (const org of yaoList.filter(l => l.role === '原神')) {
     addTarget(org, '原神');
+  }
+  for (const tab of yaoList.filter(l => l.role === '忌神')) {
+    addTarget(tab, '忌神');
   }
 
   const moving = yaoList.filter(l => l.moving);
@@ -1344,11 +1350,19 @@ export function buildNetImpactLedger(ctx = {}) {
     const netLabel = `${Math.round(net * 10) / 10 >= 0 ? '+' : ''}${Math.round(net * 10) / 10}`;
 
     const curStrong = line.moving && (line.strength?.level === '旺' || line.strength?.level === '相');
-    // 自身旺衰 vs 外部受力：旺爻受沖不得直接貼「偏弱受制」，須標「旺而受沖（攻守拉扯）」
+    // 自身旺衰 vs 外部受力：旺爻受沖不得直接貼「偏弱受制」；
+    // 伏吟屬「同支反覆、推進遲緩」，無自我剋制作用，嚴禁錯判為「受變爻反制」。
     const selfStrong = line.strength?.level === '旺' || line.strength?.level === '相';
-    const hasBackDrag = ownCr.some(r => r.effect === 'negative');
+    const hasTrueBackControl = ownCr.some(r => ['回頭剋', '回頭沖', '相害', '化洩', '化墓', '化絕'].includes(r.type));
+    const hasOwnFuyin = ownCr.some(r => r.type === '伏吟');
+    const externalKeDrags = drags.filter(d => d.includes('動剋') || d.includes('動沖'));
     if (isBroken) verdict = helps.length ? '破而微救（輸出打折）' : '月破受損';
-    else if (curStrong && hasBackDrag) verdict = '當下旺動，終局受變爻反制';
+    else if (curStrong && hasTrueBackControl) verdict = '當下旺動，終局受變爻反制';
+    else if (curStrong && hasOwnFuyin) {
+      verdict = externalKeDrags.length
+        ? `當下旺動、變爻伏吟反覆，並受${externalKeDrags.join('、')}`
+        : '當下旺動、變爻伏吟反覆（推進遲緩）';
+    }
     else if (selfStrong && hasClashDrag) verdict = '旺而受沖（攻守拉扯）';
     else if (isVoid) {
       if (hasClashDrag && hasKeDrag) verdict = '空而受沖剋（落實遲緩）';
