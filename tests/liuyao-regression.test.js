@@ -1005,6 +1005,56 @@ describe('回歸案例 #13｜火風鼎 → 火雷噬嗑（risk 全鏈路貫穿�
   });
 });
 
+describe('回歸案例 #14｜雷天大壯 → 澤天夬（動態淨分不互打・己亥時生合官鬼・癸卯時沖變爻・日墓同步・禁趁空前推進）', () => {
+  const castDaZhuang = () => castLiuYao({
+    year: 2026,
+    month: 12,
+    day: 23,
+    hour: 21,
+    castMethod: 'manual',
+    manualValues: [7, 7, 7, 7, 6, 8],
+    scenario: 'general',
+    question: '今晚去灰色消費場所會不會被查緝，建議幾點去'
+  });
+
+  it('[P0] 淨分為負時不得硬標「偏強」，且 risk 摘要禁用「趁出空前推進」「宜審慎推進」', () => {
+    const r = castDaZhuang();
+    expect(r.hexagram.name).toBe('雷天大壯');
+    expect(r.changedHexagram.name).toBe('澤天夬');
+    const summaryText = r.summary.map(s => s.text).join('\n');
+    expect(summaryText).not.toContain('可趁出空前推進');
+    expect(summaryText).not.toContain('宜審慎推進');
+    expect(summaryText).not.toMatch(/偏強（動態加權淨分 -/);
+    expect(r.advanced.yingQi.plainText).not.toMatch(/動態淨分 -.*偏強/);
+  });
+
+  it('[P0] 己亥時生合官鬼、癸卯時沖變爻忌神，均不得標「平緩」', () => {
+    const r = castDaZhuang();
+    const info = detectIntradayHour('今晚建議幾點去', r.dayStem, r.dayBranch, r.yaoList, r.monthBranch, r.dayGanZhi, r.hourBranch, r.advanced.tripleHarmonies);
+    const hai = info.upcomingHours.find(h => h.branch === '亥');
+    const mao = info.upcomingHours.find(h => h.branch === '卯');
+    if (hai) {
+      expect(hai.riskTag).not.toBe('平緩');
+      expect(hai.note).toContain('生合');
+    }
+    if (mao) {
+      expect(mao.riskTag).not.toBe('平緩');
+      expect(mao.note).toContain('沖5爻變');
+    }
+  });
+
+  it('[P1] 日墓狀態同步進入仲裁表與結算表折損欄，化進神不含「後勢看漲」', () => {
+    const r = castDaZhuang();
+    const c2 = r.canonicalLineStates.find(c => c.position === 2);
+    expect(c2.flags).toContain('日墓');
+    const l2Row = r.netImpactLedger.find(a => a.position === 2);
+    expect(l2Row.discounts.some(d => d.includes('日墓'))).toBe(true);
+    for (const cr of r.changeRelations) {
+      expect(cr.plainText).not.toContain('後勢看漲');
+    }
+  });
+});
+
 describe('回歸案例 #10｜YA8 退回修正：月令權重正負號・副用神兼忌神標籤', () => {
   const Q10 = '家具修復課會更順嗎';
   const castZhen10 = () => castLiuYao({

@@ -1093,26 +1093,51 @@ export function estimateYingQi(ctx = {}) {
   if (isRiskPolarity && hasExplicitUseGod) {
     const drainBranches = Object.keys(BRANCH_ELEMENT).filter(b => GENERATES[god.element] === BRANCH_ELEMENT[b]);
     const tabooDesc = taboo ? `忌神（解厄子孫）${taboo.position}爻${taboo.branch}（旺衰：${taboo.strength?.level || '平'}${tabooStateTag(taboo)}）` : '解厄子孫不顯';
-    plainText = `風險用神（${god.relative}）${god.position}爻${god.branch}（旺衰：${god.strength?.level || '平'}${onMonthNote(god)}）${godStrong ? '偏強（風險升溫）' : '偏弱（風險受抑）'}，${tabooDesc}${originNote}。`;
+    const godRow = (netImpactLedger || []).find(a => a.label === '主用神');
+    const godNetMatch = godRow?.externalAxis?.match(/加權淨分：([+-]?[\d.]+)/);
+    const godNetVal = godNetMatch ? parseFloat(godNetMatch[1]) : null;
+    const godDynamicLabel = godNetVal !== null
+      ? (godNetVal <= -1
+        ? `月令底子雖「${god.strength?.level || '平'}」，但動態淨分 ${godNetVal} 受解厄力牽制（攻守拉扯）`
+        : (godNetVal >= 1 ? `動態淨分 +${godNetVal} 偏強（風險升溫）` : `動態淨分 ${godNetVal} 持平拉扯`))
+      : (godStrong ? '偏強（風險升溫）' : '偏弱（風險受抑）');
+    plainText = `風險用神（${god.relative}）${god.position}爻${god.branch}（靜態：${god.strength?.level || '平'}${onMonthNote(god)}）→ ${godDynamicLabel}，${tabooDesc}${originNote}。`;
     const riskHigh = [];
     const reliefWin = [];
-    if (daysUntilBranch(dayBranch, god.branch)) riskHigh.push(`約${daysUntilBranch(dayBranch, god.branch)}日後${god.branch}日（用神值日・風險升溫）`);
+    const sideEffectNote = (br) => {
+      const notes = [];
+      for (const th of (Array.isArray(tripleHarmonies) ? tripleHarmonies : [])) {
+        if (th.missing === br || (Array.isArray(th.missing) && th.missing.includes(br))) {
+          notes.push(`兼補${th.name}`);
+        }
+      }
+      const chgHit = lines.filter(l => l.changedLine?.branch === br);
+      if (chgHit.length) notes.push(`兼值${chgHit.map(l => `${l.position}爻變${br}`).join('、')}`);
+      return notes.length ? `・${notes.join('・')}` : '';
+    };
+    if (daysUntilBranch(dayBranch, god.branch)) riskHigh.push(`約${daysUntilBranch(dayBranch, god.branch)}日後${god.branch}日（用神值日・風險升溫${sideEffectNote(god.branch)}）`);
     for (const orgB of Object.keys(BRANCH_ELEMENT).filter(b => GENERATES[BRANCH_ELEMENT[b]] === god.element)) {
       const d = daysUntilBranch(dayBranch, orgB);
-      if (d && d <= 6) riskHigh.push(`約${d}日後${orgB}日（生扶官鬼・風險偏高）`);
+      if (d && d <= 6) riskHigh.push(`約${d}日後${orgB}日（生扶官鬼・風險偏高${sideEffectNote(orgB)}）`);
     }
     for (const db of drainBranches) {
       const d = daysUntilBranch(dayBranch, db);
-      if (d && d <= 8) reliefWin.push(`約${d}日後${db}日（洩耗官鬼・緩衝偏弱／拉扯）`);
+      if (d && d <= 8) reliefWin.push(`約${d}日後${db}日（洩耗官鬼・緩衝偏弱／拉扯${sideEffectNote(db)}）`);
     }
     if (taboo && daysUntilBranch(dayBranch, taboo.branch)) {
-      reliefWin.push(`約${daysUntilBranch(dayBranch, taboo.branch)}日後${taboo.branch}日（忌神子孫值日・解厄緩衝）`);
+      reliefWin.push(`約${daysUntilBranch(dayBranch, taboo.branch)}日後${taboo.branch}日（忌神子孫值日・解厄緩衝${sideEffectNote(taboo.branch)}）`);
+    }
+    // 兼列變爻值日（例：2日後酉日值5爻變丁酉）
+    for (const l of lines.filter(x => x.changedLine && x.role === '忌神')) {
+      const d = daysUntilBranch(dayBranch, l.changedLine.branch);
+      if (d && d <= 6) reliefWin.push(`約${d}日後${l.changedLine.branch}日（值${l.position}爻變${l.changedLine.branch}・解厄增強）`);
     }
     const riskHeader = '【避險用神極性】官鬼強＝風險升溫，子孫（忌神）強＝解厄力佳；切勿將風險逢生或值日誤作求成轉機。';
     const highText = riskHigh.length ? ` 風險升溫窗：${[...new Set(riskHigh)].slice(0, 3).join('／')}。` : '';
-    const reliefText = reliefWin.length ? ` 洩耗緩衝窗：${[...new Set(reliefWin)].slice(0, 3).join('／')}。` : '';
+    const reliefText = reliefWin.length ? ` 洩耗緩衝窗：${[...new Set(reliefWin)].slice(0, 4).join('／')}。` : '';
+    const riskEffect = (godNetVal !== null ? godNetVal >= 1 : godStrong) ? 'negative' : 'neutral';
     return {
-      pattern: godStrong ? '風險偏強（宜避險）' : '風險偏弱（仍留戒心）',
+      pattern: riskEffect === 'negative' ? '風險偏強（宜避險）' : '風險拉扯（仍留戒心）',
       targetBranch: target,
       targetMonth: monthBranch,
       targetDay: dayBranch,
@@ -1125,7 +1150,7 @@ export function estimateYingQi(ctx = {}) {
       hasExplicitUseGod,
       useGodPolarity,
       plainText: `${riskHeader}${plainText}${highText}${reliefText}`,
-      effect: godStrong ? 'negative' : 'neutral',
+      effect: riskEffect,
       windows
     };
   }

@@ -409,7 +409,12 @@ function castLiuYao(options = {}) {
     const isVoid = st.includes('空');
     const isDayBreak = st.includes('日破');
     const flag = isVoid && isDayBreak ? '空破並見' : isDayBreak ? '日破' : isVoid ? '旬空' : st.includes('月破') ? '月破' : '';
-    const extraStates = st.filter(x => !['空', '日破', '月破'].includes(x));
+    const tombBranches = { 木: '未', 火: '戌', 土: '戌', 金: '丑', 水: '辰' };
+    const isDayTomb = Boolean(dayBranch && tombBranches[l.element] === dayBranch);
+    const extraStates = [
+      ...st.filter(x => !['空', '日破', '月破'].includes(x)),
+      ...(isDayTomb ? ['日墓'] : [])
+    ];
     const extraText = extraStates.length ? `；兼見${extraStates.join('、')}` : '';
     const body = flag === '空破並見'
       ? '忌沖起：空且日破、非旺相，按散亂難用論'
@@ -557,10 +562,12 @@ function buildSummary(ctx) {
     const shiUseGodNote = useGod.isShi ? '（※ 用神持世：核心訊號）' : '';
     const stateText = useGod.states?.length ? `，目前${useGod.states.join('、')}` : '';
     const strengthDesc = {
-      旺: '力量充沛，事在人為',
-      相: hasHeadwinds ? '單看月日底子尚可，但卦中有逆風牽制，宜審慎推進' : '中上之勢，可放心推進',
-      平: '力量中性，進退皆可但無明顯優勢',
-      衰: '力量偏弱，需要外部協助'
+      旺: ctx.useGodPolarity === 'risk' ? '靜態當令偏強（風險基數偏高）' : '力量充沛，事在人為',
+      相: ctx.useGodPolarity === 'risk'
+        ? '靜態月日有氣（風險基數仍在，須併參動態淨分與解厄力道）'
+        : (hasHeadwinds ? '單看月日底子尚可，但卦中有逆風牽制，宜審慎推進' : '中上之勢，可放心推進'),
+      平: ctx.useGodPolarity === 'risk' ? '靜態力量中性（風險未完全消退）' : '力量中性，進退皆可但無明顯優勢',
+      衰: ctx.useGodPolarity === 'risk' ? '靜態力量偏弱（風險底子較低）' : '力量偏弱，需要外部協助'
     }[strength.level] || '';
 
     const hiddenHostLine = useGod.isHidden ? yaoList.find(l => l.position === useGod.hiddenHost) : null;
@@ -616,11 +623,14 @@ function buildSummary(ctx) {
         (kongLines.length
           ? `其中${kongLines.map(l => `${l.position}爻${l.relative}${l.role && l.role !== '閒神' ? `（${l.role}）` : ''}`).join('、')}落在空亡範圍。` +
             kongLines.map(l => {
-              if (l.role === '忌神' || l.role === '仇神') {
-                return `${l.position}爻兼${l.role}：空亡代表阻礙暫懸，可趁出空前推進，但要防填實後阻力轉重，不宜主動去「落實」它。`;
-              }
               if (ctx.useGodPolarity === 'risk' && (l.role === '用神' || l.role === '原神')) {
                 return `${l.position}爻為風險／助長風險之${l.role}：逢空代表風險暫未落地，但要防出空填實，不宜主動觸發。`;
+              }
+              if (ctx.useGodPolarity === 'risk' && (l.role === '忌神' || l.role === '仇神')) {
+                return `${l.position}爻兼${l.role}：空亡代表削弱風險之力量暫懸未實，出空後方能真正緩衝，切勿趁空冒險。`;
+              }
+              if (l.role === '忌神' || l.role === '仇神') {
+                return `${l.position}爻兼${l.role}：空亡代表阻礙暫懸，可趁出空前推進，但要防填實後阻力轉重，不宜主動去「落實」它。`;
               }
               if (l.role === '用神' || l.role === '原神') {
                 return `${l.position}爻為${l.role}：這一部分需要「實做」才會落實，光靠計畫容易延後。`;
@@ -735,12 +745,12 @@ function buildAdvice({ scenario, hexagram, useGod, strength, movingLines, change
     const netNote = netMatch ? `（動態加權淨分 ${netMatch[1]}：${godRow.verdict}）` : '';
     if (useGodPolarity === 'risk') {
       const netVal = netMatch ? parseFloat(netMatch[1]) : 0;
-      if (s === '旺' || s === '相' || netVal >= 2) {
+      if (netMatch && netVal <= -1) {
+        parts.push(`風險用神（${useGod.relative}）靜態雖為「${s}」，但動態已受制承壓${netNote}：風險與解厄力量拉扯，仍宜保守避險、勿輕忽硬闖。`);
+      } else if (netVal >= 1 || (!netMatch && (s === '旺' || s === '相'))) {
         parts.push(`風險用神（${useGod.relative}）偏強${netNote}，代表壓力與潛在風險正在升溫，建議暫緩或保守避險，勿硬闖。`);
-      } else if (s === '衰' || netVal <= -2) {
-        parts.push(`風險用神（${useGod.relative}）偏弱${netNote}，外部阻力相對受制，但仍須確認邊界條件。`);
       } else {
-        parts.push(`風險用神（${useGod.relative}）力量中性${netNote}，風險並未完全解除，宜控管敞口、留退路。`);
+        parts.push(`風險用神（${useGod.relative}）力量拉扯持平${netNote}，風險並未完全解除，宜控管敞口、留退路。`);
       }
     } else if (s === '旺' || s === '相') {
       if (headwinds.length) {

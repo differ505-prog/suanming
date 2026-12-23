@@ -677,10 +677,22 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
           notes.push(`合${l.position}爻世${l.branch}`);
           riskTags.push('合世牽絆');
         }
+        // 生合用神（例：己亥時生合2爻甲寅官鬼）——與流日「亥日生扶官鬼」共用同一地支判定
+        const EL = { 子: '水', 丑: '土', 寅: '木', 卯: '木', 辰: '土', 巳: '火', 午: '火', 未: '土', 申: '金', 酉: '金', 戌: '土', 亥: '水' };
+        const GEN = { 木: '火', 火: '土', 土: '金', 金: '水', 水: '木' };
+        if (l.role === '用神' && (GEN[EL[hBranch]] === EL[l.branch] || (COMBINE[l.branch] === hBranch && l.branch !== hBranch))) {
+          notes.push(`生合${l.position}爻用神${l.relative}${l.branch}`);
+          riskTags.push(l.relative === '官鬼' ? '生合官鬼・風險升溫' : '生合用神');
+        }
         if (l.changedLine?.branch === hBranch) {
           const clRel = l.changedLine.relative ? `・${l.changedLine.relative}` : '';
           notes.push(`值${l.position}爻變${hBranch}${clRel}${(l.changedLine.kong || (l.states || []).includes('化空')) ? '（化空）' : ''}`);
           if (l.changedLine.relative === '官鬼') riskTags.push('值變官・風險升溫');
+        }
+        if (l.changedLine?.branch && CLASH[l.changedLine.branch] === hBranch) {
+          const clRel = l.changedLine.relative ? `・${l.changedLine.relative}` : '';
+          notes.push(`沖${l.position}爻變${l.changedLine.branch}${clRel}`);
+          riskTags.push(l.role === '忌神' ? '沖變爻忌神・緩衝減弱' : '沖變爻');
         }
         if (l.hiddenLine?.branch === hBranch) {
           notes.push(`值${l.position}爻伏神${l.hiddenLine.relative}${hBranch}（出伏）`);
@@ -698,7 +710,9 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
       const uniqueRisks = [...new Set(riskTags)];
       const direction = uniqueRisks.some(t => /風險升溫|官伏出|值官|沖世|值變官/.test(t))
         ? '風險升溫'
-        : (uniqueRisks.some(t => /沖原神|合世|補三合缺支|沖起卦日/.test(t)) ? '雙向波動' : (uniqueRisks.length ? '留意引動' : '平緩'));
+        : (uniqueRisks.some(t => /緩衝減弱/.test(t))
+          ? '緩衝偏弱'
+          : (uniqueRisks.some(t => /沖原神|合世|補三合缺支|沖起卦日/.test(t)) ? '雙向波動' : (uniqueRisks.length ? '留意引動' : '平緩')));
       list.push({
         step,
         dayOffset,

@@ -558,7 +558,7 @@ export function computeChangeRelations(ctx) {
     relations.push({
       type: '化進神',
       effect: 'positive',
-      plainText: `${original.branch}化${changed.branch}屬化進神，力量逐漸增強，後勢看漲。`
+      plainText: `${original.branch}化${changed.branch}屬化進神，該爻自身力量逐漸增強。`
     });
   }
   if (BRANCH_REGRESS[original.branch] === changed.branch) {
@@ -1099,6 +1099,7 @@ export function buildInteractions(ctx) {
       const combNote = isCombine ? `且${cl.branch}${t.line.branch}相合` : '';
       const extraNote = [clashNote, combNote].filter(Boolean).join('、');
 
+      const tStateBad = (!t.line.moving && (t.line.states || []).filter(s => s === '日破' || s === '月破' || s === '空')) || [];
       const desc = rel === '生'
         ? `後續力量偏向補益${t.label}`
         : (rel === '剋'
@@ -1108,7 +1109,9 @@ export function buildInteractions(ctx) {
             : (isXie
               ? `後續力量會洩耗${t.label}之氣`
               : (isTargetOvercomes
-                ? `反受${t.label}五行相剋（耗損${t.label}之力）`
+                ? (tStateBad.length
+                  ? `五行名義受${t.label}相剋，但${t.label}靜守且處「${tStateBad.join('・')}」，當下難實際制衡`
+                  : `反受${t.label}五行相剋（耗損${t.label}之力）`)
                 : `牽動${t.label}`))));
 
       push('變爻', `變爻 ${cl.stem}${cl.branch}`, `${t.label} ${t.line.stem}${t.line.branch}`, isClash ? `${rel}沖` : rel, effect,
@@ -1242,19 +1245,28 @@ export function buildNetImpactLedger(ctx = {}) {
       if (BRANCH_COMBINE[line.branch] === monthBranch) discounts.push(`月合${monthBranch}（合絆，輸出受牽制）`);
     }
 
-    // 日辰（日沖一律入阻力欄，不得因 effect 標為 neutral 而漏列）
+    // 日辰（日沖一律入阻力欄；日洩／日合同步寫入避免世爻漏記）
     if (dayBranch) {
       const dj = judgeDayRelation(dayBranch, line);
       const dayClash = BRANCH_CLASH[line.branch] === dayBranch;
+      const dEl = BRANCH_ELEMENT[dayBranch];
       if (dj.effect === 'positive') helps.push(`日${dayBranch}${dj.relation}`);
       else if (dj.effect === 'negative') drags.push(`日${dayBranch}${dj.relation}`);
       else if (dj.relation === '比和') helps.push(`日${dayBranch}同氣`);
       else if (dj.relation === '耗') drags.push(`耗於日${dayBranch}`);
+      else if (GENERATES[line.element] === dEl) drags.push(`洩於日${dayBranch}`);
       if (dayClash && !drags.some(d => d.includes('日沖') || d.includes(`日${dayBranch}沖`) || d.includes(`日${dayBranch}日破`))) {
         drags.push(`日${dayBranch}沖（${line.moving ? '動爻受沖' : ((line.states || []).includes('暗動') ? '暗動' : '日破')}）`);
       }
     }
 
+    // 日辰層：同步標註日墓（ELEMENT_TOMB）與日辰合絆（BRANCH_COMBINE）
+    if (dayBranch && ELEMENT_TOMB[line.element] === dayBranch) {
+      discounts.push(`日墓（入${dayBranch}墓，暫時受困）`);
+    }
+    if (dayBranch && BRANCH_COMBINE[line.branch] === dayBranch && !drags.some(d => d.includes('合')) && !helps.some(h => h.includes('合'))) {
+      discounts.push(`日合${dayBranch}（合絆）`);
+    }
     // 動爻
     for (const mv of moving) {
       if (mv.position === line.position) continue;
