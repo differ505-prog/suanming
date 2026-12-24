@@ -13,6 +13,29 @@ import { normalizeDiZhi } from './ziwei.js';
 import { BRANCH_ELEMENT } from './liuyao-core.js';
 import { inferUseGodFromQuestion, detectDecisionQuestion, extractDecisionIntent, detectIntradayHour } from './liuyao-scenarios.js';
 
+// 區間型提問的流時彙整：整段區間偏風險／偏緩解的時段與首尾範圍
+const intradayHoursRange = (hours = [], question = '') => {
+  let list = hours.filter(h => h && h.branch);
+  // 「中午以後到晚上睡覺前」等區間提問：以提問時段收斂起訖，勿把起卦前跨日時段列入結論
+  if (/中午/.test(question) && /(以後|之後|過後|開始|起)/.test(question)) {
+    const start = list.findIndex(h => h.branch === '午');
+    if (start >= 0) {
+      const end = /睡覺前|睡前|晚上/.test(question)
+        ? Math.max(start, list.findIndex(h => h.branch === '戌'))
+        : -1;
+      list = end >= start ? list.slice(start, end + 1) : list.slice(start);
+    }
+  }
+  if (!list.length) return null;
+  const first = list[0];
+  const last = list[list.length - 1];
+  const span = `${first.ganZhi}（約${String(first.approxHour).padStart(2, '0')}:00）至 ${last.ganZhi}（約${String(last.approxHour).padStart(2, '0')}:00）共 ${list.length} 時段`;
+  const risk = list.filter(h => /風險升溫/.test(h.riskTag || '')).map(h => h.ganZhi);
+  const relief = list.filter(h => /風險緩解/.test(h.riskTag || '')).map(h => h.ganZhi);
+  const brief = (arr) => (arr.length ? (arr.length > 4 ? `${arr.slice(0, 3).join('、')} 等 ${arr.length} 時段` : arr.join('、')) : '無');
+  return { span, risk: brief(risk), relief: brief(relief) };
+};
+
 // 建置期閉環稽核開關（僅私密部署開啟 ENABLE_LLM_AUDIT_LOOP=true；正式版由 esbuild tree-shake 完全移除）
 const ENABLE_LLM_AUDIT_LOOP = typeof __ENABLE_LLM_AUDIT_LOOP__ !== 'undefined' && __ENABLE_LLM_AUDIT_LOOP__ === true;
 const AUDIT_LOOP_APPENDIX = typeof __AUDIT_LOOP_APPENDIX__ !== 'undefined' ? __AUDIT_LOOP_APPENDIX__ : '';
@@ -236,11 +259,18 @@ function buildLiuYaoPrompt(ctx) {
       ).join('')
     : '';
   const upcomingHoursText = multiDayHoursText || ((Array.isArray(intradayHour?.upcomingHours) && intradayHour.upcomingHours.length)
-    ? `\n  ・【當日後續流時風險表】（起卦「${result.hourBranch || ''}時」起算，已排除過去時段）\n` +
-      intradayHour.upcomingHours.map(h => `    - [${h.tag}] ${h.ganZhi}（約${String(h.approxHour).padStart(2, '0')}:00）｜風險標籤：${h.riskTag}｜${h.note}`).join('\n')
+    ? (() => {
+      const hrs = intradayHoursRange(intradayHour.upcomingHours, question);
+      return `\n  ・【當日後續流時風險表】（起卦「${result.hourBranch || ''}時」起算，已排除過去時段${hrs ? `；區間彙整：${hrs.span}｜偏風險：${hrs.risk}｜偏緩解：${hrs.relief}` : ''}）\n` +
+        intradayHour.upcomingHours.map(h => `    - [${h.tag}] ${h.ganZhi}（約${String(h.approxHour).padStart(2, '0')}:00）｜風險標籤：${h.riskTag}｜${h.note}`).join('\n');
+    })()
     : '');
+  // 區間型提問：標題不得只抓起點時段的「無明顯日變沖合」，應直接由逐時矩陣聚合整段區間結論
+  const intradaySummary = intradayHoursRange(intradayHour?.upcomingHours || [], question);
   const intradayLine = intradayHour
-    ? (intradayHour.hour === null
+    ? (intradayHour.isRangePeriod && intradaySummary
+      ? `\n  ・當日流時窗口：${intradayHour.label}${intradaySummary.span}｜偏風險：${intradaySummary.risk}｜偏緩解：${intradaySummary.relief}（起點「${intradayHour.ganZhi}」：${intradayHour.note}）${upcomingHoursText}`
+      : intradayHour.hour === null
       ? `\n  ・明日單日檢核（提問問「明天」，不可跳過）：${intradayHour.label}「${intradayHour.ganZhi}」→ ${intradayHour.note}${upcomingHoursText}`
       : `\n  ・當日流時窗口：${intradayHour.label || intradayHour.hour + ':00'} 落「${intradayHour.ganZhi}」（${intradayHour.note}）${upcomingHoursText}`)
     : '';

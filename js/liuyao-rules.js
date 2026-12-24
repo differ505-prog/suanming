@@ -389,7 +389,8 @@ export function applyHiddenLines(ctx) {
       hiddenRelation: hiddenRel,
       // 出伏狀態
       canEmerge,
-      emergeReason: `${emergeReason}${hiddenStateNote}`
+      emergeReason: `${emergeReason}${hiddenStateNote}`,
+      overcomeByMoving: hiddenMovingOvercome
     };
 
     return { ...line, hiddenLine };
@@ -940,13 +941,15 @@ export function buildInteractions(ctx) {
       const hiddenTag = t.line.isHidden ? '（伏神）' : '';
       const tombNote = (dayBranch && ELEMENT_TOMB[t.line.element] === dayBranch) ? `；兼入日墓（${dayBranch}墓）` : '';
       const harmNote = (dayBranch && BRANCH_HARM[t.line.branch] === dayBranch) ? `；兼${dayBranch}${t.line.branch}相害（暗中折損）` : '';
+      // 相破為次要訊號：只在日辰五行剋制該爻時加註，避免主判語仍然正向
+      const breakNote = (dayBranch && dayJudge.relation === '剋' && [['子','酉'],['卯','午'],['寅','亥'],['辰','丑'],['巳','申'],['未','戌']].some(([a, b]) => (t.line.branch === a && dayBranch === b) || (t.line.branch === b && dayBranch === a)) && !harmNote) ? `；兼${dayBranch}${t.line.branch}相破（力道受損）` : '';
       push(
         '日辰',
         `日辰 ${dayGanZhi || dayBranch}`,
         `${t.label} ${t.line.stem}${t.line.branch}`,
         dayJudge.relation,
-        harmNote ? 'negative' : dayJudge.effect,
-        `日辰${dayGanZhi || dayBranch}對第${t.line.position}爻${t.label}${hiddenTag}${t.line.stem}${t.line.branch}${dayJudge.detail}${tombNote}${harmNote}${mbNote}${kongNote}。`
+        (harmNote || breakNote) ? 'negative' : dayJudge.effect,
+        `日辰${dayGanZhi || dayBranch}對第${t.line.position}爻${t.label}${hiddenTag}${t.line.stem}${t.line.branch}${dayJudge.detail}${tombNote}${harmNote}${breakNote}${mbNote}${kongNote}。`
       );
     }
 
@@ -1224,6 +1227,16 @@ export function buildInteractions(ctx) {
       flyEffect,
       `第${hh.position}爻${flyDetail}${flyStateNote ? `（${flyStateNote}）` : ''}。${h.emergeReason ? `（${h.emergeReason}）` : ''}`);
 
+    // 5a-2. 動爻剋伏神（仲裁表已採納者必須同步出現在五層因果流，不可僅見於飛伏說明）
+    for (const mover of (h.overcomeByMoving || [])) {
+      const mv = yaoList.find(x => mover.startsWith(`${x.position}爻動`));
+      if (mv) {
+        push('伏神', `動爻 ${mv.stem}${mv.branch}`, `伏神 ${h.stem}${h.branch}`,
+          '剋', 'negative',
+          `第${mv.position}爻動${mv.branch}剋伏神${h.stem}${h.branch}（${h.element}），壓制伏神出伏。`);
+      }
+    }
+
     // 5b. 伏神對其他目標角色的作用（嚴格排除伏神對自身的自我迴圈！）
     for (const t of targets) {
       if (!t.line) continue;
@@ -1297,6 +1310,8 @@ export function buildNetImpactLedger(ctx = {}) {
   }
 
   const moving = yaoList.filter(l => l.moving);
+  // 暗動效力等同動爻：必須計入助／阻，不得只出現在五層因果流
+  const forceMoving = [...moving, ...yaoList.filter(l => !l.moving && (l.states || []).includes('暗動'))];
 
   return actors.map(({ line, label }) => {
     const helps = [];
@@ -1338,22 +1353,24 @@ export function buildNetImpactLedger(ctx = {}) {
     if (dayBranch && BRANCH_COMBINE[line.branch] === dayBranch && !drags.some(d => d.includes('合')) && !helps.some(h => h.includes('合'))) {
       discounts.push(`日合${dayBranch}（合絆）`);
     }
-    // 動爻
-    for (const mv of moving) {
+    // 動爻（含暗動：暗動效力等同動爻，只是標註不同）
+    for (const mv of forceMoving) {
       if (mv.position === line.position) continue;
+      const isDark = !mv.moving;
+      const mvTag = isDark ? '暗動' : '動';
       const rel = relationOf(mv.element, line.element);
       const isXie = rel === 'null' && GENERATES[line.element] === mv.element;
       const isClash = BRANCH_CLASH[mv.branch] === line.branch;
       if (rel === '生') {
         const mb = (mv.states || []).includes('月破') ? '（月破打折）' : '';
-        helps.push(`${mv.position}爻${mv.branch}動生${mb}`);
+        helps.push(`${mv.position}爻${mv.branch}${mvTag}生${mb}`);
       } else if (rel === '剋') {
         const mb = (mv.states || []).includes('月破') ? '（月破力減）' : '';
-        drags.push(`${mv.position}爻${mv.branch}動剋${mb}`);
+        drags.push(`${mv.position}爻${mv.branch}${mvTag}剋${mb}`);
       } else if (isXie) {
-        drags.push(`${mv.position}爻${mv.branch}動洩`);
+        drags.push(`${mv.position}爻${mv.branch}${mvTag}洩`);
       }
-      if (isClash) drags.push(`${mv.position}爻${mv.branch}動沖`);
+      if (isClash) drags.push(`${mv.position}爻${mv.branch}${mvTag}沖`);
     }
     // 靜爻世應關係亦計入：相沖入阻力、相生入助力（不可只在摘要有、結算表卻漏計）
     if (line.isShi && yingYao && !yingYao.moving) {

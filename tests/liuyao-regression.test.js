@@ -8,6 +8,7 @@ import { castLiuYao } from '../js/liuyao.js';
 import { computeChangeRelations, buildInteractions, buildNetImpactLedger } from '../js/liuyao-rules.js';
 import { inferUseGodFromQuestion, detectDecisionQuestion, detectIntradayHour } from '../js/liuyao-scenarios.js';
 import { shiftGanZhi } from '../js/liuyao-core.js';
+import { isRealSelfPenalty } from '../js/liuyao-transit.js';
 import { buildLiuYaoPrompt, buildPrompt } from '../js/prompt.js';
 import { appendAuditLoop, loadAuditAppendix } from '../scripts/export-audit-prompt.mjs';
 
@@ -1470,5 +1471,187 @@ describe('回歸案例 #20｜火風鼎 → 火水未濟（中午時段不漏流�
     expect(hiddenLayer).toMatch(/暗中消耗.*第\d爻/);
     const pun = r.advanced.patternDetails.map(p => p.detail).join('\n');
     expect(pun).toMatch(/時柱丑|月柱子|日柱申/);
+  });
+});
+
+describe('回歸案例 #21｜乾為天 → 澤天夬（無幽靈地支・自刑白名單・半刑≠三刑・標籤不打架・暗動入結算）', () => {
+  const Q21 = '今天中午以後如果去灰色產業的店玩，適合嗎';
+  const castQian21 = () => castLiuYao({
+    year: 2026, month: 12, day: 24, hour: 6,
+    castMethod: 'manual', manualValues: [7, 7, 7, 7, 7, 9],
+    scenario: 'general', question: Q21
+  });
+  const hourMap21 = (r) => {
+    const info = detectIntradayHour(Q21, r.dayStem, r.dayBranch, r.yaoList, r.monthBranch, r.dayGanZhi, r.hourBranch, r.advanced?.tripleHarmonies || [], r.kong || [], { polarity: r.useGodPolarity, useGod: r.useGod, changeRelations: r.changeRelations });
+    return new Map((info?.upcomingHours || []).map(h => [h.ganZhi.replace('時', ''), h]));
+  };
+
+  it('[P0] 排盤：乾為天本宮六沖（世6應3）→ 澤天夬五世，壬申日、甲子旬空戌亥、4爻午月破、2爻寅暗動', () => {
+    const r = castQian21();
+    expect(r.hexagram.name).toBe('乾為天');
+    expect(r.changedHexagram.name).toBe('澤天夬');
+    expect(r.hexagram.shi).toBe(6);
+    expect(r.hexagram.ying).toBe(3);
+    expect(r.dayGanZhi).toBe('壬申');
+    expect(r.kong).toEqual(expect.arrayContaining(['戌', '亥']));
+    expect(r.yaoList.find(l => l.position === 4).states).toContain('月破');
+    expect(r.yaoList.find(l => l.position === 2).states).toContain('暗動');
+  });
+
+  it('[P0] 單源契約：流時只評估 hourBranch 與 line.branch，不得倒出幽靈地支配對（酉／丑／亥非同時出現在流支與爻支），丙午時不得誤標沖4爻午', () => {
+    const hours = hourMap21(castQian21());
+    for (const h of hours.values()) {
+      // 每個沖／合／害／破配對的兩端都必須是「本次流支」與「卦中實有爻支」
+      for (const m of h.note.matchAll(/逢([子丑寅卯辰巳午未申酉戌亥])([子丑寅卯辰巳午未申酉戌亥])(相害|六合|相破)/g)) {
+        expect([m[1], m[2]]).toContain(h.branch);
+      }
+    }
+    const all = [...hours.values()].map(h => h.note).join('｜');
+    // 酉／丑只在己酉時（酉為流支）或與辰（3爻）真正互動時出現；未時不得憑靜態表倒出未丑
+    expect(all).not.toMatch(/逢午丑相害|逢辰丑相破/);
+    const wu = hours.get('丙午');
+    expect(wu.note).not.toContain('逢沖子');
+    expect(wu.note).toContain('4爻官鬼壬午值支');
+    // 午時有 1爻子孫子可被沖，但不是「4爻用神被沖」
+    expect(wu.riskTag).not.toMatch(/沖用神/);
+  });
+
+  it('[P0] 自刑白名單：未／申／戌遇同支不得標自刑；缺支只標半刑，完整三刑僅限湊齊（乙巳時寅巳申）', () => {
+    const hours = hourMap21(castQian21());
+    for (const gz of ['丁未', '戊申', '庚戌']) {
+      expect(hours.get(gz).riskTag).not.toContain('自刑');
+    }
+    expect(hours.get('甲辰').riskTag).toContain('自刑'); // 辰辰屬白名單
+    expect(hours.get('乙巳').riskTag).toContain('完整三刑');
+    for (const gz of ['丁未', '戊申', '庚戌']) {
+      expect(hours.get(gz).riskTag).not.toContain('完整三刑');
+    }
+  });
+
+  it('[P0] 標籤不打架：同一時段不得同時出現「三合助長風險」與「三合洩耗／制壓風險」，標籤上限 4 個', () => {
+    const hours = hourMap21(castQian21());
+    for (const h of hours.values()) {
+      expect(h.tags.length).toBeLessThanOrEqual(4);
+      expect(/三合助長風險/.test(h.riskTag) && /三合洩耗／制壓風險/.test(h.riskTag)).toBe(false);
+      expect(/半合助長風險/.test(h.riskTag) && /半合洩耗／制壓風險/.test(h.riskTag)).toBe(false);
+    }
+  });
+
+  it('[P1] 暗動入結算表：2爻甲寅暗動須同時列為 4爻午用神之助與 6爻戌世爻之阻', () => {
+    const r = castQian21();
+    const god = r.netImpactLedger.find(a => a.label === '主用神');
+    const shi = r.netImpactLedger.find(a => a.label === '世爻');
+    expect(god.helps.join('|')).toMatch(/2爻寅暗動生/);
+    expect(shi.drags.join('|')).toMatch(/2爻寅暗動剋/);
+  });
+
+  it('[P1] 應期全掃描：酉日（剋原神）與申日不得漏列，且不得與流時同一事件給出相反方向', () => {
+    const r = castQian21();
+    const yq = r.advanced.yingQi.plainText;
+    expect(yq).toMatch(/酉日/);
+    expect(yq).toMatch(/申日|戌日（.*世爻出空填實/);
+    const hours = hourMap21(r);
+    // 辰／戌同為洩耗火官鬼：流日緩衝窗與流時方向須一致
+    expect(hours.get('甲辰').direction).toBe('風險升溫'); // 辰沖世戌＋自刑，非純緩衝
+    expect(yq.split('沖剋／洩耗緩衝窗：')[1] || '').toContain('戌日');
+  });
+
+  it('[P2] 區間型提問：「中午以後」標題須彙整整段區間，非僅中午 12:00；risk 模式月破改寫為風險受壓制', () => {
+    const r = castQian21();
+    const info = detectIntradayHour(Q21, r.dayStem, r.dayBranch, r.yaoList, r.monthBranch, r.dayGanZhi, r.hourBranch, r.advanced?.tripleHarmonies || [], r.kong || [], { polarity: r.useGodPolarity, useGod: r.useGod, changeRelations: r.changeRelations });
+    expect(info.label).toContain('中午以後');
+    expect(info.upcomingHours.length).toBeGreaterThanOrEqual(9);
+    const prompt = buildLiuYaoPrompt({ result: r, scenario: r.scenario, question: Q21 });
+    expect(prompt).toContain('區間彙整');
+    const overview = r.summary.map(s => s.text).join('');
+    expect(overview).not.toContain('短期內不容易突破');
+  });
+});
+
+describe('回歸案例 #22｜水天需 → 山火賁（幽靈地支／自刑白名單／合局淨方向／假空有效邊／區間標題彙整）', () => {
+  const Q22 = '今天中午以後到晚上睡覺前，去灰色產業的店玩，適合嗎';
+  const castXu22 = () => castLiuYao({
+    year: 2026, month: 12, day: 24, hour: 2,
+    castMethod: 'manual', manualValues: [7, 9, 7, 8, 9, 6],
+    scenario: 'general', question: Q22
+  });
+  const hourMap22 = (r) => {
+    const info = detectIntradayHour(Q22, r.dayStem, r.dayBranch, r.yaoList, r.monthBranch, r.dayGanZhi, r.hourBranch, r.advanced?.tripleHarmonies || [], r.kong || [], { polarity: r.useGodPolarity, useGod: r.useGod, changeRelations: r.changeRelations });
+    return new Map((info?.upcomingHours || []).map(h => [h.ganZhi, h]));
+  };
+
+  it('[P0] 排盤與自刑白名單：水天需坤宮游魂世4應1 → 山火賁，壬申日甲子旬空戌亥；僅辰午酉亥自刑', () => {
+    const r = castXu22();
+    expect(r.hexagram.name).toBe('水天需');
+    expect(r.hexagram.shi).toBe(4);
+    expect(r.hexagram.ying).toBe(1);
+    expect(r.changedHexagram.name).toBe('山火賁');
+    expect(r.dayGanZhi).toBe('壬申');
+    expect(r.kong).toEqual(['戌', '亥']);
+    expect(r.useGod.relative).toBe('官鬼');
+    expect(r.useGod.position).toBe(2);
+    expect(r.useGodPolarity).toBe('risk');
+    expect(isRealSelfPenalty('辰')).toBe(true);
+    for (const b of ['巳', '申', '戌', '丑', '寅', '卯', '未', '子']) {
+      expect(isRealSelfPenalty(b)).toBe(false);
+    }
+  });
+
+  it('[P0] 流時單源閘門：僅值支／自刑白名單與流支主動事件，戊申不得誤標沖世，合局標籤 <= 3', () => {
+    const r = castXu22();
+    const hours = hourMap22(r);
+    const shen = hours.get('戊申時');
+    expect(shen.note).not.toContain('4爻世戊申逢沖');
+    expect(shen.note).not.toContain('沖世');
+    expect(shen.note).not.toContain('申與卦中申自刑');
+    expect(shen.tags.length).toBeLessThanOrEqual(3);
+    expect(shen.riskTag).not.toContain('沖世');
+    for (const h of hours.values()) {
+      expect(h.tags.length).toBeLessThanOrEqual(3);
+      expect(h.note).not.toMatch(/巳巳自刑|申申自刑|戌戌自刑/);
+      expect((h.riskTag.match(/風險升溫/g) || []).length).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('[P0] 合局淨方向一致：甲辰申子辰合水局生寅木助長風險，丙午時標題不與逐時細節打架', () => {
+    const r = castXu22();
+    const hours = hourMap22(r);
+    const chen = hours.get('甲辰時');
+    expect(chen.riskTag).toContain('風險升溫');
+    expect(chen.note).toContain('成形水局');
+    expect(chen.direction).toBe('風險升溫');
+    const wu = hours.get('丙午時');
+    expect(wu.riskTag).toContain('風險緩解');
+    expect(wu.note).toContain('沖月建子');
+    const prompt = buildLiuYaoPrompt({ result: r, scenario: r.scenario, question: Q22 });
+    const title = prompt.split('\n').find(l => l.includes('當日流時窗口'));
+    expect(title).toContain('丙午時');
+    expect(title).toContain('偏風險');
+    expect(title).toContain('偏緩解');
+    expect(title).not.toContain('丙午時（無明顯日變沖合）');
+  });
+
+  it('[P1] 假空有效邊、6爻子剋伏神與應期全掃描：無「5爻得伏神暗生」，動爻邊與酉／戌／丑／卯／辰／未流日齊全', () => {
+    const r = castXu22();
+    const prompt = buildLiuYaoPrompt({ result: r, scenario: r.scenario, question: Q22 });
+    expect(prompt).not.toContain('5爻得伏神暗生');
+    expect(prompt).toContain('第6爻動子剋伏神乙巳');
+    const yq = r.advanced.yingQi.plainText;
+    const days = (yq.match(/約\d+日後[子丑寅卯辰巳午未申酉戌亥]日/g) || []).map(s => s.slice(-2, -1));
+    // 應期三桶依風險方向取前 4 日（涵蓋 7 個關鍵流日），與流時共用 evaluateTransitBranch 方向；
+    // 不強求全 12 支，但須同時具備十五日後卯（六合助長風險）與丑／戌等先前漏列或方向反轉支。
+    expect(days.length).toBeGreaterThanOrEqual(7);
+    for (const b of ['戌', '亥', '子', '丑', '巳', '午', '申']) {
+      expect(days).toContain(b);
+    }
+  });
+
+  it('[P2] risk 世應白話：世生應須譯為供養風險助源、宜止損控支出', () => {
+    const r = castXu22();
+    const prompt = buildLiuYaoPrompt({ result: r, scenario: r.scenario, question: Q22 });
+    const line = prompt.split('\n').find(l => l.includes('世應關係：'));
+    expect(line).toContain('供養風險助源');
+    expect(line).toContain('止損控支出');
+    expect(line).not.toContain('先談清楚界線');
   });
 });

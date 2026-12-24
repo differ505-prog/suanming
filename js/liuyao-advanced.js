@@ -656,7 +656,7 @@ export function analyzeFanyin(ctx = {}) {
  * @returns {object}
  */
 export function analyzeVoid(ctx = {}) {
-  const { kongBranches = [], dayBranch = null, monthBranch = null, useGod = null, yaoList = [] } = ctx;
+  const { kongBranches = [], dayBranch = null, monthBranch = null, useGod = null, yaoList = [], interactions = [] } = ctx;
   const voids = (Array.isArray(kongBranches) ? kongBranches : []).map(normBranch).filter(Boolean);
 
   if (voids.length === 0) {
@@ -713,7 +713,11 @@ export function analyzeVoid(ctx = {}) {
       const strong = l.strength?.level === '旺' || l.strength?.level === '相';
       const dayEl = db ? BRANCH_ELEMENT[db] : null;
       const hasDaySupport = Boolean(dayEl && (dayEl === l.element || GENERATES[dayEl] === l.element));
-      const hasHiddenSupport = (yaoList || []).some(h => h.hiddenLine && GENERATES[h.hiddenLine.element] === l.element);
+      // 伏神暗生必須有「確實作用該空爻」的有效邊（同爻位伏神或交互表載明）；不得因他爻有伏神就泛濫套用
+      const hasHiddenSupport = (yaoList || []).some(h =>
+        h.hiddenLine && h.hiddenLine.element && GENERATES[h.hiddenLine.element] === l.element &&
+        (h.position === l.position || (interactions || []).some(it => it.layer === '伏神' && it.plainText.includes(`伏神`) && it.plainText.includes(`第${l.position}爻`) && it.plainText.includes('生')))
+      );
       const isClashedByMoving = (yaoList || []).some(m => m.moving && m.position !== l.position && BRANCH_CLASH[m.branch] === l.branch);
       // 空破優先級：休囚靜爻逢空又逢日沖 → 空破（偏弱散亂難用），不得再列「沖起」
       if (db && dayClash && (isDayBroken || !strong)) {
@@ -1204,6 +1208,10 @@ export function estimateYingQi(ctx = {}) {
       // 合絆忌神：日支與解厄子孫相合，解厄力被牽制
       if (taboo && BRANCH_COMBINE[taboo.branch] === b) {
         addDay(b, `合絆忌神${taboo.branch}`, 'risk');
+      }
+      // 剋原神：日支五行剋原神，生源被斷
+      if (origin && OVERCOMES[bEl] === origin.element) {
+        addDay(b, `剋原神${origin.relative || ''}${origin.branch}`, 'risk');
       }
       for (const n of sideEffectNote(b)) addDay(b, n, 'mixed');
     }

@@ -634,6 +634,8 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
   const causalEdges = buildCausalEdges({ yaoList, monthBranch, tripleHarmonies, changeRelations });
   // 目標時段：晚上／傍晚／下午／中午等相對時段詞 → 強制展開涵蓋該時段的流時矩陣（不再固定截斷）
   const relativePeriodMatch = question.match(/(凌晨|半夜|早上|上午|中午|下午|傍晚|黃昏|晚上|今晚|夜裡|夜間)/);
+  // 區間型提問（「中午以後」「下午之後」）：時段是起點，不是單一鐘點，標題須彙整整段區間
+  const isRangePeriod = Boolean(relativePeriodMatch) && /(以後|之後|過後|開始|起)/.test(question);
   const targetPeriod = context.targetPeriod || (/中午/.test(question) ? 'noon'
     : /(晚上|今晚|夜裡|夜間)/.test(question) ? 'evening'
     : /(傍晚|黃昏)/.test(question) ? 'dusk'
@@ -691,6 +693,7 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
         approxHour: HOUR_MID[hBranch],
         note: [...new Set(notes)].join('、') || '無明顯日變沖合',
         riskTag: ev.riskTag,
+        tags: ev.topTags || [],
         direction: ev.direction
       });
     }
@@ -716,7 +719,7 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
     // 相對時段詞優先錨定目標時辰（例：「今天中午」→ 午時 11:00–13:00），不限於「幾點」字眼
     if (targetPeriod !== 'day' && PERIOD_HOUR[targetPeriod] !== undefined) {
       hour = PERIOD_HOUR[targetPeriod];
-      periodNote = PERIOD_LABEL[targetPeriod];
+      periodNote = isRangePeriod ? `${PERIOD_LABEL[targetPeriod].replace('約', '')}以後` : PERIOD_LABEL[targetPeriod];
     }
     if (/下午/.test(question)) { hour = 15; periodNote = '下午約'; }
     else if (/傍晚/.test(question)) { hour = 17; periodNote = '傍晚約'; }
@@ -859,6 +862,7 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
   if (castHourBranch) {
     built.upcomingHours = buildUpcomingHours(dayStem, dayBranch, castHourBranch, 0, null);
     built.targetPeriod = targetPeriod;
+    built.isRangePeriod = isRangePeriod;
   }
   return built;
 }

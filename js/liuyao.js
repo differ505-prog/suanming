@@ -365,7 +365,8 @@ function castLiuYao(options = {}) {
     hourBranch: pillars.hourBranch,
     kongBranches: kong,
     changeRelations,
-    useGodPolarity
+    useGodPolarity,
+    interactions
   });
   const netImpactLedger = buildNetImpactLedger({
     yaoList,
@@ -601,7 +602,11 @@ function buildSummary(ctx) {
             : '需注意：用神逢空亡，此事可能落空或延後，別把希望全押在這一項。')
           : '') +
         (useGod.states?.includes('日沖') ? '用神受日沖，容易生變或被迫調整，時程上要留彈性。' : '') +
-        (useGod.states?.includes('月破') ? '用神逢月破，外部大環境直接壓制這件事，短期內不容易突破。' : '') +
+        (useGod.states?.includes('月破')
+          ? (ctx.useGodPolarity === 'risk'
+            ? '用神逢月破，外部大環境直接壓制這件事，風險不易成形、暫時受到壓制。'
+            : '用神逢月破，外部大環境直接壓制這件事，短期內不容易突破。')
+          : '') +
         (useGod.states?.includes('暗動') ? '用神暗動，表面上沒事但底下正在變，看得出「無聲的進展」。' : '')
     });
   } else if (scenarioCfg.relative === '世爻') {
@@ -706,6 +711,10 @@ function getShiYingRelation(shiYao, yingYao, useGodPolarity = 'beneficial') {
     return `世爻（${shiYao.relative}）與應爻（${yingYao.relative}）同屬${shiEl}，雙方立場接近、頻率相近。這通常代表對方跟你想的是同一件事，但也代表彼此沒有明顯助力，${useGodPolarity === 'risk' ? '若決定行動仍須自行承擔風險與節奏。' : '需要靠你自己推進。'}`;
   }
   if (GENERATES[shiEl] === yingEl) {
+    if (useGodPolarity === 'risk') {
+      const sourceRel = yingYao.relative || '對方';
+      return `世爻${shiEl}生應爻${yingEl}，你的行動／花費持續供養風險助源（應爻${sourceRel}），宜止損控支出、勿再投入。${clashSuffix}`;
+    }
     return `世爻${shiEl}生應爻${yingEl}，你在供養對方。${clashSuffix || '這段關係需要你持續投入，對方未必等量回應，容易有「我付出比較多」的感受。要先談清楚界線。'}`;
   }
   if (GENERATES[yingEl] === shiEl) {
