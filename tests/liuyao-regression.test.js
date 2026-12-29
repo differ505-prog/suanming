@@ -1655,3 +1655,130 @@ describe('回歸案例 #22｜水天需 → 山火賁（幽靈地支／自刑白�
     expect(line).not.toContain('先談清楚界線');
   });
 });
+
+describe('回歸案例 #23｜火水未濟 → 乾為天（risk 剋世／官鬼出伏權重一致・伏於世下≠持世・合局單源・申空三刑・應期陽曆）', () => {
+  const Q23 = '1/2~1/3去灰色產業的店玩，會不會被查緝，今晚適合嗎';
+  const castWeiJi23 = () => castLiuYao({
+    year: 2026,
+    month: 12,
+    day: 29,
+    hour: 22,
+    castMethod: 'manual',
+    manualValues: [6, 7, 6, 7, 6, 7],
+    scenario: 'general',
+    question: Q23
+  });
+
+  it('[P0] 排盤：3爻世戊午兄弟、己亥官鬼伏於世下、丁丑日甲戌旬空申酉、risk 極性', () => {
+    const r = castWeiJi23();
+    expect(r.hexagram.name).toBe('火水未濟');
+    expect(r.changedHexagram.name).toBe('乾為天');
+    expect(r.dayGanZhi).toBe('丁丑');
+    expect(r.hourGanZhi).toBe('辛亥');
+    expect(r.kong).toEqual(['申', '酉']);
+    expect(r.calendarDate).toBe('2026/12/29');
+    expect(r.useGodPolarity).toBe('risk');
+    expect(r.useGod.relative).toBe('官鬼');
+    expect(r.useGod.branch).toBe('亥');
+    expect(r.useGod.isHidden).toBe(true);
+    expect(r.useGod.isHiddenUnderWorld).toBe(true);
+    expect(r.useGod.isWorldLine).toBe(false);
+    expect(r.useGod.isShi).toBe(false);
+    expect(r.yaoList[2].isShi).toBe(true);
+    expect(r.yaoList[2].stem + r.yaoList[2].branch).toBe('戊午');
+  });
+
+  it('[P0] risk 極性下「剋世／官鬼出伏值支」固定為風險升溫，辛亥時不得標風險緩解', () => {
+    const r = castWeiJi23();
+    const prompt = buildLiuYaoPrompt({ result: r, scenario: r.scenario, question: Q23 });
+    const hours = detectIntradayHour(
+      Q23, r.dayStem, r.dayBranch, r.yaoList, r.monthBranch,
+      r.dayGanZhi, r.hourBranch, r.advanced.tripleHarmonies, r.kong,
+      { polarity: r.useGodPolarity, useGod: r.useGod, changeRelations: r.changeRelations }
+    );
+    const hai = hours.upcomingHours.find(h => h.ganZhi === '辛亥時');
+    const zi = hours.upcomingHours.find(h => h.ganZhi === '壬子時');
+    expect(hai.riskTag).toContain('風險升溫');
+    expect(hai.riskTag).not.toContain('風險緩解');
+    expect(hai.tags).toContain('剋世');
+    expect(hai.note).toContain('3爻伏神官鬼己亥出伏值支');
+    expect(hai.note).toContain('亥水剋制3爻世兄弟午');
+    expect(hai.note).toContain('6爻應己巳逢沖亥');
+    expect(hai.netRiskScore).toBeGreaterThan(0);
+    expect(hai.riskDirection).toBe('風險升溫');
+    expect(zi.riskTag).toContain('風險升溫');
+    expect(zi.tags).toContain('剋世');
+    const yq = r.advanced.yingQi.plainText;
+    expect(yq).toContain('約10日後亥日（用神值日・沖應巳）');
+    expect(yq.split('風險升溫窗：')[1].split('。')[0]).toContain('約10日後亥日');
+    const currentWindowLine = prompt.split('\n').find(l => l.includes('當日流時窗口'));
+    expect(currentWindowLine).toContain('辛亥時（風險升溫');
+    expect(currentWindowLine).toContain('6爻應己巳逢沖亥');
+    expect(currentWindowLine).not.toContain('無明顯日變沖合');
+  });
+
+  it('[P0] 白話摘要拆開伏於世下與持世，risk 禁用主動啟動類伏神文案', () => {
+    const r = castWeiJi23();
+    const prompt = buildLiuYaoPrompt({ result: r, scenario: r.scenario, question: Q23 });
+    const useGodLine = prompt.split('\n').find(l => l.includes('用神狀態（'));
+    const adviceLine = prompt.split('\n').find(l => l.includes('・行動建議：'));
+    expect(useGodLine).toContain('伏於第3爻世爻之下');
+    expect(useGodLine).not.toContain('用神持世');
+    expect(adviceLine).toContain('暫處潛伏');
+    expect(adviceLine).toContain('切勿主動觸發');
+    expect(adviceLine).not.toContain('主動去啟動、創造機會');
+  });
+
+  it('[P1] 合局與五行生剋單源：缺支不標成形、空支不入成形、土水非比和、木土非洩耗', () => {
+    const r = castWeiJi23();
+    const prompt = buildLiuYaoPrompt({ result: r, scenario: r.scenario, question: Q23 });
+    const hours = detectIntradayHour(
+      Q23, r.dayStem, r.dayBranch, r.yaoList, r.monthBranch,
+      r.dayGanZhi, r.hourBranch, r.advanced.tripleHarmonies, r.kong,
+      { polarity: r.useGodPolarity, useGod: r.useGod, changeRelations: r.changeRelations }
+    );
+    const byName = (name) => hours.upcomingHours.find(h => h.ganZhi === name);
+    const hai = byName('辛亥時');
+    const zi = byName('壬子時');
+    const chou = byName('癸丑時');
+    const yin = byName('甲寅時');
+    expect(hai.note).toContain('拱合木局（缺中神卯）');
+    expect(hai.note).not.toContain('成形木局');
+    expect(zi.note).not.toContain('比和（非因合而扶助）');
+    expect(zi.note).toContain('半合水局（中神在內・缺申）');
+    expect(chou.note).toContain('空損金局（參與支酉落旬空，不成形）');
+    expect(chou.note).not.toContain('成形金局');
+    expect(yin.note).toContain('缺戌');
+    expect(yin.note).not.toContain('拱合火局（缺中神）');
+    expect(prompt).toContain('（無成形三合局）');
+  });
+
+  it('[P1] 無恩之刑標註申落旬空，與流時空亡／沖合陣列同步', () => {
+    const r = castWeiJi23();
+    const prompt = buildLiuYaoPrompt({ result: r, scenario: r.scenario, question: Q23 });
+    const punishment = prompt.split('\n').find(l => l.includes('無恩之刑'));
+    expect(punishment).toContain('參與支申落旬空');
+    expect(punishment).toContain('刑力打折');
+    expect(prompt).toContain('申亥相害');
+  });
+
+  it('[P2] 應期給陽曆對照、calendarDate／factorBreakdown，午日與巳日套用一致門檻', () => {
+    const r = castWeiJi23();
+    const prompt = buildLiuYaoPrompt({ result: r, scenario: r.scenario, question: Q23 });
+    const yq = r.advanced.yingQi;
+    expect(prompt).toContain('起卦陽曆：2026/12/29');
+    expect(prompt).toContain('應期時窗結算（netRiskScore／calendarDate／factorBreakdown）');
+    const noon = yq.dayWindows.find(w => w.days === 5 && w.branch === '午');
+    const si = yq.dayWindows.find(w => w.days === 4 && w.branch === '巳');
+    expect(noon.calendarDate).toBe('2027/01/03');
+    expect(noon.netRiskScore).toBe(0);
+    expect(noon.riskDirection).toBe('雙向拉扯窗');
+    expect(noon.factorBreakdown.risk).toContain('合絆忌神未');
+    expect(noon.factorBreakdown.relief.some(x => x.includes('月破'))).toBe(true);
+    expect(si.calendarDate).toBe('2027/01/02');
+    expect(si.riskDirection).toBe('雙向拉扯窗');
+    expect(yq.plainText).toContain('雙向拉扯窗：約4日後巳日');
+    expect(yq.plainText).toContain('約5日後午日');
+    expect(yq.plainText.split('風險升溫窗：')[1].split('。')[0]).not.toContain('午日');
+  });
+});

@@ -275,7 +275,14 @@ function buildLiuYaoPrompt(ctx) {
       : `\n  ・當日流時窗口：${intradayHour.label || intradayHour.hour + ':00'} 落「${intradayHour.ganZhi}」（${intradayHour.note}）${upcomingHoursText}`)
     : '';
   const yingQiText = result.advanced?.yingQi
-    ? `  ・${result.advanced.yingQi.plainText}`
+    ? `  ・${result.advanced.yingQi.plainText}` +
+      (result.calendarDate ? `\n  ・起卦陽曆：${result.calendarDate}（${result.dayGanZhi}日・${result.hourGanZhi}時）` : '') +
+      (Array.isArray(result.advanced.yingQi.dayWindows) && result.advanced.yingQi.dayWindows.length
+        ? `\n  ・應期時窗結算（netRiskScore／calendarDate／factorBreakdown）：` +
+          result.advanced.yingQi.dayWindows.map(w =>
+            `${w.ganZhi || w.branch}日[${w.calendarDate || '—'}] ${w.riskDirection} netRiskScore=${w.netRiskScore}（升溫：${w.factorBreakdown.risk.join('、') || '無'}；降溫：${w.factorBreakdown.relief.join('、') || '無'}）`
+          ).join('／')
+        : '')
     : '  （卦象未直接給出應期線索）';
 
   // 指定日期／多日全維度事件陣列：與流時徹底解耦，標題必須標明「流日干支」（例：壬申日／癸酉日）而非時辰干支

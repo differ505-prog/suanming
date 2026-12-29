@@ -631,7 +631,7 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
   const polarity = context.polarity || 'beneficial';
   const useGod = context.useGod || null;
   const changeRelations = context.changeRelations || [];
-  const causalEdges = buildCausalEdges({ yaoList, monthBranch, tripleHarmonies, changeRelations });
+  const causalEdges = buildCausalEdges({ yaoList, monthBranch, tripleHarmonies, changeRelations, kongBranches });
   // 目標時段：晚上／傍晚／下午／中午等相對時段詞 → 強制展開涵蓋該時段的流時矩陣（不再固定截斷）
   const relativePeriodMatch = question.match(/(凌晨|半夜|早上|上午|中午|下午|傍晚|黃昏|晚上|今晚|夜裡|夜間)/);
   // 區間型提問（「中午以後」「下午之後」）：時段是起點，不是單一鐘點，標題須彙整整段區間
@@ -687,6 +687,8 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
         step: list.length,
         dayOffset,
         dayGanZhi: dayLabel,
+        dayStem: dayInfo.stem,
+        dayBranch: dayInfo.branch,
         tag: list.length === 0 ? '當下' : (isCrossDay ? `跨日・${dayLabel}` : '後續'),
         ganZhi: `${hStem}${hBranch}時`,
         branch: hBranch,
@@ -694,7 +696,10 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
         note: [...new Set(notes)].join('、') || '無明顯日變沖合',
         riskTag: ev.riskTag,
         tags: ev.topTags || [],
-        direction: ev.direction
+        direction: ev.direction,
+        netRiskScore: ev.riskScore - ev.reliefScore,
+        riskDirection: ev.direction,
+        voidFlags: [...new Set([...(kongBranches || []), ...(ev.voidFlags || [])])]
       });
     }
     return list;
@@ -803,7 +808,10 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
       ganZhi: `${targetStem}${targetBranch}日`,
       events,
       direction: ev.direction,
-      note: ev.note
+      netRiskScore: ev.riskScore - ev.reliefScore,
+      riskDirection: ev.direction,
+      note: ev.note,
+      calendarDate: null
     };
   };
   const buildTomorrowEvents = () => buildDayEvents(1, '明日（+1日）');
@@ -851,10 +859,10 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
   const built = tomorrow
     ? buildHour(hour, `${periodNote}${hour}:00`, tomorrow.stem, tomorrow.branch)
     : buildHour(hour, `${periodNote}${hour}:00`);
-  if (!built) return null;
   if (tomorrow) {
     built.events = tomorrow.events;
     built.eventsDayGanZhi = tomorrow.ganZhi;
+    built.calendarDate = tomorrow.calendarDate;
     built.note = [built.note, `${tomorrow.label.replace(/（.*）/, '')}${tomorrow.ganZhi}：${tomorrow.events.length ? tomorrow.events.map(e => e.text).join('、') : '無爻位／伏神／月建值日或逢沖'}`].filter(Boolean).join('；');
   }
   if (multiDayEvents.length) built.multiDayEvents = multiDayEvents;
@@ -863,6 +871,15 @@ export function detectIntradayHour(question, dayStem, dayBranch, yaoList = [], m
     built.upcomingHours = buildUpcomingHours(dayStem, dayBranch, castHourBranch, 0, null);
     built.targetPeriod = targetPeriod;
     built.isRangePeriod = isRangePeriod;
+  }
+  // 單一權威結算：僅「今晚／當下起算」時段（非明確鐘點提問）的摘要由 upcomingHours[0] 渲染，與明細同源
+  if (!tomorrow && !m && Array.isArray(built.upcomingHours) && built.upcomingHours.length) {
+    const current = built.upcomingHours[0];
+    built.note = `${current.ganZhi}（${current.riskTag}）：${current.note}`;
+    built.riskTag = current.riskTag;
+    built.netRiskScore = current.netRiskScore;
+    built.riskDirection = current.riskDirection;
+    built.voidFlags = current.voidFlags;
   }
   return built;
 }

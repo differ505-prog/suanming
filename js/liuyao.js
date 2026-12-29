@@ -364,6 +364,10 @@ function castLiuYao(options = {}) {
     yearBranch: pillars.yearBranch,
     hourBranch: pillars.hourBranch,
     kongBranches: kong,
+    dayGanZhi,
+    calendarYear: year,
+    calendarMonth: month,
+    calendarDay: day,
     changeRelations,
     useGodPolarity,
     interactions
@@ -397,6 +401,10 @@ function castLiuYao(options = {}) {
       yearBranch: pillars.yearBranch,
       hourBranch: pillars.hourBranch,
       kongBranches: kong,
+      dayGanZhi,
+      calendarYear: year,
+      calendarMonth: month,
+      calendarDay: day,
       changeRelations,
       useGodPolarity,
       netImpactLedger
@@ -498,6 +506,7 @@ function castLiuYao(options = {}) {
     yearBranch: pillars.yearBranch,
     hourBranch: pillars.hourBranch,
     isLateZiHour: pillars.isLateZiHour,
+    calendarDate: `${year}/${String(month).padStart(2, '0')}/${String(day).padStart(2, '0')}`,
     questionMapping: inferredQuestionMapping,
     useGodPolarity,
     changeRelations,
@@ -568,7 +577,16 @@ function buildSummary(ctx) {
     const socialHint = scenario === 'love' || (scenarioCfg.hint || '').includes('異性');
     const SOCIAL_MEANING = { 妻財: '異性對象／互動關係（非本題的財務意涵）', 官鬼: '對方態度、壓力與關係中的制約' };
     const hintText = socialHint ? (SOCIAL_MEANING[scenarioCfg.relative] || RELATIVE_MEANING[scenarioCfg.relative] || scenarioCfg.relative) : scenarioCfg.hint;
-    const shiUseGodNote = useGod.isShi ? '（※ 用神持世：核心訊號）' : '';
+    // 持世（isWorldLine）與伏於世下（isHiddenUnderWorld）嚴格分開：後者飛神為世、伏神是用神，絕不可標「用神持世」
+    const isWorldLine = typeof useGod.isWorldLine === 'boolean' ? useGod.isWorldLine : Boolean(useGod.isShi && !useGod.isHidden);
+    const isHiddenUnderWorld = typeof useGod.isHiddenUnderWorld === 'boolean'
+      ? useGod.isHiddenUnderWorld
+      : Boolean(useGod.isHidden && useGod.hiddenHost === shiYao?.position);
+    const shiUseGodNote = isWorldLine
+      ? '（※ 用神持世：核心訊號）'
+      : (isHiddenUnderWorld
+        ? `（※ 用神伏於第${useGod.hiddenHost}爻世爻之下：風險暗藏、並非持世）`
+        : '');
     const stateText = useGod.states?.length ? `，目前${useGod.states.join('、')}` : '';
     const strengthDesc = {
       旺: ctx.useGodPolarity === 'risk' ? '靜態當令偏強（風險基數偏高）' : '力量充沛，事在人為',
@@ -797,7 +815,16 @@ function buildAdvice({ scenario, hexagram, useGod, strength, movingLines, change
         : `用神逢空，${base}短期內可能看不到實際回報。把焦點放在「把流程走完」而不是「立刻看到結果」。`);
     }
     if (useGod.isHidden) {
-      parts.push(`用神藏在伏神之下，${base}目前還沒浮上檯面，需要你主動去啟動、創造機會，才看得到回應。`);
+      const hiddenUnderWorld = typeof useGod.isHiddenUnderWorld === 'boolean'
+        ? useGod.isHiddenUnderWorld
+        : Boolean(useGod.hiddenHost === shiYao?.position);
+      if (useGodPolarity === 'risk') {
+        parts.push(hiddenUnderWorld
+          ? `用神（${useGod.relative}）伏於世爻之下，風險暗藏在你身邊、尚未浮上檯面；${base}暫處潛伏，切勿主動觸發、試探或制造接觸，先收斂曝光並保留退路。`
+          : `用神（${useGod.relative}）伏藏未出，${base}風險尚未浮上檯面；暫勿主動觸發，避免驚動或引來查緝，先觀察並保留退路。`);
+      } else {
+        parts.push(`用神藏在伏神之下，${base}目前還沒浮上檯面，需要你主動去啟動、創造機會，才看得到回應。`);
+      }
     }
   }
 

@@ -510,8 +510,11 @@ export function fallbackToHiddenUseGod(yaoList, relative) {
     relative: h.relative,
     beast: host.beast,
     moving: false,
-    isShi: host.isShi,
-    isYing: host.isYing,
+    // 語意拆分：用神「持世」指世爻本身即用神（isWorldLine）；伏於世下僅表示飛神 host 為世爻（isHiddenUnderWorld）
+    isWorldLine: false,
+    isHiddenUnderWorld: Boolean(host.isShi),
+    isShi: false,
+    isYing: false,
     states: [],
     isHidden: true,
     hiddenHost: host.position,

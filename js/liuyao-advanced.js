@@ -33,8 +33,11 @@ import {
   BRANCH_HARM,
   BRANCH_TRIPLE,
   ELEMENT_TOMB,
-  getXunKong
+  getXunKong,
+  shiftGanZhi
 } from './liuyao-core.js';
+
+import { calendarDateAfter } from './liuyao-transit.js';
 
 import { HEXAGRAMS } from './meihua.js';
 import { LINE_TEXTS } from './line-texts.js';
@@ -451,7 +454,7 @@ export const BRANCH_PUNISHMENTS = {
  * @returns {object|null}
  */
 export function analyzeAllPunishments(branches = [], ctx = {}) {
-  const { pillarBranches = [], pillarLabels = [], changedBranches = [], yaoList = [] } = ctx;
+  const { pillarBranches = [], pillarLabels = [], changedBranches = [], yaoList = [], kongBranches = [] } = ctx;
   const hexList = (Array.isArray(branches) ? branches : []).map(normBranch).filter(Boolean);
   const changedList = (Array.isArray(changedBranches) ? changedBranches : []).map(normBranch).filter(Boolean);
   const pillarList = (Array.isArray(pillarBranches) ? pillarBranches : []).map(normBranch).filter(Boolean);
@@ -465,6 +468,12 @@ export function analyzeAllPunishments(branches = [], ctx = {}) {
   const pillarNameOf = (b) => {
     const i = pillarList.indexOf(b);
     return i >= 0 ? (pillarLabels[i] || PILLAR_NAMES[i] || '四柱') : '';
+  };
+  const voids = new Set((Array.isArray(kongBranches) ? kongBranches : []).map(normBranch).filter(Boolean));
+  // 空亡／沖合單一來源：三刑標註 participating void branches（例：無恩之刑寅巳申，申落旬空／化空）
+  const describeVoidHits = (hitBranches) => {
+    const hits = hitBranches.filter(b => voids.has(b));
+    return hits.length ? `；參與支${hits.map(b => `${b}落旬空（化空）`).join('、')}，刑力打折` : '';
   };
   const describeBranchHits = (hitBranches) => hitBranches.map(b => {
     const lineHits = lines.filter(l => normBranch(l.branch) === b).map(l => `${l.position}爻${l.stem || ''}${b}`);
@@ -485,20 +494,25 @@ export function analyzeAllPunishments(branches = [], ctx = {}) {
       if (hexHit.length >= 2 || hitWithDay) {
         const missing = trio.filter(b => !combined.includes(b));
         const complete = missing.length === 0;
-        const label = complete ? name : `${name}（半刑・缺${missing.join('、')}）`;
+        const voidHit = allHit.filter(b => voids.has(b));
+        const voidSuffix = describeVoidHits(allHit);
+        const label = complete
+          ? (voidHit.length ? `${name}（參與支${voidHit.join('、')}落旬空）` : name)
+          : `${name}（半刑・缺${missing.join('、')}）`;
         const plainText = complete
-          ? `涉事三支俱全：${describeBranchHits(allHit)}，成完整${name}（${trio.join('、')}）：彼此消耗、合作易生摩擦，宜留退路、把規則講明。`
-          : `涉事兩支：${describeBranchHits(allHit)}；${pillarList.length ? '四柱與本變卦' : '本卦'}皆缺「${missing.join('、')}」，屬不完整「半刑」，力道弱於完整${name}（${trio.join('、')}），宜防磨擦但勿按全刑重論。`;
+          ? `涉事三支俱全：${describeBranchHits(allHit)}，成完整${name}（${trio.join('、')}）：彼此消耗、合作易生摩擦，宜留退路、把規則講明${voidSuffix}。`
+          : `涉事兩支：${describeBranchHits(allHit)}；${pillarList.length ? '四柱與本變卦' : '本卦'}皆缺「${missing.join('、')}」，屬不完整「半刑」，力道弱於完整${name}（${trio.join('、')}），宜防磨擦但勿按全刑重論${voidSuffix}。`;
         results.push({
           type: label,
           baseType: name,
           branches: trio,
           present: allHit,
           missingBranches: missing,
+          voidFlags: voidHit,
           isHalf: !complete,
           complete,
           plainText,
-          effect: complete ? 'negative' : 'neutral'
+          effect: complete ? (voidHit.length ? 'neutral' : 'negative') : 'neutral'
         });
       }
     }
@@ -883,6 +897,10 @@ export function estimateYingQi(ctx = {}) {
     useGod = null,
     monthBranch = null,
     dayBranch = null,
+    dayGanZhi = null,
+    calendarYear = null,
+    calendarMonth = null,
+    calendarDay = null,
     sixClashCombine = null,
     shiPosition = null,
     changeRelations = [],
@@ -1157,11 +1175,56 @@ export function estimateYingQi(ctx = {}) {
     const addDay = (br, tag, bucketType = 'mixed') => {
       const d = daysUntilBranch(dayBranch, br);
       if (!d) return;
-      if (!dayBucket.has(br)) dayBucket.set(br, { days: d, br, tags: new Set(), riskScore: 0, reliefScore: 0 });
+      if (!dayBucket.has(br)) dayBucket.set(br, {
+        days: d,
+        br,
+        tags: new Set(),
+        riskScore: 0,
+        reliefScore: 0,
+        riskFactors: [],
+        reliefFactors: [],
+        mixedFactors: []
+      });
       const entry = dayBucket.get(br);
       entry.tags.add(tag);
-      if (bucketType === 'risk') entry.riskScore += 1;
-      else if (bucketType === 'relief') entry.reliefScore += 1;
+      // 月破為月令等級的降溫權重，與升溫項同分計入「雙向拉扯窗」；與巳日共用同一 netRiskScore 門檻，不另寫特例
+      const isMonthBreak = monthBranch && BRANCH_CLASH[br] === monthBranch;
+      if (bucketType === 'risk') {
+        entry.riskScore += 1;
+        entry.riskFactors.push(tag);
+      } else if (bucketType === 'relief') {
+        entry.reliefScore += 1;
+        entry.reliefFactors.push(tag);
+      } else {
+        entry.mixedFactors.push(tag);
+      }
+      // 月破為月建等級的壓制，強於單一五行生剋：記 +2 降溫權重，使子月午日與升溫兩項同分，套用與巳日相同的 netRiskScore 門檻
+      if (isMonthBreak && !entry.monthBreakApplied) {
+        entry.monthBreakApplied = true;
+        entry.reliefScore += 2;
+        entry.reliefFactors.push(`月破${monthBranch}沖${br}（月令降溫權重 +2）`);
+      }
+    };
+
+    // 統一由 shiftGanZhi 推日干支、由 calendarDateAfter 推陽曆日期，禁止各區塊自行推算
+    const dayShift = (d) => dayGanZhi ? shiftGanZhi(dayGanZhi, d) : null;
+    const toWindowEntry = (e) => {
+      const shifted = dayShift(e.days);
+      return {
+        days: e.days,
+        branch: e.br,
+        ganZhi: shifted?.ganZhi || null,
+        calendarDate: calendarDateAfter(calendarYear, calendarMonth, calendarDay, e.days),
+        netRiskScore: e.riskScore - e.reliefScore,
+        riskDirection: e.riskScore > e.reliefScore ? '風險升溫窗'
+          : (e.reliefScore > e.riskScore ? '洩耗緩衝窗' : '雙向拉扯窗'),
+        factorBreakdown: {
+          risk: [...new Set(e.riskFactors)],
+          relief: [...new Set(e.reliefFactors)],
+          mixed: [...new Set(e.mixedFactors)]
+        },
+        text: `約${e.days}日後${e.br}日（${[...e.tags].join('・')}）`
+      };
     };
 
     const sideEffectNote = (br) => {
@@ -1248,26 +1311,30 @@ export function estimateYingQi(ctx = {}) {
       }
     }
 
-    // 嚴格三分桶：riskHigh（純升溫）／mixedWin（雙向拉扯）／reliefWin（洩耗緩衝），禁止把洩耗日丟進升溫窗
+    // 嚴格三分桶（同一門檻：netRiskScore = riskScore - reliefScore）：riskHigh／mixedWin／reliefWin
     const sortedDays = [...dayBucket.values()].sort((a, b) => a.days - b.days);
-    const riskHigh = sortedDays
-      .filter(e => e.riskScore > e.reliefScore)
-      .slice(0, 4)
-      .map(e => `約${e.days}日後${e.br}日（${[...e.tags].join('・')}）`);
-    const mixedWin = sortedDays
-      .filter(e => e.riskScore > 0 && e.riskScore === e.reliefScore)
-      .slice(0, 4)
-      .map(e => `約${e.days}日後${e.br}日（${[...e.tags].join('・')}）`);
-    const reliefWin = sortedDays
-      .filter(e => e.reliefScore > e.riskScore)
-      .slice(0, 4)
-      .map(e => `約${e.days}日後${e.br}日（${[...e.tags].join('・')}）`);
+    const riskHighEntries = sortedDays.filter(e => e.riskScore > e.reliefScore).slice(0, 4);
+    const mixedEntries = sortedDays.filter(e => e.riskScore > 0 && e.riskScore === e.reliefScore).slice(0, 4);
+    const reliefEntries = sortedDays.filter(e => e.reliefScore > e.riskScore).slice(0, 4);
+    // 與巳日同一 netRiskScore 門檻：僅 riskScore === reliefScore 且 riskScore > 0 列「雙向拉扯窗」；
+    // 月破額外降溫權重計入 reliefScore，讓午日正反項自然同分，不另寫特例字串
+    const mixedForDisplay = mixedEntries;
+    const reliefForDisplay = reliefEntries;
+    const dayWindows = [...riskHighEntries, ...mixedForDisplay, ...reliefForDisplay].map(toWindowEntry);
+    const noonEntry = mixedForDisplay.find(e => e.br === '午');
+    const monthBreakNoteText = (monthBranch && BRANCH_CLASH['午'] === monthBranch && noonEntry)
+      ? `（午日逢${monthBranch}月月破：升溫 ${noonEntry.riskScore} 與降溫 ${noonEntry.reliefScore} 同分列「雙向拉扯窗」；巳日亦依同一 netRiskScore 門檻判定）`
+      : '';
 
     const riskHeader = '【避險用神極性】官鬼強＝風險升溫，子孫（忌神）強＝解厄力佳；切勿將風險逢生或值日誤作求成轉機。';
-    const highText = riskHigh.length ? ` 風險升溫窗：${riskHigh.join('／')}。` : '';
-    const mixedText = mixedWin.length ? ` 雙向拉扯窗：${mixedWin.join('／')}。` : '';
-    const reliefLabel = reliefWin.some(w => /沖用神|剋/.test(w)) ? '沖剋／洩耗緩衝窗' : '洩耗緩衝窗';
-    const reliefText = reliefWin.length ? ` ${reliefLabel}：${reliefWin.join('／')}。` : '';
+    const highText = riskHighEntries.length ? ` 風險升溫窗：${riskHighEntries.map(e => toWindowEntry(e).text).join('／')}。` : '';
+    const mixedText = mixedForDisplay.length
+      ? ` 雙向拉扯窗：${mixedForDisplay.map(e => toWindowEntry(e).text).join('／')}。`
+      : '';
+    const reliefLabel = reliefForDisplay.some(e => [...e.tags].some(t => /沖用神|剋/.test(t))) ? '沖剋／洩耗緩衝窗' : '洩耗緩衝窗';
+    const reliefText = reliefForDisplay.length
+      ? ` ${reliefLabel}：${reliefForDisplay.map(e => toWindowEntry(e).text).join('／')}。`
+      : '';
     const riskEffect = (godNetVal !== null ? godNetVal >= 1 : godStrong) ? 'negative' : 'neutral';
     return {
       pattern: riskEffect === 'negative' ? '風險偏強（宜避險）' : (staticWeak && godNetVal !== null && godNetVal <= -1 ? '靜動皆弱（仍留戒心）' : '風險拉扯（仍留戒心）'),
@@ -1282,9 +1349,10 @@ export function estimateYingQi(ctx = {}) {
       volatileReasons,
       hasExplicitUseGod,
       useGodPolarity,
-      plainText: `${riskHeader}${plainText}${highText}${mixedText}${reliefText}`,
+      plainText: `${riskHeader}${plainText}${highText}${mixedText}${reliefText}${monthBreakNoteText}`,
       effect: riskEffect,
-      windows
+      windows: [...windows, ...dayWindows],
+      dayWindows
     };
   }
   const winLabel = isRiskPolarity ? '風險高漲／壓力變化時窗' : '轉機觀察時窗';
@@ -1311,7 +1379,8 @@ export function estimateYingQi(ctx = {}) {
     effect: isRiskPolarity
       ? (effect === 'positive' ? 'negative' : (effect === 'negative' ? 'positive' : effect))
       : effect,
-    windows
+    windows,
+    dayWindows: []
   };
 }
 
@@ -1872,7 +1941,8 @@ export function buildAdvancedAnalysis(ctx = {}) {
     movingLines = [],
     useGod = null, shiPosition = null, dayBranch = null, monthBranch = null,
     dayStem = null, yearBranch = null, hourBranch = null, kongBranches = [],
-    changeRelations = [], useGodPolarity = 'beneficial', netImpactLedger = []
+    changeRelations = [], useGodPolarity = 'beneficial', netImpactLedger = [],
+    dayGanZhi = null, calendarYear = null, calendarMonth = null, calendarDay = null
   } = ctx;
 
   const branches = (Array.isArray(yaoList) ? yaoList : []).map(l => l.branch).filter(Boolean);
@@ -1883,7 +1953,7 @@ export function buildAdvancedAnalysis(ctx = {}) {
   const tripleHarmonies = analyzeAllTripleHarmonies(branches, { monthBranch, dayBranch, yaoList, kongBranches });
   const tripleHarmony = tripleHarmonies[0] || null;
   const triadEffects = buildTriadEffectLayer({ tripleHarmonies, yaoList, useGod, shiPosition });
-  const punishments = analyzeAllPunishments(branches, { pillarBranches, pillarLabels: ['年柱', '月柱', '日柱', '時柱'], changedBranches, yaoList });
+  const punishments = analyzeAllPunishments(branches, { pillarBranches, pillarLabels: ['年柱', '月柱', '日柱', '時柱'], changedBranches, yaoList, kongBranches });
   const punishment = punishments[0] || null;
   const fanyin = analyzeFanyin({ hexagram, changedHexagram, lines, changedLines });
   const voidInfo = analyzeVoid({ kongBranches, dayBranch, monthBranch, useGod, yaoList });
@@ -1893,6 +1963,10 @@ export function buildAdvancedAnalysis(ctx = {}) {
     useGod,
     monthBranch,
     dayBranch,
+    dayGanZhi,
+    calendarYear,
+    calendarMonth,
+    calendarDay,
     changedHexagram,
     sixClashCombine,
     shiPosition,
